@@ -395,6 +395,10 @@ multi_init (struct multi_context *m, struct context *t, bool tcp_mode, int threa
         t->options.stale_routes_check_interval, t->options.stale_routes_ageing_time);
       event_timeout_init (&m->stale_routes_check_et, t->options.stale_routes_check_interval, 0);
     }
+
+  /* initialize NETLINK socket */
+  open_netlink (t);
+
 }
 
 const char *
@@ -603,6 +607,9 @@ multi_close_instance (struct multi_context *m,
 void
 multi_uninit (struct multi_context *m)
 {
+  /* close NETLINK socket */
+  close_netlink ();
+
   if (m->thread_mode & MC_WORK_THREAD)
     {
       multi_top_free (m);
@@ -1176,6 +1183,66 @@ multi_add_iroutes (struct multi_context *m,
       
 	  multi_learn_in6_addr (m, mi, ir6->network, ir6->netbits, false);
 	}
+    }
+  gc_free (&gc);
+}
+
+/*
+ * Add a single ipv4 route (server -> client)
+ * to internal routing table.
+ */
+void
+multi_add_iroute (struct multi_context *m,
+		   struct multi_instance *mi,
+		   const struct iroute *ir)
+{
+  struct gc_arena gc = gc_new ();
+  const struct iroute_ipv6 *ir6;
+  if (TUNNEL_TYPE (mi->context.c1.tuntap) == DEV_TYPE_TUN)
+    {
+
+      if (ir->netbits >= 0)
+	msg (D_MULTI_LOW, "MULTI: internal route %s/%d -> %s",
+	     print_in_addr_t (ir->network, 0, &gc),
+	     ir->netbits,
+	     multi_instance_string (mi, false, &gc));
+      else
+	msg (D_MULTI_LOW, "MULTI: internal route %s -> %s",
+	     print_in_addr_t (ir->network, 0, &gc),
+	     multi_instance_string (mi, false, &gc));
+
+      mroute_helper_add_iroute (m->route_helper, ir);
+
+      multi_learn_in_addr_t (m, mi, ir->network, ir->netbits, false);
+    }
+  gc_free (&gc);
+}
+
+/*
+ * Add a single ipv6 route (server -> client)
+ * to internal routing table.
+ */
+void
+multi_add_iroute6 (struct multi_context *m,
+		   struct multi_instance *mi,
+		   const struct iroute_ipv6 *ir6)
+{
+  struct gc_arena gc = gc_new ();
+  if (TUNNEL_TYPE (mi->context.c1.tuntap) == DEV_TYPE_TUN)
+    {
+      if (ir6->netbits >= 0)
+	msg (D_MULTI_LOW, "MULTI: internal route %s/%d -> %s",
+	     print_in6_addr (ir6->network, 0, &gc),
+	     ir6->netbits,
+	     multi_instance_string (mi, false, &gc));
+      else
+	msg (D_MULTI_LOW, "MULTI: internal route %s -> %s",
+	     print_in6_addr (ir6->network, 0, &gc),
+	     multi_instance_string (mi, false, &gc));
+
+      mroute_helper_add_iroute6 (m->route_helper, ir6);
+
+      multi_learn_in6_addr (m, mi, ir6->network, ir6->netbits, false);
     }
   gc_free (&gc);
 }

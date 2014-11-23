@@ -188,6 +188,8 @@ openvpn_main (int argc, char *argv[])
 	  /* initialize management subsystem */
 	  init_management (&c);
 #endif
+	  /* initialize NETLINK socket */
+	  init_netlink (&c);
 
 	  /* initialize options to default state */
 	  init_options (&c.options, true);
@@ -306,7 +308,11 @@ openvpn_main (int argc, char *argv[])
 
   context_gc_free (&c);
 
-  env_set_destroy (c.es);
+// Valgrind says this is freed by the gc_reset above
+//  env_set_destroy (c.es);
+
+  /* free netlink data */
+  free_netlink ();
 
 #ifdef ENABLE_MANAGEMENT
   /* close management interface */

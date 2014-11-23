@@ -78,6 +78,7 @@ openvpn_openvpn_SOURCES = \
 	openvpn/mudp.c openvpn/mudp.h \
 	openvpn/multi.c openvpn/multi.h \
 	openvpn/ntlm.c openvpn/ntlm.h \
+	openvpn/netlink.c openvpn/netlink.h \
 	openvpn/occ.c openvpn/occ.h openvpn/occ-inline.h \
 	openvpn/pkcs11.c openvpn/pkcs11.h openvpn/pkcs11_backend.h \
 	openvpn/pkcs11_openssl.c \

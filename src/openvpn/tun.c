@@ -1482,10 +1482,12 @@ open_tun_generic (const char *dev, const char *dev_type, const char *dev_node,
 	    }
 	}
 
+      tt->ifindex = if_nametoindex( dev );
+
       if (!dynamic_opened)
 	{
 	  /* has named device existed before? if so, don't destroy at end */
-	  if ( if_nametoindex( dev ) > 0 )
+	  if ( tt->ifindex > 0 )
 	    {
 	      msg (M_INFO, "TUN/TAP device %s exists previously, keep at program end", dev );
 	      tt->persistent_if = true;
@@ -1597,6 +1599,8 @@ open_tun (const char *dev, const char *dev_type, const char *dev_node, struct tu
 	{
 	  msg (M_ERR, "ERROR: Cannot ioctl TUNSETIFF %s", dev);
 	}
+
+      tt->ifindex = if_nametoindex( ifr.ifr_name );
 
       msg (M_INFO, "TUN/TAP device %s opened", ifr.ifr_name);
 

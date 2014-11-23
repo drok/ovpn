@@ -570,5 +570,21 @@ multi_set_pending (struct multi_context *m, struct multi_instance *mi)
   m->pending = mi;
 }
 
+/* Add a single ipV4 iroute.
+ * Used to add NETLINK-learnt routes after the connection is initially setup.
+ */
+void
+multi_add_iroute (struct multi_context *m,
+		   struct multi_instance *mi,
+		   const struct iroute *ir);
+
+/* Add a single ipV6 iroute.
+ * Used to add NETLINK-learnt routes after the connection is initially setup.
+ */
+void
+multi_add_iroute6 (struct multi_context *m,
+		   struct multi_instance *mi,
+		   const struct iroute_ipv6 *ir6);
+
 #endif /* P2MP_SERVER */
 #endif /* MULTI_H */

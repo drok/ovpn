@@ -46,6 +46,7 @@
 #include "occ-inline.h"
 #include "ping-inline.h"
 #include "mstats.h"
+#include "netlink.h"
 
 counter_type link_read_bytes_global;  /* GLOBAL */
 counter_type link_write_bytes_global; /* GLOBAL */
@@ -1463,6 +1464,7 @@ io_wait_dowork (struct context *c, const unsigned int flags)
 #ifdef ENABLE_MANAGEMENT
   static int management_shift = 6; /* depends on MANAGEMENT_READ and MANAGEMENT_WRITE */
 #endif
+  static int netlink_shift = NETLINK_SHIFT;     /* depends on NETLINK_READ */
 
   /*
    * Decide what kind of events we want to wait for.
@@ -1557,6 +1559,8 @@ io_wait_dowork (struct context *c, const unsigned int flags)
     management_socket_set (management, c->c2.event_set, (void*)&management_shift, NULL);
 #endif
 
+  netlink_set (netlink, c->c2.event_set, (void*)&netlink_shift);
+
   /*
    * Possible scenarios:
    *  (1) tcp/udp port has data available to read
@@ -1565,6 +1569,7 @@ io_wait_dowork (struct context *c, const unsigned int flags)
    *  (4) tun dev is ready to accept more data to write
    *  (5) we received a signal (handler sets signal_received)
    *  (6) timeout (tv) expired
+   *  (7) netlink socket has data available to read
    */
 
   c->c2.event_set_status = ES_ERROR;
@@ -1702,5 +1707,10 @@ process_io (struct context *c)
       read_incoming_tun (c);
       if (!IS_SIG (c))
 	process_incoming_tun (c);
+    }
+  else if (status & (NETLINK_READ|NETLINK_WRITE))
+    {
+      ASSERT (netlink);
+      netlink_io (netlink);
     }
 }

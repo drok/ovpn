@@ -157,6 +157,11 @@ multi_process_io_udp (struct multi_context *m)
       management_io (management);
     }
 #endif
+  if (status & (NETLINK_READ|NETLINK_WRITE))
+    {
+      ASSERT (netlink);
+      multi_netlink_io (m, netlink);
+    }
 
   /* UDP port ready to accept write */
   if (status & SOCKET_WRITE)
