@@ -142,6 +142,7 @@ struct tuntap
   struct tuntap_options options; /* options set on command line */
 
   char *actual_name; /* actual name of TUN/TAP dev, usually including unit number */
+  unsigned int ifindex; /* Innterface index */
 
   /* number of TX buffers */
   int txqueuelen;

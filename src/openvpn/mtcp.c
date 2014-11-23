@@ -51,6 +51,7 @@
 #define TA_INITIAL               8
 #define TA_TIMEOUT               9
 #define TA_TUN_WRITE_TIMEOUT     10
+#define TA_NETLINK_READ          11
 
 /*
  * Special tags passed to event.[ch] functions
@@ -61,6 +62,7 @@
 #ifdef ENABLE_MANAGEMENT
 # define MTCP_MANAGEMENT ((void*)4)
 #endif
+#define MTCP_NETLINK     ((void*)5)
 
 #define MTCP_N           ((void*)16) /* upper bound on MTCP_x */
 
@@ -245,6 +247,7 @@ multi_tcp_wait (struct context *c,
   if (management)
     management_socket_set (management, mtcp->es, MTCP_MANAGEMENT, &mtcp->management_persist_flags);
 #endif
+  netlink_set (netlink, mtcp->es, MTCP_NETLINK);
   status = event_wait (mtcp->es, &c->c2.timeval, mtcp->esr, mtcp->maxevents);
   mtcp->n_esr = 0;
   if (status > 0)
@@ -612,6 +615,12 @@ multi_tcp_process_io (struct multi_context *m)
 	    }
 	  else
 #endif
+	  if (e->arg == MTCP_NETLINK)
+	    {
+	      ASSERT (netlink);
+	      multi_netlink_io (m, netlink);
+	    }
+	  else
 	  /* incoming data on TUN? */
 	  if (e->arg == MTCP_TUN)
 	    {

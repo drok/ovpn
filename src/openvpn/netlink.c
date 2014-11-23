@@ -1,0 +1,296 @@
+#ifdef HAVE_CONFIG_H
+#include "config.h"
+#elif defined(_MSC_VER)
+#include "config-msvc.h"
+#endif
+
+#include "syshead.h"
+
+#include "multi.h"
+
+#include "openvpn.h"
+#include "netlink.h"
+#include <linux/rtnetlink.h>
+
+#define ENABLE_DEBUG
+
+struct netlink_socket *netlink = NULL; /* GLOBAL */
+static struct netlink_socket netlink_state = {
+	.addr = {
+               .nl_family=AF_NETLINK,
+               .nl_groups=RTMGRP_IPV4_ROUTE,
+  },
+};
+
+static void
+netlink_socket_close(socket_descriptor_t ns)
+{
+	openvpn_close_socket(ns);
+}
+
+static socket_descriptor_t
+create_socket_netlink (void)
+{
+  socket_descriptor_t sd;
+
+  if ((sd = socket (AF_NETLINK, SOCK_RAW, NETLINK_ROUTE)) < 0)
+    msg (M_ERR, "NETLINK: Cannot create NETLINK socket");
+
+  // addr.nl_family = AF_NETLINK;
+  // addr.nl_groups = RTMGRP_IPV4_ROUTE;
+
+  if (bind(sd,(struct sockaddr *)&netlink->addr,sizeof(netlink->addr)) < 0) {
+    msg (M_ERR, "NETLINK: Cannot bind NETLINK socket");
+    netlink_socket_close(sd);
+    sd=-1;
+  }
+
+  return sd;
+}
+
+
+void init_netlink (struct context *c)
+{
+  ASSERT(netlink == NULL);
+  netlink = &netlink_state;
+  dmsg(D_NETLINK_DEBUG, "NETLINK: init");
+}
+
+void open_netlink (struct context *c)
+{
+  ASSERT(netlink != NULL);
+  dmsg(D_NETLINK_DEBUG, "NETLINK: open");
+  netlink->sd = create_socket_netlink();
+}
+
+void close_netlink ()
+{
+  ASSERT(netlink);
+  dmsg(D_NETLINK_DEBUG, "NETLINK: close");
+  netlink_socket_close(netlink->sd);
+}
+void free_netlink ()
+{
+  ASSERT(netlink);
+  dmsg(D_NETLINK_DEBUG, "NETLINK: free");
+  netlink = NULL;
+}
+static inline void
+mroute_get_in_addr_t (struct mroute_addr *ma, const in_addr_t src, unsigned int mask)
+{
+  if (ma)
+    {
+      ma->type = MR_ADDR_IPV4 | mask;
+      ma->netbits = 0;
+      ma->len = 4;
+      *(in_addr_t*)ma->addr = src;
+    }
+}
+
+static inline void
+mroute_get_in6_addr (struct mroute_addr *ma, const struct in6_addr src, unsigned int mask)
+{
+  if (ma)
+    {
+      ma->type = MR_ADDR_IPV6 | mask;
+      ma->netbits = 0;
+      ma->len = 16;
+      *(struct in6_addr *)ma->addr = src;
+    }
+}
+
+/*
+ * Get client instance based on virtual address.
+ */
+static struct multi_instance *
+multi_get_instance_by_virtual_addr (struct multi_context *m,
+				    const struct mroute_addr *addr)
+{
+  struct multi_route *route;
+  struct multi_instance *ret = NULL;
+
+  /* check for local address */
+  if (mroute_addr_equal (addr, &m->local)) {
+	return NULL;
+  }
+
+  route = (struct multi_route *) hash_lookup (m->vhash, addr);
+
+  /* does host route (possible cached) exist? */
+  if (route && multi_route_defined (m, route))
+    {
+      struct multi_instance *mi = route->instance;
+      route->last_reference = now;
+      ret = mi;
+    }
+
+#ifdef ENABLE_DEBUG
+  if (check_debug_level (D_NETLINK_DEBUG))
+    {
+      struct gc_arena gc = gc_new ();
+      const char *addr_text = mroute_addr_print (addr, &gc);
+      if (ret)
+	{
+	  dmsg (D_NETLINK_DEBUG, "GET INST BY VIRT: %s -> %s via %s",
+	       addr_text,
+	       multi_instance_string (ret, false, &gc),
+	       mroute_addr_print (&route->addr, &gc));
+	}
+      else
+	{
+	  dmsg (D_NETLINK_DEBUG, "GET INST BY VIRT: %s [failed] srctype=%u",
+	       addr_text, addr->type);
+	}
+      gc_free (&gc);
+    }
+#endif
+
+  ASSERT (!(ret && ret->halt));
+  return ret;
+}
+
+
+static void
+netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes)
+{
+    char    destination_address[32] = {0};
+    char    gateway_address[32] = {0};
+    bool    havemetric;
+    __u32   metric;
+    int	    deviceidx;
+    struct  mroute_addr src;	/* client (gateway address) */
+    struct  iroute dst;
+    struct  multi_instance *mi;  /* client's multi instance */
+    struct  rtmsg *route_entry;  /* This struct repr/initesent a route entry
+                                    in the routing table */
+    struct  rtattr *route_attribute; /* This struct contain route
+                                            attributes (route type) */
+    int     route_attribute_len = 0;
+    in_addr_t	tmp_in;
+
+
+    /* Reading netlink socket data */
+    /* Loop through all entries */
+    /* For more informations on some functions :
+     * http://www.kernel.org/doc/man-pages/online/pages/man3/netlink.3.html
+     * http://www.kernel.org/doc/man-pages/online/pages/man7/rtnetlink.7.html
+     */
+
+    for ( ; NLMSG_OK(nlh, received_bytes);
+                    nlh = NLMSG_NEXT(nlh, received_bytes))
+    {
+        /* Get the route data */
+        route_entry = (struct rtmsg *) NLMSG_DATA(nlh);
+
+        /* We are just intrested in main routing table */
+        if (route_entry->rtm_table != RT_TABLE_MAIN)
+            continue;
+
+        /* Get attributes of route_entry */
+        route_attribute = (struct rtattr *) RTM_RTA(route_entry);
+
+        /* Get the route atttibutes len */
+        route_attribute_len = RTM_PAYLOAD(nlh);
+	havemetric = false;
+	deviceidx = -1;
+	metric = 0;
+        /* Loop through all attributes */
+        for ( ; RTA_OK(route_attribute, route_attribute_len);
+            route_attribute = RTA_NEXT(route_attribute, route_attribute_len))
+        {
+            /* Get the destination address */
+            if (route_attribute->rta_type == RTA_DST)
+            {
+                inet_ntop(route_entry->rtm_family, RTA_DATA(route_attribute),
+                        destination_address, sizeof(destination_address));
+		dst.network = ntohl(((struct in_addr *)RTA_DATA(route_attribute))->s_addr);
+		dst.netbits = route_entry->rtm_dst_len;
+            }
+            /* Get the gateway (Next hop) */
+            else if (route_attribute->rta_type == RTA_GATEWAY)
+            {
+                inet_ntop(route_entry->rtm_family, RTA_DATA(route_attribute),
+                        gateway_address, sizeof(gateway_address));
+		tmp_in = ((struct in_addr *)RTA_DATA(route_attribute))->s_addr;
+		mroute_get_in_addr_t (&src, tmp_in, 0);
+
+            }
+            else if (route_attribute->rta_type == RTA_PRIORITY)
+            {
+	        havemetric = true;
+                metric = *(__u32*)RTA_DATA(route_attribute);
+            }
+            else if (route_attribute->rta_type == RTA_OIF)
+            {
+                deviceidx = *(int*)RTA_DATA(route_attribute);
+            }
+        }
+        /* Now we can dump the routing attributes */
+        if (deviceidx == m->top.c1.tuntap->ifindex) {
+	  if (nlh->nlmsg_type == RTM_DELROUTE) {
+	      mi = multi_get_instance_by_virtual_addr (m, &src);
+	      dmsg(D_NETLINK_DEBUG, "NETLINK: Deleting route to destination --> %s/%u and gateway %s metric %d (have metric=%d) device=%d instance %p\n",
+		  destination_address, route_entry->rtm_dst_len, gateway_address, metric, havemetric, deviceidx, mi);
+	      if (mi) {
+		if (route_entry->rtm_family == AF_INET)
+		    {
+		      // XXX Should I delete it from the mi options list?
+		      if (TUNNEL_TYPE (mi->context.c1.tuntap) == DEV_TYPE_TUN)
+			{
+			    mroute_helper_del_iroute (m->route_helper, &dst);
+			}
+		    } else if (route_entry->rtm_family == AF_INET6) {
+//			mroute_helper_del_iroute6 (m->route_helper, ir6);
+		    }
+	      }
+	  }
+	  if (nlh->nlmsg_type == RTM_NEWROUTE) {
+	      mi = multi_get_instance_by_virtual_addr (m, &src);
+	      dmsg(D_NETLINK_DEBUG, "NETLINK: --------- Adding route to destination --> %s/%u and gateway %s metric %d (have metric=%d) device=%d instance %p mytun=%d\n",
+			      destination_address, route_entry->rtm_dst_len, gateway_address, metric, havemetric, deviceidx, mi,
+				  m->top.c1.tuntap->ifindex);
+	      if (mi) {
+		if (route_entry->rtm_family == AF_INET)
+		    {
+			// XXX should I add it to the mi options list ?
+			// Then when the client disconnects, it would be removed
+			// from the hash list
+			multi_add_iroute(m, mi, &dst);
+		    } else if (route_entry->rtm_family == AF_INET6) {
+//    			mroute_helper_add_iroute6 (m, mi, ir6);
+		    }
+
+	      }
+	  }
+	}
+    }
+
+}
+
+
+#define BUFFER_SIZE 4095
+
+void multi_netlink_io(struct multi_context *m, struct netlink_socket *netlink)
+{
+  int     received_bytes = 0;
+  char    buffer[BUFFER_SIZE];
+  struct  nlmsghdr *nlh;
+
+  received_bytes = recv(netlink->sd, buffer, sizeof(buffer), 0);
+  if (received_bytes < 0)
+	dmsg(D_NETLINK_DEBUG, "NETLINK: error in recv");
+  /* cast the received buffer */
+  nlh = (struct nlmsghdr *) buffer;
+  /* If we received all data ---> break */
+  if (nlh->nlmsg_type == NLMSG_DONE)
+      netlink_routes(m, nlh, received_bytes);
+  /* We are just intrested in Routing information */
+  if (netlink->addr.nl_groups == RTMGRP_IPV4_ROUTE)
+      netlink_routes(m, nlh, received_bytes);
+
+}
+
+void netlink_io(struct netlink_socket *netlink)
+{
+
+}

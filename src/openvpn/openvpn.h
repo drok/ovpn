@@ -46,6 +46,7 @@
 #include "pool.h"
 #include "plugin.h"
 #include "manage.h"
+#include "netlink.h"
 #include "pf.h"
 
 /*
@@ -215,6 +216,7 @@ struct context_1
                                 /**< Username and password for
                                  *   authentication. */
 #endif
+  struct netlink_socket netlink_socket; /* socket used for ROUTE change notifications from the kernel */
 };
 
 /**
