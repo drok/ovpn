@@ -902,6 +902,37 @@ multi_print_status (struct multi_context *m, struct status_output *so, const int
       gc_free (&gc_top);
     }
 }
+/*
+ * Unlearn a virtual address or route.
+ * Returns true if the route was found
+ *  false if the requested route could not be found
+ */
+
+bool
+multi_unlearn_addr (struct multi_context *m,
+		  struct multi_instance *mi,
+		  const struct mroute_addr *addr)
+{
+  struct hash_element *he;
+  const uint32_t hv = hash_value (m->vhash, addr);
+  struct hash_bucket *bucket = hash_bucket (m->vhash, hv);
+  struct multi_route *oldroute = NULL;
+  struct multi_instance *owner = NULL;
+
+      /* if route currently exists, get the instance which owns it */
+  he = hash_lookup_fast (m->vhash, bucket, addr, hv);
+  if (he)
+    oldroute = (struct multi_route *) he->value;
+  if (oldroute && multi_route_defined (m, oldroute))
+    owner = oldroute->instance;
+
+  if (owner == mi) {
+    oldroute->flags |= MULTI_ROUTE_DELETED;
+    return true;
+  }
+
+  return false;
+}
 
 /*
  * Learn a virtual address or route.
@@ -1040,7 +1071,9 @@ multi_get_instance_by_virtual_addr (struct multi_context *m,
 	    {
 	      /* found an applicable route, cache host route */
 	      struct multi_instance *mi = route->instance;
+#ifdef NETLINK_CACHE_HOST_ROUTES
 	      multi_learn_addr (m, mi, addr, MULTI_ROUTE_CACHE|MULTI_ROUTE_AGEABLE);
+#endif
 	      ret = mi;
 	      break;
 	    }
@@ -2282,7 +2315,7 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
 		  c->c2.to_tun.len = 0;
 		}
 	      /* make sure that source address is associated with this client */
-	      else if (multi_get_instance_by_virtual_addr (m, &src, true) != m->pending)
+	      else if (false && multi_get_instance_by_virtual_addr (m, &src, true) != m->pending)
 		{
 		  /* IPv6 link-local address (fe80::xxx)? */
 		  if ( (src.type & MR_ADDR_MASK) == MR_ADDR_IPV6 &&
@@ -2402,8 +2435,8 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
 		    }
 		  else
 		    {
-		      msg (D_MULTI_DROPPED, "MULTI: bad source address from client [%s], packet dropped",
-			   mroute_addr_print (&src, &gc));
+		      msg (D_MULTI_DROPPED, "MULTI: bad source address from client [%s], packet dropped %u",
+			   mroute_addr_print (&src, &gc), __LINE__);
 		      c->c2.to_tun.len = 0;
 		    }
 		}

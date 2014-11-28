@@ -21,7 +21,8 @@ struct netlink_socket
 
 extern struct netlink_socket *netlink;
 
-#define D_NETLINK_DEBUG        LOGLEV(4, 70, M_DEBUG)  /* show medium-freq multi debugging info */
+#define D_NETLINK_ERRORS       LOGLEV(1, 14, M_NONFATAL)   /* Errors that likely affect functionality */
+#define D_NETLINK_DEBUG        LOGLEV(4, 70, M_DEBUG|M_NOIPREFIX)  /* show medium-freq multi debugging info */
 #define D_NETLINK_MEDIUM       LOGLEV(4, 58, 0)        /* show medium frequency netlink messages */
 
 static inline unsigned int
@@ -29,7 +30,7 @@ netlink_set (struct netlink_socket *tt,
          struct event_set *es,
          void *arg)
 {
-  event_ctl (es, tt->sd, EVENT_READ, arg);
+  if (tt->sd>=0) event_ctl (es, tt->sd, EVENT_READ, arg);
 }
 void init_netlink (struct context *c);
 void open_netlink (struct context *c);
