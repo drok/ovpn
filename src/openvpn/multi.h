@@ -176,6 +176,7 @@ struct multi_route
 
 # define MULTI_ROUTE_CACHE   (1<<0)
 # define MULTI_ROUTE_AGEABLE (1<<1)
+# define MULTI_ROUTE_DELETED (1<<2)
   unsigned int flags;
 
   unsigned int cache_generation;
@@ -294,6 +295,9 @@ void multi_process_drop_outgoing_tun (struct multi_context *m, const unsigned in
 
 void multi_print_status (struct multi_context *m, struct status_output *so, const int version);
 
+bool multi_unlearn_addr (struct multi_context *m, 
+                         struct multi_instance *mi,
+                         const struct mroute_addr *addr);
 struct multi_instance *multi_get_queue (struct mbuf_set *ms);
 
 void multi_add_mbuf (struct multi_context *m,
@@ -410,6 +414,8 @@ multi_route_defined (const struct multi_context *m,
     return false;
   else if ((r->flags & MULTI_ROUTE_AGEABLE)
 	   && r->last_reference + m->route_helper->ageable_ttl_secs < now)
+    return false;
+  else if (r->flags & MULTI_ROUTE_DELETED)
     return false;
   else
     return true;
