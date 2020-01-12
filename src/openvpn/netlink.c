@@ -286,7 +286,7 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
 			   // XXX Should I delete it from the mi options list?
 			   if (multi_unlearn_addr (m, mi, &dst_mroute))
 			    {
-			     mroute_helper_del_iroute (m->route_helper, &dst);
+			     mroute_helper_del (m->route_helper, dst.netbits);
 			    }
 			   else
 			    {
@@ -332,7 +332,7 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
 		    {
 		    // XXX Should I delete it from the mi options list?
 			  if (multi_unlearn_addr(m, mi, &dst_mroute)) {
-				  mroute_helper_del_iroute (m->route_helper, &dst);
+				  mroute_helper_del (m->route_helper, dst.netbits);
 			   } else {
 			    }
 
