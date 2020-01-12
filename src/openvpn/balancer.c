@@ -60,29 +60,33 @@ balancer_add_instance(struct multi_balancer *mb, struct multi_instance *mi) {
 /* Delete one entry from the list of balancer instances
  * no search.
  */
-
-void balancer_delete_entry(struct multi_balancer *mb, struct balancer_instance *entry)
+static
+void balancer_delete_entry(struct multi_balancer *mb, struct balancer_instance *entry, struct multi_context *m)
 {
     LIST_REMOVE(entry, entries);
     if (entry == mb->selector) mb->selector = LIST_NEXT(entry, entries);
-    multi_instance_dec_refcount(entry->ptr);
+    multi_instance_dec_refcount(m, entry->ptr);
     free(entry);
 }
 
 /* Delete an instance from route's balancer, searching for a match
+ * returns true if an instance was found
  */
-void
-balancer_delete_instance(struct multi_balancer *mb, struct multi_instance *mi) {
+bool
+balancer_delete_instance(struct multi_balancer *mb, struct multi_instance *mi, struct multi_context *m) {
+  bool found=false;
 //dmsg (D_NETLINK_DEBUG, "------------------- : %s:%u %s", __FILE__, __LINE__,  __FUNCTION__);
     struct balancer_instance *i, *next;
     for (i = LIST_FIRST(&mb->instance_list); i != NULL; i = next) {
         next = LIST_NEXT(i, entries);
         if (mi == i->ptr) {
+            found=true;
             route_quota_dec(mi);
-            balancer_delete_entry(mb, i);
+            balancer_delete_entry(mb, i, m);
             }
         }
 //dmsg (D_NETLINK_DEBUG, "------------------- : %s:%u %s", __FILE__, __LINE__,  __FUNCTION__);
+    return found;
 }
 
 bool

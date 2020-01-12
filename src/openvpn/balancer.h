@@ -44,10 +44,7 @@ bool   balancer_add_instance(struct multi_balancer *mb, struct multi_instance *m
 
 /* Delete an instance from route's balancer, searching through the list.
  */
-void   balancer_delete_instance(struct multi_balancer *mb, struct multi_instance *mi);
-/* Delete an instance when its entry pointer is knwown
- */
-void   balancer_delete_entry(struct multi_balancer *mb, struct balancer_instance *entry);
+bool   balancer_delete_instance(struct multi_balancer *mb, struct multi_instance *mi, struct multi_context *m);
 /* Run a function
  * on every instance in a balancer
  */
