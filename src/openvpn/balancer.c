@@ -22,8 +22,8 @@
 void
 balancer_init (struct multi_balancer *mb)
 {
-    mb->instance = NULL;
-    mb->vinst = NULL;
+    LIST_INIT(&mb->instance_list);
+    mb->selector = NULL;
 }
 
 /* Find if a particular instance is on the balancer list
@@ -34,82 +34,74 @@ balancer_find_instance (struct multi_route *route, struct multi_instance *mi)
  ASSERT (0);
  return NULL;
 }
-
 /* Add a new instance to a route, to be blanced with
  */
-void
-balancer_add_instance (struct multi_balancer *mb, struct multi_instance *mi)
-{
+bool
+balancer_add_instance(struct multi_balancer *mb, struct multi_instance *mi) {
+    struct balancer_instance *inst;
+    ALLOC_OBJ(inst, struct balancer_instance);
 
- if (mb->vinst == NULL && mb->instance == NULL)
-
-  mb->instance = mi;
- else
-  {
-   // if the has has not yet been initialized and there is one instance,
-   // convert to a hash
-   if (mb->instance != NULL)
-    {
-     mb->vinst = hash_init (1,
-			    get_random (),
-			    mroute_addr_hash_function,
-			    mroute_addr_compare_function);
-     hash_add (mb->vinst, &mb->instance->real, mb->instance, false);
-     hash_iterator_init(mb->vinst, &mb->selector);
-     mb->instance = NULL;
-    }
-   if (!hash_add (mb->vinst, &mi->real, mi, false))
-    {
+    if (inst != NULL) {
+        LIST_INSERT_HEAD(&mb->instance_list, inst, entries);
+        inst->ptr = mi;
+        route_quota_inc (mi);
+        multi_instance_inc_refcount(mi);
+        if (mb->selector == NULL)
+            mb->selector = inst;
+    } else {
 	struct gc_arena gc = gc_new ();
      msg (D_MULTI_LOW, "MULTI: unable to add real address [%s] to balancer hash table",
 	  mroute_addr_print (&mi->real, &gc));
      gc_free (&gc);
-
+        return false;
     }
+    return true;
   }
- multi_instance_inc_refcount (mi);
+/* Delete one entry from the list of balancer instances
+ * no search.
+ */
+
+void balancer_delete_entry(struct multi_balancer *mb, struct balancer_instance *entry)
+{
+    LIST_REMOVE(entry, entries);
+    if (entry == mb->selector) mb->selector = LIST_NEXT(entry, entries);
+    multi_instance_dec_refcount(entry->ptr);
+    free(entry);
 }
 
-/* Add a an instance from route's balancer
+/* Delete an instance from route's balancer, searching for a match
  */
 void
-balancer_delete_instance (struct multi_balancer *mb, struct multi_instance *mi)
-{
- if (mb->instance == NULL)
-  hash_remove_by_value (mb->vinst, mi);
- else if (mb->instance == mi)
-  mb->instance = NULL;
- if (mb->vinst && hash_n_elements (mb->vinst) == 0)
-  {
-   hash_free (mb->vinst);
-   mb->vinst = NULL;
-  }
- multi_instance_dec_refcount (mi);
+balancer_delete_instance(struct multi_balancer *mb, struct multi_instance *mi) {
+//dmsg (D_NETLINK_DEBUG, "------------------- : %s:%u %s", __FILE__, __LINE__,  __FUNCTION__);
+    struct balancer_instance *i, *next;
+    for (i = LIST_FIRST(&mb->instance_list); i != NULL; i = next) {
+        next = LIST_NEXT(i, entries);
+        if (mi == i->ptr) {
+            route_quota_dec(mi);
+            balancer_delete_entry(mb, i);
+            }
+        }
+//dmsg (D_NETLINK_DEBUG, "------------------- : %s:%u %s", __FILE__, __LINE__,  __FUNCTION__);
 }
 
 bool
 balancer_is_empty (struct multi_balancer *mb)
 {
- if (mb->instance == NULL && (mb->vinst == NULL || hash_n_elements (mb->vinst) == 0))
-  return true;
- return false;
+//dmsg (D_NETLINK_DEBUG, "------------------- : %s:%u %s %u", __FILE__, __LINE__,  __FUNCTION__, (mb->instance_list.lh_first == NULL));
+    return LIST_EMPTY(&mb->instance_list);
 }
 
 void
-balancer_foreach (struct multi_balancer *mb, void (*action)(struct hash_iterator *hi, struct multi_instance *mi, void *arg), void *arg)
-{
- struct hash_iterator hi;
- struct hash_element *he;
- if (mb->instance)
-  action (NULL, mb->instance, arg);
- else if (mb->vinst)
-  {
-   hash_iterator_init (mb->vinst, &hi);
-   while ((he = hash_iterator_next (&hi)) != NULL)
+balancer_foreach (struct multi_balancer *mb, void (*action)(struct balancer_instance *hi, struct multi_instance *mi, void *arg), void *arg)
     {
-     action (&hi, he->value, arg);
-    }
-   hash_iterator_free (&hi);
+    struct balancer_instance *i, *next;
+    if (mb->instance_list.lh_first)
+        for (i = LIST_FIRST(&mb->instance_list); i != NULL; i = next) {
+            // save the next pointer, so if action deletes the
+            // current node, *i will not be dereferenced after free
+            next = LIST_NEXT(i, entries);
+            action (i, i->ptr, arg);
   }
 }
 

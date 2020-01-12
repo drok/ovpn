@@ -299,7 +299,7 @@ void multi_process_drop_outgoing_tun (struct multi_context *m, const unsigned in
 
 void multi_print_status (struct multi_context *m, struct status_output *so, const int version);
 
-bool multi_unlearn_addr (struct multi_context *m, 
+bool multi_unlearn_addr (const struct multi_context *m, 
                          struct multi_instance *mi,
                          const struct mroute_addr *addr);
 struct multi_instance *multi_get_queue (struct mbuf_set *ms);
@@ -362,6 +362,7 @@ route_quota_inc (struct multi_instance *mi)
 static inline void
 route_quota_dec (struct multi_instance *mi)
 {
+  ASSERT(mi->route_count > 0);
   --mi->route_count;
 }
 
@@ -393,45 +394,15 @@ multi_instance_dec_refcount (struct multi_instance *mi)
 {
   if (--mi->refcount <= 0)
     {
+      ASSERT(mi->route_count == 0);
       gc_free (&mi->gc);
       free (mi);
     }
 }
 
 static inline void
-multi_route_del_dont_use_anywhere (struct multi_route *route)
+multi_route_del (struct multi_route *route)
 {
-    struct multi_instance *mi;
-
-    struct hash_iterator nexthop_it;
-    struct hash_element *balancer_he;
-    if (route->balancer.instance)
-{
-        mi = route->balancer.instance;
-    }
-    else
-    {
-        hash_iterator_init(route->balancer.vinst, &nexthop_it);
-        balancer_he = hash_iterator_next (&nexthop_it);
-        mi = balancer_he->value;
-    }
-    do
-    {
-
-  route_quota_dec (mi);
-  multi_instance_dec_refcount (mi);
-        if (route->balancer.instance) break;
-
-    }
-    while ((balancer_he = hash_iterator_next(&nexthop_it)) != NULL && (mi = balancer_he->value) != NULL);
-    if (route->balancer.instance == NULL)
-        hash_iterator_free(&nexthop_it);
-
-    if (route->balancer.vinst) {
-        hash_iterator_free(&route->balancer.selector);
-        hash_free(route->balancer.vinst);
-    }
-
   free (route);
 }
 
@@ -640,19 +611,18 @@ multi_add_iroute6 (struct multi_context *m,
 static inline struct multi_instance *
 balancer_select(struct multi_balancer *mb)
 {
-  struct multi_instance *ret;
-  struct hash_element *he;
-  if(mb->instance) {
-   if (mb->instance->halt) {
-       return NULL;
-   } else {
-      return mb->instance;
+    struct balancer_instance *i;
+
+    if (mb->selector != NULL) {
+        for (i =  LIST_NEXT(mb->selector, entries);
+             i != mb->selector; 
+             i = (i == NULL) ? LIST_FIRST(&mb->instance_list) : LIST_NEXT(i, entries)) {
+            if (i != NULL && !i->ptr->halt) {
+                mb->selector = i;
+                break;
    }
-  } else if (mb->vinst) {
-   while( (he = hash_iterator_next (&mb->selector)) != NULL) {
-       ret = he->value;
-           if (!ret->halt) return ret;
    }
+        if (!mb->selector->ptr->halt) return mb->selector->ptr;
   }
 
    return NULL;
@@ -665,14 +635,10 @@ balancer_select(struct multi_balancer *mb)
 static inline struct multi_instance *
 balancer_get_host_route_instance(struct multi_balancer *mb)
 {
-  struct multi_instance *ret;
-  if(mb->instance)
-   if (mb->instance->halt)
-       return NULL;
-  else
-      return mb->instance;
-
+    /* If more or fewer than one entry, this is not a host route */
+    if (mb->instance_list.lh_first == NULL || mb->instance_list.lh_first->entries.le_next != NULL)
    return NULL;
+    return mb->instance_list.lh_first->ptr;
 }
 
 #endif /* P2MP_SERVER */

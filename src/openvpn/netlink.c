@@ -119,7 +119,7 @@ multi_get_instance_by_gateway_addr (struct multi_context *m,
   if (route && (ret = balancer_get_host_route_instance(&route->balancer)) != NULL)
     {
       route->last_reference = now;
-    }
+   }
 
 #ifdef ENABLE_DEBUG
   if (check_debug_level (D_NETLINK_DEBUG))
@@ -142,7 +142,6 @@ multi_get_instance_by_gateway_addr (struct multi_context *m,
     }
 #endif
 
-  ASSERT (!(ret && ret->halt));
   return ret;
 }
 
@@ -152,8 +151,7 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
 {
     char    destination_address[32] = {0};
     char    gateway_address[32] = {0};
-    bool    havemetric;
-    __u32   metric;
+    __u32   metric = UINT_MAX;
     int	    deviceidx;
     struct  mroute_addr gateway;	/* client (gateway address) */
     struct  iroute dst;
@@ -188,14 +186,13 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
 
         /* Get the route atttibutes len */
         route_attribute_len = RTM_PAYLOAD(nlh);
-	havemetric = false;
 	deviceidx = -1;
 	metric = 0;
 
         /* Loop through all attributes of route_entry*/
         for (route_attribute = (struct rtattr *) RTM_RTA(route_entry) ; 
 		RTA_OK(route_attribute, route_attribute_len);
-            route_attribute = RTA_NEXT(route_attribute, route_attribute_len))
+		route_attribute = RTA_NEXT(route_attribute, route_attribute_len))
         {
             /* Get the destination address */
             if (route_attribute->rta_type == RTA_DST)
@@ -220,8 +217,8 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
 
             }
             else if (route_attribute->rta_type == RTA_MULTIPATH)
-            {
-	     dmsg (D_NETLINK_ERRORS, "NETLINK: Received MULTIPATH route, attempting to handle it --- : %s:%u %s", __FILE__, __LINE__, __FUNCTION__);
+	    {
+	     // dmsg (D_NETLINK_ERRORS, "NETLINK: Received MULTIPATH route, attempting to handle it --- : %s:%u %s", __FILE__, __LINE__, __FUNCTION__);
 	     struct rtnexthop *nh;
 	     int len;
 	     struct rtattr *nh_attribute;
@@ -253,7 +250,7 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
 		     //fprintf(fp, " weight %d", nh->rtnh_hops+1);
 
 		     mi = multi_get_instance_by_gateway_addr (m, &gateway);
-		     dmsg (D_NETLINK_DEBUG, "NETLINK: --------- %s (op=%u) multihop route to %s/%u via gateway %s weight %d device=%d instance %p mytun=%d\n",
+		     dmsg (D_NETLINK_DEBUG, "NETLINK: %s (op=%u) multihop route to %s/%u via gateway %s weight %d device=%d instance %p mytun=%d\n",
 			   (nlh->nlmsg_type == RTM_NEWROUTE) ? "Adding" :
 			   (nlh->nlmsg_type == RTM_DELROUTE) ? "Deleting" : "Unhandled op",
 			   nlh->nlmsg_type,
@@ -313,7 +310,6 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
 	    //XXX Need RTA_MULTIPATH support (nexthop)
             else if (route_attribute->rta_type == RTA_PRIORITY)
             {
-	        havemetric = true;
                 metric = *(__u32*)RTA_DATA(route_attribute);
             }
             else if (route_attribute->rta_type == RTA_OIF)
@@ -324,10 +320,13 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
         /* Now we can dump the routing attributes */
         if (deviceidx == m->top.c1.tuntap->ifindex) {
       struct gc_arena gc = gc_new ();
+          if (nlh->nlmsg_type == RTM_DELROUTE || nlh->nlmsg_type == RTM_NEWROUTE) {
+	      dmsg(D_NETLINK_DEBUG, "NETLINK: %s route to destination --> %s/%u and gateway %s metric %d\n",
+                              nlh->nlmsg_type == RTM_DELROUTE ? "Deleting" : "Adding",
+			      destination_address, route_entry->rtm_dst_len, gateway_address, metric);
+          }
 	  if (nlh->nlmsg_type == RTM_DELROUTE) {
 	      mi = multi_get_instance_by_gateway_addr (m, &gateway);
-	      dmsg(D_NETLINK_DEBUG, "NETLINK: Deleting route to destination --> %s/%u and gateway %s metric %d (have metric=%d) device=%d instance %p\n",
-		  destination_address, route_entry->rtm_dst_len, gateway_address, metric, havemetric, deviceidx, mi);
 	      if (mi && TUNNEL_TYPE (mi->context.c1.tuntap) == DEV_TYPE_TUN) {
 		if (route_entry->rtm_family == AF_INET)
 		    {
@@ -344,9 +343,6 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
 	  }
 	  if (nlh->nlmsg_type == RTM_NEWROUTE) {
 	      mi = multi_get_instance_by_gateway_addr (m, &gateway);
-	      dmsg(D_NETLINK_DEBUG, "NETLINK: --------- Adding route to destination --> %s/%u and gateway %s metric %d (have metric=%d) device=%d instance %p mytun=%d\n",
-			      destination_address, route_entry->rtm_dst_len, gateway_address, metric, havemetric, deviceidx, mi,
-				  m->top.c1.tuntap->ifindex);
 	      if (mi) {
 		if (route_entry->rtm_family == AF_INET)
 		    {
@@ -374,7 +370,7 @@ void multi_netlink_io(struct multi_context *m, struct netlink_socket *netlink)
   int     received_bytes = 0;
   char    buffer[BUFFER_SIZE];
   struct  nlmsghdr *nlh;
-  dmsg(D_NETLINK_DEBUG, "NETLINK: multi io");
+  // dmsg(D_NETLINK_DEBUG, "NETLINK: multi io");
 
   received_bytes = recv(netlink->sd, buffer, sizeof(buffer), 0);
   if (received_bytes < 0)
