@@ -180,10 +180,11 @@ struct multi_route
 # define MULTI_ROUTE_CACHE   (1<<0)
 # define MULTI_ROUTE_AGEABLE (1<<1)
 # define MULTI_ROUTE_DELETED (1<<2)
-  unsigned int flags;
 
   unsigned int cache_generation;
 #endif
+# define MULTI_ROUTE_STATIC  (1<<3)
+  unsigned int flags;
   time_t last_reference;
 };
 
@@ -217,6 +218,7 @@ void multi_top_free (struct multi_context *m);
 
 struct multi_instance *multi_create_instance (struct multi_context *m, const struct mroute_addr *real);
 void multi_close_instance (struct multi_context *m, struct multi_instance *mi, bool shutdown);
+void multi_close_instance_free (struct multi_context *m, struct multi_instance *mi);
 
 bool multi_process_timeout (struct multi_context *m, const unsigned int mpp_flags);
 
@@ -299,7 +301,7 @@ void multi_process_drop_outgoing_tun (struct multi_context *m, const unsigned in
 
 void multi_print_status (struct multi_context *m, struct status_output *so, const int version);
 
-bool multi_unlearn_addr (const struct multi_context *m, 
+bool multi_unlearn_addr (struct multi_context *m, 
                          struct multi_instance *mi,
                          const struct mroute_addr *addr);
 struct multi_instance *multi_get_queue (struct mbuf_set *ms);
@@ -390,11 +392,12 @@ multi_instance_inc_refcount (struct multi_instance *mi)
 }
 
 static inline void
-multi_instance_dec_refcount (struct multi_instance *mi)
+multi_instance_dec_refcount (struct multi_context *m, struct multi_instance *mi)
 {
   if (--mi->refcount <= 0)
     {
       ASSERT(mi->route_count == 0);
+      multi_close_instance_free(m, mi);
       gc_free (&mi->gc);
       free (mi);
     }
@@ -470,9 +473,9 @@ clear_prefix (void)
 #define MULTI_CACHE_ROUTE_TTL 60
 
 static inline void
-multi_reap_process (const struct multi_context *m)
+multi_reap_process (struct multi_context *m)
 {
-  void multi_reap_process_dowork (const struct multi_context *m);
+  void multi_reap_process_dowork (struct multi_context *m);
   if (m->reaper->last_call != now)
     multi_reap_process_dowork (m);
 }

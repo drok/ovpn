@@ -148,7 +148,7 @@ multi_ifconfig_pool_persist (struct multi_context *m, bool force)
 
 struct arg_multi_reap_balancer_instance
 {
- const struct multi_context *m;
+ struct multi_context *m;
  struct multi_route *r;
  struct gc_arena gc;
 };
@@ -160,15 +160,16 @@ multi_reap_balancer_instance (struct balancer_instance *hi, struct multi_instanc
  if (mi->halt)
   {
    dmsg (D_MULTI_DEBUG, "MULTI: REAP DEL %s",
-	 mroute_addr_print (&a->r->addr, &a->gc));
-   multi_unlearn_addr (a->m, mi, &a->r->addr);
+         mroute_addr_print (&a->r->addr, &a->gc));
+   if (! (a->r->flags & MULTI_ROUTE_STATIC))
+	   multi_unlearn_addr (a->m, mi, &a->r->addr);
   }
 }
 
 static void
-multi_reap_range (const struct multi_context *m,
-		  int start_bucket,
-		  int end_bucket)
+multi_reap_range (struct multi_context *m,
+                  int start_bucket,
+                  int end_bucket)
 {
   struct gc_arena gc = gc_new ();
   struct hash_iterator hi;
@@ -203,7 +204,7 @@ multi_reap_range (const struct multi_context *m,
 }
 
 static void
-multi_reap_all (const struct multi_context *m)
+multi_reap_all (struct multi_context *m)
 {
   multi_reap_range (m, -1, 0);
 }
@@ -220,7 +221,7 @@ multi_reap_new (int buckets_per_pass)
 }
 
 void
-multi_reap_process_dowork (const struct multi_context *m)
+multi_reap_process_dowork (struct multi_context *m)
 {
   struct multi_reap *mr = m->reaper;
   if (mr->bucket_base >= hash_n_buckets (m->vhash))
@@ -568,10 +569,16 @@ multi_close_instance (struct multi_context *m,
 	{
 	  ASSERT (hash_remove (m->hash, &mi->real));
 	}
+#if 0
+   /* Don't do this here, so if the same client reconnects, the _dup detection
+    will be able to replace this.
+    * If it does not reconnect, it should be deleted on _free
+    */
       if (mi->did_iter)
 	{
 	  ASSERT (hash_remove (m->iter, &mi->real));
 	}
+#endif
 #ifdef MANAGEMENT_DEF_AUTH
       if (mi->did_cid_hash)
 	{
@@ -602,21 +609,33 @@ multi_close_instance (struct multi_context *m,
 
   multi_client_disconnect_script (m, mi);
 
-  if (mi->did_open_context)
-    close_context (&mi->context, SIGTERM, CC_GC_FREE);
-
   multi_tcp_instance_specific_free (mi);
-
-  ungenerate_prefix (mi);
 
   /*
    * Don't actually delete the instance memory allocation yet,
    * because virtual routes may still point to it.  Let the
    * vhash reaper deal with it.
    */
-  multi_instance_dec_refcount (mi);
+  multi_instance_dec_refcount (m, mi);
 
   perf_pop ();
+}
+
+/*
+ * Second half of multi_close_instance, called just before free
+ */
+void
+multi_close_instance_free(struct multi_context *m, struct multi_instance *mi)
+{
+
+    if (mi->did_iter)
+     {
+      ASSERT (hash_remove (m->iter, &mi->real));
+     }
+  if (mi->did_open_context)
+  close_context (&mi->context, SIGTERM, CC_GC_FREE);
+
+ ungenerate_prefix (mi);
 }
 
 /*
@@ -923,7 +942,7 @@ multi_print_status (struct multi_context *m, struct status_output *so, const int
  */
 
 bool
-multi_unlearn_addr (const struct multi_context *m,
+multi_unlearn_addr (struct multi_context *m,
 		  struct multi_instance *mi,
 		  const struct mroute_addr *addr)
 {
@@ -951,7 +970,7 @@ multi_unlearn_addr (const struct multi_context *m,
 
  if (oldroute)
   {
-   balancer_delete_instance (&oldroute->balancer, mi);
+   balancer_delete_instance (&oldroute->balancer, mi, m);
 #ifdef IMPLEMENT_ROUTE_CACHING
    if (balancer_is_empty (oldroute->balancer))
     oldroute->flags |= MULTI_ROUTE_DELETED;
@@ -1029,8 +1048,8 @@ multi_learn_addr (struct multi_context *m,
        newroute->addr = *addr;
        newroute->last_reference = now;
        balancer_init(&newroute->balancer);
-#ifdef IMPLEMENT_ROUTE_CACHING
        newroute->flags = flags;
+#ifdef IMPLEMENT_ROUTE_CACHING
        newroute->cache_generation = 0;
 #endif
 
@@ -1161,7 +1180,7 @@ multi_learn_in_addr_t (struct multi_context *m,
     }
 
   {
-    struct multi_instance *owner = multi_learn_addr (m, mi, &addr, 0);
+    struct multi_instance *owner = multi_learn_addr (m, mi, &addr, primary ? 0 : MULTI_ROUTE_STATIC);
 #ifdef MANAGEMENT_DEF_AUTH
     if (management && owner)
       management_learn_addr (management, &mi->context.c2.mda_context, &addr, primary);
@@ -1192,7 +1211,7 @@ multi_learn_in6_addr  (struct multi_context *m,
     }
 
   {
-    struct multi_instance *owner = multi_learn_addr (m, mi, &addr, 0);
+    struct multi_instance *owner = multi_learn_addr (m, mi, &addr, primary ? 0 : MULTI_ROUTE_STATIC);
 #ifdef MANAGEMENT_DEF_AUTH
     if (management && owner)
       management_learn_addr (management, &mi->context.c2.mda_context, &addr, primary);
@@ -1312,6 +1331,31 @@ multi_add_iroute6 (struct multi_context *m,
 }
 
 /*
+ * Given an old instance (old_mi) and a new instance (new_mi), replace all
+ * old instances in route balancers with the new instance.
+ */
+static void
+multi_replace_static_routes (struct multi_context *m, struct multi_instance *old_mi, struct multi_instance *new_mi)
+{
+     struct hash_iterator hi;
+     struct hash_element *he;
+     int count = 0;
+     struct multi_route *r;
+
+     hash_iterator_init (m->vhash, &hi);
+     while ((he = hash_iterator_next (&hi)))
+      {
+        r = he->value;
+        if (r->flags & MULTI_ROUTE_STATIC) {
+            if (balancer_delete_instance(&r->balancer, old_mi, m)) {
+                balancer_add_instance(&r->balancer, new_mi);
+            }
+        }
+      }
+     hash_iterator_free (&hi);
+}
+
+/*
  * Given an instance (new_mi), delete all other instances which use the
  * same common name.
  */
@@ -1331,16 +1375,20 @@ multi_delete_dup (struct multi_context *m, struct multi_instance *new_mi)
 	  while ((he = hash_iterator_next (&hi)))
 	    {
 	      struct multi_instance *mi = (struct multi_instance *) he->value;
-	      if (mi != new_mi && !mi->halt)
+	      if (mi != new_mi)
 		{
 		  const char *cn = tls_common_name (mi->context.c2.tls_multi, true);
-		  if (cn && !strcmp (cn, new_cn))
-		    {
-		      mi->did_iter = false;
-		      multi_close_instance (m, mi, false);
-		      hash_iterator_delete_element (&hi);
-		      ++count;
-		    }
+                  if (cn && !strcmp (cn, new_cn))
+                    {
+                      multi_replace_static_routes(m, mi, new_mi);
+                      if (!mi->halt)
+                        {
+                           mi->did_iter = false;
+                           multi_close_instance (m, mi, false);
+                           hash_iterator_delete_element (&hi);
+                           ++count;
+                        }
+                    }
 		}
 	    }
 	  hash_iterator_free (&hi);
