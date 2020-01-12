@@ -8,6 +8,7 @@
 
 #include "syshead.h"
 #include "error.h"
+#include <sys/queue.h>
 
 struct multi_instance;
 struct hash;
@@ -18,12 +19,16 @@ struct multi_route;
 /*
  *  set of instances responsible for a route
  */
+struct balancer_instance {
+    LIST_ENTRY(balancer_instance) entries;
+    struct multi_instance *ptr;
+}; 
+
 struct multi_balancer {
-    struct multi_instance *instance;    /* If only only instance, save it here
-                                         * and save all the hash search
-                                         */
-    struct hash *vinst;
-    struct hash_iterator selector;
+    LIST_HEAD(balancer_list, balancer_instance) instance_list;
+    struct balancer_instance *selector;
+    // struct hash *vinst;
+    // struct hash_iterator selector;
     //int    balancer_min_weight;
 };
 
@@ -35,15 +40,18 @@ struct multi_instance *balancer_find_instance(struct multi_route *route, struct 
 
 /* Add a new instance to a route, to be blanced with
  */
-void   balancer_add_instance(struct multi_balancer *mb, struct multi_instance *mi);
+bool   balancer_add_instance(struct multi_balancer *mb, struct multi_instance *mi);
 
-/* Add a an instance from route's balancer
+/* Delete an instance from route's balancer, searching through the list.
  */
 void   balancer_delete_instance(struct multi_balancer *mb, struct multi_instance *mi);
+/* Delete an instance when its entry pointer is knwown
+ */
+void   balancer_delete_entry(struct multi_balancer *mb, struct balancer_instance *entry);
 /* Run a function
  * on every instance in a balancer
  */
-void   balancer_foreach(struct multi_balancer *mb, void (*action)(struct hash_iterator *hi, struct multi_instance *mi, void *arg), void *arg);
+void   balancer_foreach(struct multi_balancer *mb, void (*action)(struct balancer_instance *hi, struct multi_instance *mi, void *arg), void *arg);
 
 /* Return true if no instances exist in this balancer
  */

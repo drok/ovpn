@@ -157,21 +157,14 @@ struct arg_multi_reap_balancer_instance
 };
 
 static void
-multi_reap_balancer_instance (struct hash_iterator *hi, struct multi_instance *mi, void *arg)
+multi_reap_balancer_instance (struct balancer_instance *hi, struct multi_instance *mi, void *arg)
 {
  struct arg_multi_reap_balancer_instance *a = arg;
  if (mi->halt)
   {
    dmsg (D_MULTI_DEBUG, "MULTI: REAP DEL %s",
 	 mroute_addr_print (&a->r->addr, &a->gc));
-   learn_address_script (a->m, NULL, "delete", &a->r->addr);
-   multi_instance_dec_refcount (mi);
-   if (hi)
-    /* delete instance from balancer hash
-     */
-    hash_iterator_delete_element (hi);
-   else
-    a->r->balancer.instance = NULL;
+   multi_unlearn_addr (a->m, mi, &a->r->addr);
   }
 }
 
@@ -201,7 +194,12 @@ multi_reap_range (const struct multi_context *m,
    arg.r = (struct multi_route *) he->value;
    balancer_foreach (&arg.r->balancer, multi_reap_balancer_instance, &arg);
    if (balancer_is_empty (&arg.r->balancer))
-	  hash_iterator_delete_element (&hi);
+    {
+      learn_address_script (m, NULL, "delete", &arg.r->addr);
+      hash_iterator_delete_element (&hi);
+      multi_route_del (arg.r);
+    }
+
 	}
   hash_iterator_free (&hi);
   gc_free (&gc);
@@ -761,7 +759,7 @@ struct arg_multi_print_balancer_route
 /* print one entry in the balancer table
  */
 void
-multi_print_balancer_route (struct hash_iterator *hi, struct multi_instance *mi, void *arg)
+multi_print_balancer_route (struct balancer_instance *hi, struct multi_instance *mi, void *arg)
 {
  struct arg_multi_print_balancer_route *a = arg;
 
@@ -930,7 +928,7 @@ multi_print_status (struct multi_context *m, struct status_output *so, const int
  */
 
 bool
-multi_unlearn_addr (struct multi_context *m,
+multi_unlearn_addr (const struct multi_context *m,
 		  struct multi_instance *mi,
 		  const struct mroute_addr *addr)
 {
@@ -944,6 +942,18 @@ multi_unlearn_addr (struct multi_context *m,
   he = hash_lookup_fast (m->vhash, bucket, addr, hv);
   if (he)
     oldroute = (struct multi_route *) he->value;
+ msg (D_NETLINK_DEBUG, "MULTI: Unlearn%s: %s -> %s (mi=%p) he=%p",
+      oldroute ? "" : " not found oldroute",
+      mroute_addr_print (addr, &gc),
+      multi_instance_string (mi, false, &gc),
+#ifdef IMPLEMENT_ROUTE_CACHING
+      oldroute != NULL ? oldroute->flags :
+#endif
+      /*	   multi_instance_string (oldroute->instance, false, &gc), */
+      mi,
+      he
+      );
+
  if (oldroute)
   {
    balancer_delete_instance (&oldroute->balancer, mi);
@@ -953,20 +963,6 @@ multi_unlearn_addr (struct multi_context *m,
 #endif
   }
 
- msg (D_NETLINK_DEBUG, "MULTI: Unlearn%s: %s -> %s flags=%u halt=%u (mi=%p) he=%p",
-      oldroute ? "" : " found oldroute",
-      mroute_addr_print (addr, &gc),
-      multi_instance_string (mi, false, &gc),
-#ifdef IMPLEMENT_ROUTE_CACHING
-      oldroute != NULL ? oldroute->flags :
-#endif
-      999,
-      //	   oldroute->instance != NULL ? oldroute->instance->halt : 111,
-      999,
-      /*	   multi_instance_string (oldroute->instance, false, &gc), */
-      mi,
-      he
-      );
 
  gc_free (&gc);
 
@@ -1018,17 +1014,17 @@ multi_learn_addr (struct multi_context *m,
 #endif
       if (oldroute) /* route already exists? */
 	{
-     if (route_quota_test (m, mi) && learn_address_script (m, mi, "update", addr))
+          if (route_quota_test (m, mi) && learn_address_script (m, mi, "update", addr))
 	    {
 	      learn_succeeded = true;
 	      owner = mi;
-	      route_quota_inc (mi);
 
-       /* learn additional path to the existing destination. */
-       balancer_add_instance (&oldroute->balancer, mi);
-
-	    }
-	}
+              /* learn additional path to the existing destination. */
+              if (!balancer_add_instance (&oldroute->balancer, mi))
+                {
+	        }
+            }
+        }
       else
 	{
 
@@ -1045,13 +1041,14 @@ multi_learn_addr (struct multi_context *m,
 
 	      learn_succeeded = true;
 	      owner = mi;
-       balancer_add_instance (&newroute->balancer, mi);
-	      route_quota_inc (mi);
+       if (balancer_add_instance (&newroute->balancer, mi))
+        {
 
 	      /* add new route */
 	      hash_add_fast (m->vhash, bucket, &newroute->addr, hv, newroute);
 	    }
 	}
+    }
       
       msg (D_MULTI_LOW, "MULTI: Learn%s: %s -> %s",
 	   learn_succeeded ? "" : " FAILED",
@@ -1074,25 +1071,23 @@ multi_get_instance_by_virtual_addr (struct multi_context *m,
 {
   struct multi_route *route;
   struct multi_instance *ret = NULL;
-
   /* check for local address */
   if (mroute_addr_equal (addr, &m->local))
     return NULL;
 
   route = (struct multi_route *) hash_lookup (m->vhash, addr);
- // dmsg (D_NETLINK_DEBUG, "------------------- : %s:%u %s rt %p %s", __FILE__, __LINE__,  __FUNCTION__, route, cidr_routing ? " CIDR" : "");
 
   /* does host route (possible cached) exist? */
  if (route)
-  {
-   // XXX is this used to map the source of a packet or the destination
-   // it would be wrong to map the source this way.
-   // this lookup matches only one host destination
-   // so _select makes little sense, but it just returns
-   // the only available instance, which will be route->balancer.instance
-   struct multi_instance *mi = balancer_select (&route->balancer);
-      route->last_reference = now;
-      ret = mi;
+   {
+     // XXX is this used to map the source of a packet or the destination
+     // it would be wrong to map the source this way.
+     // this lookup matches only one host destination
+     // so _select makes little sense, but it just returns
+     // the only available instance, which will be route->balancer.instance
+     struct multi_instance *mi = balancer_select (&route->balancer);
+     route->last_reference = now;
+     ret = mi;
     }
   else if (cidr_routing) /* do we need to regenerate a host route cache entry? */
     {
@@ -1122,20 +1117,20 @@ multi_get_instance_by_virtual_addr (struct multi_context *m,
     }
   
 #ifdef ENABLE_DEBUG
-  if (check_debug_level (D_MULTI_DEBUG))
+  if (check_debug_level (D_NETLINK_DEBUG))
     {
       struct gc_arena gc = gc_new ();
       const char *addr_text = mroute_addr_print (addr, &gc);
       if (ret)
 	{
-	  dmsg (D_MULTI_DEBUG, "GET INST BY VIRT: %s -> %s via %s",
+         dmsg (D_NETLINK_DEBUG, "GET INST BY VIRT: %s -> %s via %s",
 	       addr_text,
 	       multi_instance_string (ret, false, &gc),
 	       mroute_addr_print (&route->addr, &gc));
 	}
       else
 	{
-	  dmsg (D_MULTI_DEBUG, "GET INST BY VIRT: %s [failed]",
+         dmsg (D_NETLINK_DEBUG, "GET INST BY VIRT: %s [failed]",
 	       addr_text);
 	}
       gc_free (&gc);
@@ -2484,8 +2479,8 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
 		    }
 		  else
 		    {
-		      msg (D_MULTI_DROPPED, "MULTI: bad source address from client [%s], packet dropped %u",
-			   mroute_addr_print (&src, &gc), __LINE__);
+		      msg (D_MULTI_DROPPED, "MULTI: bad source address from client [%s], packet dropped",
+			   mroute_addr_print (&src, &gc));
 		      c->c2.to_tun.len = 0;
 		    }
 		}
