@@ -127,6 +127,21 @@ event_wait (struct event_set *es, const struct timeval *tv, struct event_set_ret
   perf_push (PERF_IO_WAIT);
   ret = (*es->func.wait)(es, tv, out, outlen);
   perf_pop ();
+  
+  /*
+   * "now" is only update once, after waiting for some unknown time.
+   * This way gettimeofday needs not be called all over the place.
+   * In between waits, it is assumed the code takes no time.
+   * "now" will fall behind during long encryptions (signing), running
+   * external programs, reading files, so the various timeout periods
+   * are automatically shortened by these durations, but this is assumed
+   * inconsequential
+   */
+  if (ret) {
+      update_time();
+  } else {
+      update_elapsed_time(tv);
+  }
   return ret;
 }
 

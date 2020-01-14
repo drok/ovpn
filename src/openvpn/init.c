@@ -120,7 +120,6 @@ management_callback_proxy_cmd (void *arg, const char **p)
   struct gc_arena *gc = &c->c2.gc;
   bool ret = false;
 
-  update_time();
   if (streq (p[1], "NONE"))
     ret = true;
   else if (p[2] && p[3])
@@ -179,7 +178,6 @@ ce_management_query_proxy (struct context *c)
   struct gc_arena gc;
   bool ret = true;
 
-  update_time();
   if (management)
     {
       gc = gc_new ();
@@ -256,7 +254,6 @@ ce_management_query_remote (struct context *c, const char *remote_ip_hint)
   struct gc_arena gc = gc_new ();
   volatile struct connection_entry *ce = &c->options.ce;
   int ret = true;
-  update_time();
   if (management)
     {
       struct buffer out = alloc_buf_gc (256, &gc);
@@ -1077,7 +1074,6 @@ reset_coarse_timers (struct context *c)
 static void
 do_init_timers (struct context *c, bool deferred)
 {
-  update_time ();
   reset_coarse_timers (c);
 
   /* initialize inactivity timeout */
@@ -1100,7 +1096,6 @@ do_init_timers (struct context *c, bool deferred)
   if (!deferred)
     {
       /* initialize connection establishment timer */
-      event_timeout_init (&c->c2.wait_for_connect, 1, now);
 
 #ifdef ENABLE_OCC
       /* initialize occ timers */
@@ -1120,11 +1115,6 @@ do_init_timers (struct context *c, bool deferred)
 	event_timeout_init (&c->c2.packet_id_persist_interval, 60, now);
 #endif
 
-#if defined(ENABLE_CRYPTO) && defined(ENABLE_SSL)
-      /* initialize tmp_int optimization that limits the number of times we call
-	 tls_multi_process in the main event loop */
-      interval_init (&c->c2.tmp_int, TLS_MULTI_HORIZON, TLS_MULTI_REFRESH);
-#endif
     }
 }
 
@@ -1639,7 +1629,6 @@ do_up (struct context *c, bool pulled_options, unsigned int option_types_found)
       if (c->options.up_delay || PULL_DEFINED (&c->options))
 	{
 	  c->c2.did_open_tun = do_open_tun (c);
-	  update_time ();
 
 #if P2MP
 	  /*
@@ -1657,7 +1646,6 @@ do_up (struct context *c, bool pulled_options, unsigned int option_types_found)
 	      do_close_tun (c, true);
 	      openvpn_sleep (1);
 	      c->c2.did_open_tun = do_open_tun (c);
-	      update_time ();
 	    }
 #endif
 	}

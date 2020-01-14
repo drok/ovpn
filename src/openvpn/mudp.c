@@ -128,9 +128,13 @@ static void
 multi_process_io_udp (struct multi_context *m)
 {
   const unsigned int status = m->top.c2.event_set_status;
-  const unsigned int mpp_flags = m->top.c2.fast_io
-    ? (MPP_CONDITIONAL_PRE_SELECT | MPP_CLOSE_ON_SIGNAL)
-    : (MPP_PRE_SELECT | MPP_CLOSE_ON_SIGNAL);
+  const unsigned int mpp_flags =
+    status != ES_TIMEOUT
+      ? MPP_CLOSE_ON_SIGNAL /* If this is not a timeout, don't scan timers */
+      :
+        m->top.c2.fast_io
+          ? (MPP_CONDITIONAL_PRE_SELECT | MPP_CLOSE_ON_SIGNAL)
+          : (MPP_PRE_SELECT | MPP_CLOSE_ON_SIGNAL);
 
 #ifdef MULTI_DEBUG_EVENT_LOOP
   char buf[16];

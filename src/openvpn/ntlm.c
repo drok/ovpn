@@ -105,7 +105,7 @@ gen_timestamp (unsigned char *timestamp)
 
 	UINTEGER64 timestamp_ull;
 
-	timestamp_ull = openvpn_time(NULL);
+	timestamp_ull = now;
 	timestamp_ull = (timestamp_ull + UINT64(11644473600)) * UINT64(10000000);
 
 	/* store little endian value */

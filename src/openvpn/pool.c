@@ -445,7 +445,6 @@ ifconfig_pool_read (struct ifconfig_pool_persist *persist, struct ifconfig_pool 
 {
   const int buf_size = 128;
 
-  update_time ();
   if (persist && persist->file && pool)
     {
       struct gc_arena gc = gc_new ();

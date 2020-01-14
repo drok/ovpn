@@ -295,7 +295,6 @@ struct context_2
    * Timer objects for ping and inactivity
    * timeout features.
    */
-  struct event_timeout wait_for_connect;
   struct event_timeout ping_send_interval;
   struct event_timeout ping_rec_interval;
 
@@ -352,8 +351,8 @@ struct context_2
                                  *   received from a new client.  See the
                                  *   \c --tls-auth commandline option. */
 
-  /* used to optimize calls to tls_multi_process */
-  struct interval tmp_int;
+  /* TLS State machine timers */
+  struct event_timeout tls_wakeup;
 
   /* throw this signal on TLS errors */
   int tls_exit_signal;
@@ -393,6 +392,13 @@ struct context_2
   struct buffer buf;
   struct buffer to_tun;
   struct buffer to_link;
+
+  /*
+   * Have we done connection establishment tasks?
+   * This will be set to true on connection, to avoid redoing tasks on
+   * key renegotiations.
+   */
+  bool connection_established_flag;
 
   /*
    * IPv4 TUN device?
@@ -446,7 +452,6 @@ struct context_2
 
 #if P2MP_SERVER
   /* --ifconfig endpoints to be pushed to client */
-  bool push_reply_deferred;
   bool push_ifconfig_defined;
   time_t sent_push_reply_expiry;
   in_addr_t push_ifconfig_local;
@@ -469,6 +474,7 @@ struct context_2
   int context_auth;
 #endif
 
+  /* TODO: remove push_request_interval */
   struct event_timeout push_request_interval;
   int n_sent_push_requests;
   bool did_pre_pull_restore;

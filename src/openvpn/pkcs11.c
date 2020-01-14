@@ -46,7 +46,7 @@
 static
 time_t
 __mytime (void) {
-	return openvpn_time (NULL);
+	return now;
 }
 
 #if !defined(_WIN32)

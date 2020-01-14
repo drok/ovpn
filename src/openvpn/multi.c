@@ -485,7 +485,7 @@ static void
 multi_client_disconnect_script (struct multi_context *m,
 				struct multi_instance *mi)
 {
-  if ((mi->context.c2.context_auth == CAS_SUCCEEDED && mi->connection_established_flag)
+  if ((mi->context.c2.context_auth == CAS_SUCCEEDED && mi->context.c2.connection_established_flag)
       || mi->context.c2.context_auth == CAS_PARTIAL)
     {
       multi_client_disconnect_setenv (m, mi);
@@ -701,14 +701,6 @@ multi_create_instance (struct multi_context *m, const struct mroute_addr *real)
   } while (!hash_add (m->cid_hash, &mi->context.c2.mda_context.cid, mi, false));
   mi->did_cid_hash = true;
 #endif
-
-  mi->context.c2.push_reply_deferred = true;
-
-  if (!multi_process_post (m, mi, MPP_PRE_SELECT))
-    {
-      msg (D_MULTI_ERRORS, "MULTI: signal occurred during client instance initialization");
-      goto err;
-    }
 
   perf_pop ();
   gc_free (&gc);
@@ -1858,7 +1850,7 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
 	}
 
       /* set flag so we don't get called again */
-      mi->connection_established_flag = true;
+      mi->context.c2.connection_established_flag = true;
 
       /* increment number of current authenticated clients */
       ++m->n_clients;
@@ -1873,10 +1865,6 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
       gc_free (&gc);
     }
 
-  /*
-   * Reply now to client's PUSH_REQUEST query
-   */
-  mi->context.c2.push_reply_deferred = false;
 }
 
 /*
@@ -2015,14 +2003,27 @@ static void
 multi_schedule_context_wakeup (struct multi_context *m, struct multi_instance *mi)
 {
   /* calculate an absolute wakeup time */
-  ASSERT (!openvpn_gettimeofday (&mi->wakeup, NULL));
-  tv_add (&mi->wakeup, &mi->context.c2.timeval);
+  struct timeval wakeup = now_tv;
+  tv_add (&wakeup, &mi->context.c2.timeval);
 
   /* tell scheduler to wake us up at some point in the future */
   schedule_add_entry (m->schedule,
 		      (struct schedule_entry *) mi,
-		      &mi->wakeup,
+                     &wakeup,
 		      compute_wakeup_sigma (&mi->context.c2.timeval));
+}
+
+void
+multi_schedule_context_wakeup_if_sooner (struct multi_context *m, struct multi_instance *mi)
+{
+  /* calculate an absolute wakeup time */
+  struct timeval wakeup = now_tv;
+  tv_add (&wakeup, &mi->context.c2.timeval);
+
+  /* tell scheduler to wake us up at some point in the future */
+  schedule_add_entry_if_sooner (m->schedule,
+                               (struct schedule_entry *) mi,
+                               &wakeup);
 }
 
 /*
@@ -2047,11 +2048,6 @@ multi_process_post (struct multi_context *m, struct multi_instance *mi, const un
 	{
 	  /* tell scheduler to wake us up at some point in the future */
 	  multi_schedule_context_wakeup(m, mi);
-
-	  /* connection is "established" when SSL/TLS key negotiation succeeds
-	     and (if specified) auth user/pass succeeds */
-	  if (!mi->connection_established_flag && CONNECTION_ESTABLISHED (&mi->context))
-	    multi_connection_established (m, mi);
 	}
     }
 
@@ -2133,8 +2129,46 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
       if (BLEN (&c->c2.buf) > 0)
 	{
 	  /* decrypt in instance context */
-	  process_incoming_link (c);
-
+     int r = process_incoming_link (c);
+     if (r) /* was it a control packet ? */
+      {
+        /* CONTROL PATH STARTS HERE */
+#if P2MP
+        if (r & TLS_CONTROLMSG)
+         {
+            void check_incoming_control_channel_dowork (struct context *c);
+            check_incoming_control_channel_dowork(c);
+         }
+#endif
+        if (r & TLSMP_ACTIVE)
+         {
+            /*
+             * If tls need service sooner than the current remaining timeout,
+             * move up the timeout. If it needs later service,
+             * multi_post_process will schedule it after the current timeout.
+             */
+            c->c2.timeval = m->top.c2.timeval;
+            event_timeout_trigger (&c->c2.tls_wakeup, &c->c2.timeval, ETT_DEFAULT);
+            multi_schedule_context_wakeup_if_sooner(m, m->pending);
+         }
+        if (r & TLS_NEGOTIATED)
+         {
+             /* Call back for connection established */
+             ASSERT(CONNECTION_ESTABLISHED (c));
+             // TODO: remove CONNECTION_ESTABLISHED (c) from if condition.
+             if (!c->c2.connection_established_flag && CONNECTION_ESTABLISHED (c))
+               multi_connection_established (m, m->pending);
+         }
+        if (r & TLS_DISCONNECTED)
+         {
+         }
+        if (r & TLSMP_KILL)
+         {
+             register_signal (c, SIGTERM, "auth-control-exit");
+         }
+      }
+     /* DATA PATH STARTS HERE */
+     else
 	  if (TUNNEL_TYPE (m->top.c1.tuntap) == DEV_TYPE_TUN)
 	    {
 	      /* extract packet source and dest addresses */
@@ -2449,8 +2483,8 @@ multi_process_timeout (struct multi_context *m, const unsigned int mpp_flags)
   if (m->earliest_wakeup)
     {
       set_prefix (m->earliest_wakeup);
+      schedule_remove_entry (m->schedule, &m->earliest_wakeup->se);
       ret = multi_process_post (m, m->earliest_wakeup, mpp_flags);
-      m->earliest_wakeup = NULL;
       clear_prefix ();
     }
   return ret;

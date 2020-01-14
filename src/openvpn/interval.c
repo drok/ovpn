@@ -33,15 +33,6 @@
 #include "interval.h"
 
 #include "memdbg.h"
-
-void
-interval_init (struct interval *top, int horizon, int refresh)
-{
-  CLEAR (*top);
-  top->refresh = refresh;
-  top->horizon = horizon;
-}
-
 bool
 event_timeout_trigger (struct event_timeout *et,
 		       struct timeval *tv,

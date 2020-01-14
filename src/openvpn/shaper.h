@@ -104,13 +104,11 @@ shaper_current_bandwidth (struct shaper *s)
 static inline int
 shaper_delay (struct shaper* s)
 {
-  struct timeval tv;
   int delay = 0;
 
   if (tv_defined (&s->wakeup))
     {
-      ASSERT (!openvpn_gettimeofday (&tv, NULL));
-      delay = tv_subtract (&s->wakeup, &tv, SHAPER_MAX_TIMEOUT);
+      delay = tv_subtract (&s->wakeup, &now_tv, SHAPER_MAX_TIMEOUT);
 #ifdef SHAPER_DEBUG
       dmsg (D_SHAPER_DEBUG, "SHAPER shaper_delay delay=%d", delay);
 #endif
@@ -143,7 +141,7 @@ shaper_wrote_bytes (struct shaper* s, int nbytes)
 
   if (tv.tv_usec)
     {
-      ASSERT (!openvpn_gettimeofday (&s->wakeup, NULL));
+      s->wakeup = now_tv;
       tv_add (&s->wakeup, &tv);
 
 #ifdef SHAPER_DEBUG

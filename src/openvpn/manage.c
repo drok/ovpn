@@ -298,7 +298,6 @@ virtual_output_callback_func (void *arg, const unsigned int flags, const char *s
       ++recursive_level;
 
       CLEAR (e);
-      update_time ();
       e.timestamp = now;
       e.u.msg_flags = flags;
       e.string = str;
@@ -2241,7 +2240,6 @@ management_set_state (struct management *man,
       struct log_entry e;
       const char *out = NULL;
 
-      update_time ();
       CLEAR (e);
       e.timestamp = now;
       e.u.state = state;
@@ -2484,7 +2482,6 @@ management_echo (struct management *man, const char *string, const bool pull)
       struct log_entry e;
       const char *out = NULL;
 
-      update_time ();
       CLEAR (e);
       e.timestamp = now;
       e.string = string;
@@ -2726,7 +2723,6 @@ man_block (struct management *man, volatile int *signal_received, const time_t e
 	      break;
 	    }
 	  status = event_wait (man->connection.es, &tv, &esr, 1);
-	  update_time ();
 	  if (man_check_for_signals (signal_received))
 	    {
 	      status = -1;
@@ -2828,7 +2824,6 @@ management_event_loop_n_seconds (struct management *man, int sec)
       man->persist.standalone_disabled = false; /* This is so M_CLIENT messages will be correctly passed through msg() */
 
       /* set expire time */
-      update_time ();
       if (sec)
 	expire = now + sec;
 

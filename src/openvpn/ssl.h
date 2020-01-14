@@ -92,9 +92,6 @@
 /*
  * Various timeouts
  */
-#define TLS_MULTI_REFRESH 15    /* call tls_multi_process once every n seconds */
-#define TLS_MULTI_HORIZON 2     /* call tls_multi_process frequently for n seconds after
-				   every packet sent/received action */
 
 /*
  * The SSL/TLS worker thread will wait at most this many seconds for the
@@ -238,6 +235,9 @@ void tls_multi_free (struct tls_multi *multi, bool clear);
 #define TLSMP_INACTIVE 0
 #define TLSMP_ACTIVE   1
 #define TLSMP_KILL     2
+#define TLS_NEGOTIATED     4
+#define TLS_DISCONNECTED  8
+#define TLS_CONTROLMSG    16
 
 /*
  * Called by the top-level event loop.

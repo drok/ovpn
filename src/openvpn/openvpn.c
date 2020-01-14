@@ -71,14 +71,32 @@ tunnel_point_to_point (struct context *c)
   if (IS_SIG (c))
     return;
 
+
+#if defined(ENABLE_CRYPTO) && defined(ENABLE_SSL)
+  if (c->c2.tls_multi)
+    {
+    /*
+     * Shedule tls_multi_process.
+     */
+    event_timeout_init(&c->c2.tls_wakeup, 0, now);
+    }
+#endif
+  /*
+   * get pre_select() to be run before the first io_wait()
+   */
+  c->c2.event_set_status = ES_TIMEOUT;
+  
   /* main event loop */
   while (true)
     {
       perf_push (PERF_EVENT_LOOP);
 
+      if (c->c2.event_set_status == ES_TIMEOUT)
+	{
       /* process timers, TLS, etc. */
       pre_select (c);
       P2P_CHECK_SIG();
+        }
 
       /* set up and do the I/O wait */
       io_wait (c, p2p_iow_flags (c));

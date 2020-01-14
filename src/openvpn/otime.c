@@ -34,12 +34,11 @@
 
 #include "memdbg.h"
 
-time_t now = 0;            /* GLOBAL */
-
 #if TIME_BACKTRACK_PROTECTION
 
 static time_t now_adj = 0; /* GLOBAL */
-time_t now_usec = 0;       /* GLOBAL */
+
+struct timeval now_tv = {0, 0,}; /* GLOBAL */
 
 /*
  * Try to filter out time instability caused by the system
@@ -85,7 +84,7 @@ const char *
 tv_string (const struct timeval *tv, struct gc_arena *gc)
 {
   struct buffer out = alloc_buf_gc (64, gc);
-  buf_printf (&out, "[%d/%d]",
+  buf_printf (&out, "[%d.%06ds]",
 	      (int) tv->tv_sec,
 	      (int )tv->tv_usec);
   return BSTR (&out);
