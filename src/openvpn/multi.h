@@ -76,7 +76,6 @@ struct multi_instance {
                                  *   was created.  This parameter is set
                                  *   by the \c multi_create_instance()
                                  *   function. */
-  struct timeval wakeup;       /* absolute time */
   struct mroute_addr real;      /**< External network address of the
                                  *   remote peer. */
   ifconfig_pool_handle vaddr_handle;
@@ -96,7 +95,6 @@ struct multi_instance {
   bool did_cid_hash;
   struct buffer_list *cc_config;
 #endif
-  bool connection_established_flag;
   bool did_iroutes;
   int n_clients_delta; /* added to multi_context.n_clients when instance is closed */
 
@@ -490,14 +488,13 @@ multi_process_per_second_timers (struct multi_context *m)
 static inline void
 multi_get_timeout (struct multi_context *m, struct timeval *dest)
 {
-  struct timeval tv, current;
+  struct timeval tv;
 
   CLEAR (tv);
   m->earliest_wakeup = (struct multi_instance *) schedule_get_earliest_wakeup (m->schedule, &tv);
   if (m->earliest_wakeup)
     {
-      ASSERT (!openvpn_gettimeofday (&current, NULL));
-      tv_delta (dest, &current, &tv);
+      tv_delta (dest, &now_tv, &tv);
       if (dest->tv_sec >= REAP_MAX_WAKEUP)
 	{
 	  m->earliest_wakeup = NULL;

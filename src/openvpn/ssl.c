@@ -752,7 +752,6 @@ is_hard_reset (int op, int key_method)
 static void
 key_state_init (struct tls_session *session, struct key_state *ks)
 {
-  update_time ();
 
   CLEAR (*ks);
 
@@ -1694,9 +1693,9 @@ flush_payload_buffer (struct key_state *ks)
     }
 }
 
-/* true if no in/out acknowledgements pending */
+/* true if no in acknowledgements pending */
 #define FULL_SYNC \
-  (reliable_empty(ks->send_reliable) && reliable_ack_empty (ks->rec_ack))
+  (reliable_empty(ks->send_reliable))
 
 /*
  * Move the active key to the lame duck key and reinitialize the
@@ -2242,7 +2241,7 @@ auth_deferred_expire_window (const struct tls_options *o)
  * Return value is true if we have placed a packet in *to_link which we
  * want to send to our peer.
  */
-static bool
+static int
 tls_process (struct tls_multi *multi,
 	     struct tls_session *session,
 	     struct buffer *to_link,
@@ -2253,7 +2252,7 @@ tls_process (struct tls_multi *multi,
   struct gc_arena gc = gc_new ();
   struct buffer *buf;
   bool state_change = false;
-  bool active = false;
+  int ret = 0;
   struct key_state *ks = &session->key[KS_PRIMARY]; 	   /* primary key */
   struct key_state *ks_lame = &session->key[KS_LAME_DUCK]; /* retiring key */
 
@@ -2288,7 +2287,6 @@ tls_process (struct tls_multi *multi,
 
   do
     {
-      update_time ();
 
       dmsg (D_TLS_DEBUG, "TLS: tls_process: chg=%d ks=%s lame=%s to_link->len=%d wakeup=%d",
 	   state_change,
@@ -2353,7 +2351,6 @@ tls_process (struct tls_multi *multi,
 		{
 		  dmsg (D_TLS_DEBUG_MED, "STATE S_NORMAL_OP");
 		  ks->state = S_NORMAL_OP;
-		  ks->must_negotiate = 0;
 		}
 	    }
 
@@ -2377,6 +2374,8 @@ tls_process (struct tls_multi *multi,
 		    print_details (&ks->ks_ssl, "Control Channel:");
 		  state_change = true;
 		  ks->state = S_ACTIVE;
+		  ks->must_negotiate = 0;
+                  ret |= TLS_NEGOTIATED;
 		  INCR_SUCCESS;
 
 		  /* Set outgoing address for data channel packets */
@@ -2393,24 +2392,27 @@ tls_process (struct tls_multi *multi,
 
 	  /* Reliable buffer to outgoing TCP/UDP (send up to CONTROL_SEND_ACK_MAX ACKs
 	     for previously received packets) */
-	  if (!to_link->len && reliable_can_send (ks->send_reliable))
-	    {
-	      int opcode;
-	      struct buffer b;
+	  if (reliable_can_send (ks->send_reliable))
+            {
+              ret |= TLSMP_ACTIVE;
+              if (!to_link->len)
+                {
+                  int opcode;
+                  struct buffer b;
 
-	      buf = reliable_send (ks->send_reliable, &opcode);
-	      ASSERT (buf);
-	      b = *buf;
-	      INCR_SENT;
+                  buf = reliable_send (ks->send_reliable, &opcode);
+                  ASSERT (buf);
+                  b = *buf;
+                  INCR_SENT;
 
-	      write_control_auth (session, ks, &b, to_link_addr, opcode,
-				  CONTROL_SEND_ACK_MAX, true);
-	      *to_link = b;
-	      active = true;
-	      state_change = true;
-	      dmsg (D_TLS_DEBUG, "Reliable -> TCP/UDP");
-	      break;
-	    }
+                  write_control_auth (session, ks, &b, to_link_addr, opcode,
+                                      CONTROL_SEND_ACK_MAX, true);
+                  *to_link = b;
+                  state_change = true;
+                  dmsg (D_TLS_DEBUG, "Reliable -> TCP/UDP");
+                  break;
+                }
+            }
 
 #ifndef TLS_AGGREGATE_ACK
 	  /* Send 1 or more ACKs (each received control packet gets one ACK) */
@@ -2463,7 +2465,6 @@ tls_process (struct tls_multi *multi,
 
 	      ASSERT (buf_init (buf, 0));
 	      status = key_state_read_plaintext (&ks->ks_ssl, buf, TLS_CHANNEL_BUF_SIZE);
-	      update_time ();
 	      if (status == -1)
 		{
 		  msg (D_TLS_ERRORS, "TLS Error: TLS object -> incoming plaintext read error");
@@ -2530,6 +2531,11 @@ tls_process (struct tls_multi *multi,
 	      dmsg (D_TLS_DEBUG_MED, "STATE S_GOT_KEY");
 	      ks->state = S_GOT_KEY;
 	    }
+          else if (buf->len
+	      && (ks->state >= S_ACTIVE))
+	    {
+              ret |= TLS_CONTROLMSG;
+	    }
 
 	  /* Write outgoing plaintext to TLS object */
 	  buf = &ks->plaintext_write_buf;
@@ -2565,6 +2571,7 @@ tls_process (struct tls_multi *multi,
 		  if (status == 1)
 		    {
 		      reliable_mark_active_outgoing (ks->send_reliable, buf, P_CONTROL_V1);
+                      multi->tls_not_sync = false;
 		      INCR_GENERATED;
 		      state_change = true;
 		      dmsg (D_TLS_DEBUG, "Outgoing Ciphertext -> Reliable");
@@ -2575,7 +2582,6 @@ tls_process (struct tls_multi *multi,
     }
   while (state_change);
 
-  update_time ();
 
 #ifdef TLS_AGGREGATE_ACK
   /* Send 1 or more ACKs (each received control packet gets one ACK) */
@@ -2586,7 +2592,7 @@ tls_process (struct tls_multi *multi,
       write_control_auth (session, ks, buf, to_link_addr, P_ACK_V1,
 			  RELIABLE_ACK_SIZE, false);
       *to_link = *buf;
-      active = true;
+      ret |= TLSMP_ACTIVE;
       state_change = true;
       dmsg (D_TLS_DEBUG, "Dedicated ACK -> TCP/UDP");
     }
@@ -2607,20 +2613,10 @@ tls_process (struct tls_multi *multi,
       compute_earliest_wakeup (wakeup,
         ks->established + session->opt->renegotiate_seconds - now);
 
-    /* prevent event-loop spinning by setting minimum wakeup of 1 second */
-    if (*wakeup <= 0)
-      {
-	*wakeup = 1;
-
-	/* if we had something to send to remote, but to_link was busy,
-	   let caller know we need to be called again soon */
-	active = true;
-      }
-
     dmsg (D_TLS_DEBUG, "TLS: tls_process: timeout set to %d", *wakeup);
 
     gc_free (&gc);
-    return active;
+    return ret;
   }
 
 error:
@@ -2629,7 +2625,7 @@ error:
   msg (D_TLS_ERRORS, "TLS Error: TLS handshake failed");
   INCR_ERROR;
   gc_free (&gc);
-  return false;
+  return TLSMP_KILL;
 }
 
 /*
@@ -2684,11 +2680,9 @@ tls_multi_process (struct tls_multi *multi,
 	{
 	  struct link_socket_actual *tla = NULL;
 
-	  update_time ();
 
-	  if (tls_process (multi, session, to_link, &tla,
-			   to_link_socket_info, wakeup))
-	    active = TLSMP_ACTIVE;
+	  active |= tls_process (multi, session, to_link, &tla,
+			   to_link_socket_info, wakeup);
 
 	  /*
 	   * If tls_process produced an outgoing packet,
@@ -2724,10 +2718,12 @@ tls_multi_process (struct tls_multi *multi,
 	}
     }
 
-  update_time ();
 
   tas = tls_authentication_status (multi, TLS_MULTI_AUTH_STATUS_INTERVAL);
-
+  if (tas == TLS_AUTHENTICATION_FAILED)
+    {
+      active |= TLSMP_KILL;
+    }
   /*
    * If lame duck session expires, kill it.
    */
@@ -2787,7 +2783,7 @@ tls_multi_process (struct tls_multi *multi,
   perf_pop ();
   gc_free (&gc);
 
-  return (tas == TLS_AUTHENTICATION_FAILED) ? TLSMP_KILL : active;
+  return active;
 }
 
 /*
@@ -3515,7 +3511,10 @@ tls_send_payload (struct tls_multi *multi,
       ret = true;
     }
 
-
+  if (ret)
+    {
+      multi->tls_not_sync = true;
+    }
   tls_clear_error();
 
   return ret;

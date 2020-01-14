@@ -602,7 +602,6 @@ packet_id_interactive_test ()
     char buf[80];
     if (!fgets(buf, sizeof(buf), stdin))
       break;
-    update_time ();
     if (sscanf (buf, "%lu,%u", &pin.time, &pin.id) == 2)
       {
 	packet_id_reap_test (&pid.rec);

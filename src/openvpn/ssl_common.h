@@ -469,6 +469,11 @@ struct tls_multi
   int n_soft_errors;   /* errors due to unrecognized or failed-to-authenticate incoming packets */
 
   /*
+   * Does TLS have data it needs to send asap (to link)?
+   */
+  bool tls_not_sync;
+
+  /*
    * Our locked common name, username, and cert hashes (cannot change during the life of this tls_multi object)
    */
   char *locked_cn;

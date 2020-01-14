@@ -106,6 +106,19 @@ schedule_add_entry (struct schedule *s,
     }
 }
 
+static inline void
+schedule_add_entry_if_sooner (struct schedule *s,
+		    struct schedule_entry *e,
+		    const struct timeval *tv)
+{
+  if (!IN_TREE (e) || tv_lt (tv, &e->tv))
+    {
+      e->tv = *tv;
+      schedule_add_modify (s, e);
+      s->earliest_wakeup = NULL; /* invalidate cache */
+    }
+}
+
 /*
  * Return the node with the earliest wakeup time.  If two
  * nodes have the exact same wakeup time, select based on

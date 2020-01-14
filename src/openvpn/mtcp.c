@@ -246,7 +246,6 @@ multi_tcp_wait (const struct context *c,
     management_socket_set (management, mtcp->es, MTCP_MANAGEMENT, &mtcp->management_persist_flags);
 #endif
   status = event_wait (mtcp->es, &c->c2.timeval, mtcp->esr, mtcp->maxevents);
-  update_time ();
   mtcp->n_esr = 0;
   if (status > 0)
     mtcp->n_esr = status;

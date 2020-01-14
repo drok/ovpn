@@ -158,8 +158,11 @@ void read_incoming_link (struct context *c);
  *
  * @param c - The context structure of the VPN tunnel associated with the
  *     packet.
+ * @return bitmap of events, describing what (if any) the outcome was,
+ *     so these events can be processed immediately
+ *     eg - TLS_CONNECTED, TLS_CONTROLMSG, TLSMP_KILL, etc.
  */
-void process_incoming_link (struct context *c);
+int process_incoming_link (struct context *c);
 
 
 /**

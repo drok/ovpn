@@ -37,7 +37,8 @@ check_tls (struct context *c)
 {
 #if defined(ENABLE_CRYPTO) && defined(ENABLE_SSL)
   void check_tls_dowork (struct context *c);
-  if (c->c2.tls_multi)
+  struct timeval tmp = {0, 0};
+  if (event_timeout_trigger (&c->c2.tls_wakeup, &tmp, ETT_DEFAULT))
     check_tls_dowork (c);
 #endif
 }
@@ -68,31 +69,6 @@ check_tls_errors (struct context *c)
 #endif
 }
 
-/*
- * Check for possible incoming configuration
- * messages on the control channel.
- */
-static inline void
-check_incoming_control_channel (struct context *c)
-{
-#if P2MP
-  void check_incoming_control_channel_dowork (struct context *c);
-  if (tls_test_payload_len (c->c2.tls_multi) > 0)
-    check_incoming_control_channel_dowork (c);
-#endif
-}
-
-/*
- * Options like --up-delay need to be triggered by this function which
- * checks for connection establishment.
- */
-static inline void
-check_connection_established (struct context *c)
-{
-  void check_connection_established_dowork (struct context *c);
-  if (event_timeout_defined (&c->c2.wait_for_connect))
-    check_connection_established_dowork (c);
-}
 
 /*
  * Should we add routes?
@@ -201,17 +177,6 @@ check_packet_id_persist_flush (struct context *c)
     packet_id_persist_save (&c->c1.pid_persist);
 }
 #endif
-
-/*
- * Set our wakeup to 0 seconds, so we will be rescheduled
- * immediately.
- */
-static inline void
-context_immediate_reschedule (struct context *c)
-{
-  c->c2.timeval.tv_sec = 0;    /* ZERO-TIMEOUT */
-  c->c2.timeval.tv_usec = 0;
-}
 
 static inline void
 context_reschedule_sec (struct context *c, int sec)

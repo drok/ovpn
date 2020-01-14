@@ -93,28 +93,26 @@ check_tls_dowork (struct context *c)
 {
   interval_t wakeup = BIG_TIMEOUT;
 
-  if (interval_test (&c->c2.tmp_int))
-    {
       const int tmp_status = tls_multi_process
 	(c->c2.tls_multi, &c->c2.to_link, &c->c2.to_link_addr,
 	 get_link_socket_info (c), &wakeup);
+  /*
+   * Since this is called on a timer, to check if previously scheduled work
+   * has occurred, the result can only be KILL or ACTIVE (retry a reliable send)
+   */
+  ASSERT(tmp_status == TLSMP_ACTIVE || tmp_status == TLSMP_KILL);
       if (tmp_status == TLSMP_ACTIVE)
 	{
-	  update_time ();
-	  interval_action (&c->c2.tmp_int);
+      ASSERT(wakeup != BIG_TIMEOUT);
+      event_timeout_init(&c->c2.tls_wakeup, wakeup, now);
+      event_timeout_trigger (&c->c2.tls_wakeup, &c->c2.timeval, ETT_DEFAULT);
+      context_reschedule_sec (c, wakeup);
 	}
       else if (tmp_status == TLSMP_KILL)
 	{
-	  register_signal (c, SIGTERM, "auth-control-exit");
+	  register_signal (c, c->c2.tls_exit_signal, "auth-control-exit");
 	}
 
-      interval_future_trigger (&c->c2.tmp_int, wakeup);
-    }
-
-  interval_schedule_wakeup (&c->c2.tmp_int, &wakeup);
-
-  if (wakeup)
-    context_reschedule_sec (c, wakeup);
 }
 #endif
 
@@ -195,12 +193,8 @@ check_push_request_dowork (struct context *c)
  * Things that need to happen immediately after connection initiation should go here.
  */
 void
-check_connection_established_dowork (struct context *c)
+connection_established_dowork (struct context *c)
 {
-  if (event_timeout_trigger (&c->c2.wait_for_connect, &c->c2.timeval, ETT_DEFAULT))
-    {
-      if (CONNECTION_ESTABLISHED (c))
-	{
 #if P2MP
 	  /* if --pull was specified, send a push request to server */
 	  if (c->c2.tls_multi && c->options.pull)
@@ -215,8 +209,8 @@ check_connection_established_dowork (struct context *c)
 					0);
 		}
 #endif
-	      /* send push request in 1 sec */
-	      event_timeout_init (&c->c2.push_request_interval, 1, now);
+              send_push_request (c);
+
 	      reset_coarse_timers (c);
 	    }
 	  else
@@ -225,9 +219,8 @@ check_connection_established_dowork (struct context *c)
 	      do_up (c, false, 0);
 	    }
 
-	  event_timeout_clear (&c->c2.wait_for_connect);
-	}
-    }
+  /* set flag so we don't get called again */
+  c->c2.connection_established_flag = true;
 }
 
 /*
@@ -248,12 +241,7 @@ send_control_channel_string (struct context *c, const char *str, int msglevel)
 
     /*
      * Reschedule tls_multi_process.
-     * NOTE: in multi-client mode, usually the below two statements are
-     * insufficient to reschedule the client instance object unless
-     * multi_schedule_context_wakeup(m, mi) is also called.
      */
-    interval_action (&c->c2.tmp_int);
-    context_immediate_reschedule (c); /* ZERO-TIMEOUT */
 
     msg (msglevel, "SENT CONTROL [%s]: '%s' (status=%d)",
 	 tls_common_name (c->c2.tls_multi, false),
@@ -276,7 +264,6 @@ check_add_routes_action (struct context *c, const bool errors)
 {
   do_route (&c->options, c->c1.route_list, c->c1.route_ipv6_list,
 	    c->c1.tuntap, c->plugins, c->c2.es);
-  update_time ();
   event_timeout_clear (&c->c2.route_wakeup);
   event_timeout_clear (&c->c2.route_wakeup_expire);
   initialization_sequence_completed (c, errors ? ISC_ERRORS : 0); /* client/p2p --route-delay was defined */
@@ -308,7 +295,6 @@ check_add_routes_dowork (struct context *c)
 #endif
 	    }
 	}
-      update_time ();
       if (c->c2.route_wakeup.n != 1)
 	event_timeout_init (&c->c2.route_wakeup, 1, now);
       event_timeout_reset (&c->c2.ping_rec_interval);
@@ -347,7 +333,6 @@ void
 schedule_exit (struct context *c, const int n_seconds, const int signal)
 {
   tls_set_single_session (c->c2.tls_multi);
-  update_time ();
   reset_coarse_timers (c);
   event_timeout_init (&c->c2.scheduled_exit, n_seconds, now);
   c->c2.scheduled_exit_signal = signal;
@@ -514,12 +499,8 @@ process_coarse_timers (struct context *c)
   /* should we update status file? */
   check_status_file (c);
 
-  /* process connection establishment items */
-  check_connection_established (c);
-
 #if P2MP
   /* see if we should send a push_request in response to --pull */
-  check_push_request (c);
 #endif
 
 #ifdef PLUGIN_PF
@@ -729,14 +710,22 @@ read_incoming_link (struct context *c)
 /*
  * Input:  c->c2.buf
  * Output: c->c2.to_tun
+ * @params c encryption context
+ * @return bitmap of events, describing what (if any) the outcome was,
+ *     so these events can be processed immediately
+ *     eg - TLS_CONNECTED, TLS_CONTROLMSG, TLSMP_KILL, etc.
  */
 
-void
+int
 process_incoming_link (struct context *c)
 {
   struct gc_arena gc = gc_new ();
   struct link_socket_info *lsi = get_link_socket_info (c);
   const uint8_t *orig_buf = c->c2.buf.data;
+#if defined(ENABLE_CRYPTO) && defined(ENABLE_SSL)
+  bool is_control_msg = false;
+#endif
+  int ret = 0;
 
   perf_push (PERF_PROC_IN_LINK);
 
@@ -808,14 +797,8 @@ process_incoming_link (struct context *c)
 	   * will load crypto_options with the correct encryption key
 	   * and return false.
 	   */
-	  if (tls_pre_decrypt (c->c2.tls_multi, &c->c2.from, &c->c2.buf, &c->c2.crypto_options))
-	    {
-	      interval_action (&c->c2.tmp_int);
-
-	      /* reset packet received timer if TLS packet */
-	      if (c->options.ping_rec_timeout)
-		event_timeout_reset (&c->c2.ping_rec_interval);
-	    }
+          is_control_msg = tls_pre_decrypt (c->c2.tls_multi, &c->c2.from,
+                                            &c->c2.buf, &c->c2.crypto_options);
 	}
 #if P2MP_SERVER
       /*
@@ -901,6 +884,23 @@ process_incoming_link (struct context *c)
       /* to_tun defined + unopened tuntap can cause deadlock */
       if (!tuntap_defined (c->c1.tuntap))
 	c->c2.to_tun.len = 0;
+      if (is_control_msg)
+        {
+          interval_t wakeup = BIG_TIMEOUT;
+
+          /* reset packet received timer if TLS packet */
+          if (c->options.ping_rec_timeout)
+            event_timeout_reset (&c->c2.ping_rec_interval);
+
+          ret = tls_multi_process
+            (c->c2.tls_multi, &c->c2.to_link, &c->c2.to_link_addr,
+             get_link_socket_info (c), &wakeup);
+          if (wakeup != BIG_TIMEOUT)
+            {
+              event_timeout_init(&c->c2.tls_wakeup, wakeup, now);
+            }
+
+        }
     }
   else
     {
@@ -911,6 +911,7 @@ process_incoming_link (struct context *c)
   perf_pop ();
   gc_free (&gc);
 #endif
+  return ret;
 }
 
 /*
@@ -1281,6 +1282,25 @@ process_outgoing_link (struct context *c)
     }
 
   buf_reset (&c->c2.to_link);
+  if (c->c2.tls_multi->tls_not_sync)
+    {
+      /*
+       * Check if TLS needs to send any data.
+       */
+      interval_t wakeup = BIG_TIMEOUT;
+
+      /* reset packet received timer if TLS packet */
+      if (c->options.ping_rec_timeout)
+        event_timeout_reset (&c->c2.ping_rec_interval);
+
+      tls_multi_process
+        (c->c2.tls_multi, &c->c2.to_link, &c->c2.to_link_addr,
+         get_link_socket_info (c), &wakeup);
+      if (wakeup != BIG_TIMEOUT)
+        {
+          event_timeout_init(&c->c2.tls_wakeup, wakeup, now);
+        }
+    }
 
   perf_pop ();
   gc_free (&gc);
@@ -1407,9 +1427,6 @@ pre_select (struct context *c)
   check_tls_errors (c);
   if (c->sig->signal_received)
     return;
-
-  /* check for incoming configuration info on the control channel */
-  check_incoming_control_channel (c);
 
 #ifdef ENABLE_OCC
   /* Should we send an OCC message? */
@@ -1590,9 +1607,6 @@ io_wait_dowork (struct context *c, const unsigned int flags)
 	}
     }
 
-  /* 'now' should always be a reasonably up-to-date timestamp */
-  update_time ();
-
   /* set signal_received if a signal was received */
   if (c->c2.event_set_status & ES_ERROR)
     get_signal (&c->sig->signal_received);
@@ -1628,7 +1642,45 @@ process_io (struct context *c)
     {
       read_incoming_link (c);
       if (!IS_SIG (c))
-	process_incoming_link (c);
+        {
+            int r = process_incoming_link (c);
+            if (r) /* was it a control packet ? */
+             {
+               /* CONTROL PATH STARTS HERE */
+               if (r & TLSMP_ACTIVE)
+                {
+                   /*
+                    * If tls need service sooner than the current remaining timeout,
+                    * move up the timeout. If it needs later service,
+                    * multi_post_process will schedule it after the current timeout.
+                    */
+                   event_timeout_trigger (&c->c2.tls_wakeup, &c->c2.timeval, ETT_DEFAULT);
+                }
+               if (r & TLS_NEGOTIATED)
+                {
+                    /* Call back for connection established */
+                    ASSERT(CONNECTION_ESTABLISHED (c));
+                    // TODO: remove CONNECTION_ESTABLISHED (c) from if condition.
+                    if (!c->c2.connection_established_flag && CONNECTION_ESTABLISHED (c))
+                      connection_established_dowork (c);
+                }
+               if (r & TLS_DISCONNECTED)
+                {
+                }
+       #if P2MP
+               if (r & TLS_CONTROLMSG)
+                {
+                   void check_incoming_control_channel_dowork (struct context *c);
+                   check_incoming_control_channel_dowork(c);
+                }
+       #endif
+               if (r & TLSMP_KILL)
+                {
+                    register_signal (c, SIGTERM, "auth-control-exit");
+                }
+             }
+
+        }
     }
   /* Incoming data on TUN device */
   else if (status & TUN_READ)

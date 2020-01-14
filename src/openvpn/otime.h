@@ -49,7 +49,9 @@ const char* time_string (time_t t, int usec, bool show_usec, struct gc_arena *gc
 const char *tv_string (const struct timeval *tv, struct gc_arena *gc);
 const char *tv_string_abs (const struct timeval *tv, struct gc_arena *gc);
 
-extern time_t now; /* updated frequently to time(NULL) */
+extern struct timeval now_tv; /* updated frequently to gettimeofday() */
+#define now           now_tv.tv_sec
+#define now_usec      now_tv.tv_usec
 
 void time_test (void);
 
@@ -57,18 +59,18 @@ void time_test (void);
 
 void update_now (const time_t system_time);
 
-extern time_t now_usec;
 void update_now_usec (struct timeval *tv);
 
 static inline int
 openvpn_gettimeofday (struct timeval *tv, void *tz)
 {
-  const int status = gettimeofday (tv, tz);
+  struct timeval local_tv;
+  const int status = gettimeofday (&local_tv, tz);
   if (!status)
     {
-      update_now_usec (tv);
-      tv->tv_sec = now;
-      tv->tv_usec = now_usec;
+      update_now_usec (&local_tv);
+      if (tv)
+        *tv = now_tv;
     }
   return status;
 }
@@ -76,51 +78,28 @@ openvpn_gettimeofday (struct timeval *tv, void *tz)
 static inline void
 update_time (void)
 {
-#if defined(WIN32) || !defined(HAVE_TIME_H)
-  /* on WIN32, gettimeofday is faster than time(NULL) */
-  struct timeval tv;
-  openvpn_gettimeofday (&tv, NULL);
-#else
-  update_now (time (NULL));
-#endif
+  openvpn_gettimeofday (NULL, NULL);
 }
 
 #else /* !TIME_BACKTRACK_PROTECTION */
 
-static inline void
-update_time (void)
-{
-#if defined(WIN32)
-  /* on WIN32, gettimeofday is faster than time(NULL) */
-  struct timeval tv;
-  if (!gettimeofday (&tv, NULL))
-    {
-      if (tv.tv_sec != now)
-	now = tv.tv_sec;
-    }
-#else
-  const time_t real_time = time (NULL);
-  if (real_time != now)
-    now = real_time;
-#endif
-}
-
 static inline int
 openvpn_gettimeofday (struct timeval *tv, void *tz)
 {
-  return gettimeofday (tv, tz);
+  int ret = gettimeofday (&now_tv, tz);
+  if(tv)
+    *tv = now_tv;
+
+  return ret;
+}
+
+static inline void
+update_time (void)
+{
+  openvpn_gettimeofday (NULL, NULL);
 }
 
 #endif /* TIME_BACKTRACK_PROTECTION */
-
-static inline time_t
-openvpn_time (time_t *t)
-{
-  update_time ();
-  if (t)
-    *t = now;
-  return now;
-}
 
 static inline void
 tv_clear (struct timeval *tv)
@@ -154,8 +133,6 @@ tv_add (struct timeval *dest, const struct timeval *src)
 {
   dest->tv_sec += src->tv_sec;
   dest->tv_usec += src->tv_usec;
-  dest->tv_sec += (dest->tv_usec >> 20);
-  dest->tv_usec &= 0x000FFFFF;
   if (dest->tv_usec >= 1000000)
     {
       dest->tv_usec -= 1000000;
@@ -236,13 +213,17 @@ tv_delta (struct timeval *dest, const struct timeval *t1, const struct timeval *
 #define TV_WITHIN_SIGMA_MAX_USEC (TV_WITHIN_SIGMA_MAX_SEC * 1000000)
 
 /*
- * Is t1 and t2 within sigma microseconds of each other?
+ * Is newtime within [-sigma, 0] microseconds of oldtime?
+ * Ie, we want significantly sooner wakeup ?
+ * If we want wakeup any later, must delay schedule, otherwise whoever wants it
+ * will be woken up before it's ready, and will do nothing, causing busy spin
+ * until it's ready.
  */
 static inline bool
-tv_within_sigma (const struct timeval *t1, const struct timeval *t2, unsigned int sigma)
+tv_within_sigma (const struct timeval *newtime, const struct timeval *oldtime, unsigned int sigma)
 {
-  const int delta = tv_subtract (t1, t2, TV_WITHIN_SIGMA_MAX_SEC); /* sigma should be less than 10 minutes */
-  return -(int)sigma <= delta && delta <= (int)sigma;
+  const int delta = tv_subtract (newtime, oldtime, TV_WITHIN_SIGMA_MAX_SEC); /* sigma should be less than 10 minutes */
+  return -(int)sigma <= delta && delta <= 0;
 }
 
 /*
@@ -259,6 +240,12 @@ interval_earliest_wakeup (interval_t *wakeup, time_t at, time_t current) {
       if (*wakeup < 0)
 	*wakeup = 0;
     }
+}
+
+static inline void
+update_elapsed_time(const struct timeval *tv)
+{
+  tv_add(&now_tv, tv);
 }
 
 #endif

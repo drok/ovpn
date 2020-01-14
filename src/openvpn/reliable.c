@@ -732,7 +732,6 @@ void
 reliable_debug_print (const struct reliable *rel, char *desc)
 {
   int i;
-  update_time ();
 
   printf ("********* struct reliable %s\n", desc);
   printf ("  initial_timeout=%d\n", (int)rel->initial_timeout);
