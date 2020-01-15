@@ -25,7 +25,7 @@ extern struct netlink_socket *netlink;
 #define D_NETLINK_DEBUG        LOGLEV(4, 70, M_DEBUG|M_NOIPREFIX)  /* show medium-freq multi debugging info */
 #define D_NETLINK_MEDIUM       LOGLEV(4, 58, 0)        /* show medium frequency netlink messages */
 
-static inline unsigned int
+static inline void
 netlink_set (struct netlink_socket *tt,
          struct event_set *es,
          void *arg)

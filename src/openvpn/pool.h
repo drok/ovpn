@@ -83,6 +83,41 @@ bool ifconfig_pool_write_trigger (struct ifconfig_pool_persist *persist);
 void ifconfig_pool_read (struct ifconfig_pool_persist *persist, struct ifconfig_pool *pool);
 void ifconfig_pool_write (struct ifconfig_pool_persist *persist, const struct ifconfig_pool *pool);
 
+bool static inline
+ifconfig_pool_contains (struct ifconfig_pool *pool, in_addr_t *addrp, bool ipv6)
+{
+  bool ret = false;
+  if (pool)
+    {
+      if (ipv6)
+        {
+          ASSERT(0); // Implement this
+          
+        }
+      else
+        {
+          in_addr_t addr = ntohl(*addrp);
+          switch (pool->type)
+            {
+            case IFCONFIG_POOL_30NET:
+              ret = (addr >= pool->base - 4 && 
+                     addr <= pool->base + ((pool->size << 2) | 3)) ;
+              break;
+            case IFCONFIG_POOL_INDIV:
+              /*
+               * answer positive for the server's address, and for the bcast
+               * addr at the end of the range
+               */
+              ret = (addr >= pool->base - 2 && addr <= pool->base + pool->size);
+
+              break;
+            default:
+              ASSERT (0);
+            }
+        }
+    }
+  return ret;
+}
 #ifdef IFCONFIG_POOL_TEST
 void ifconfig_pool_test (in_addr_t start, in_addr_t end);
 #endif

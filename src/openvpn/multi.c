@@ -1161,6 +1161,39 @@ multi_get_instance_by_virtual_addr (struct multi_context *m,
 }
 
 /*
+ * Check if a client instance is associated with a virtual address.
+ * Ie, can a packet with this source addr come from the client instance?
+ */
+static bool
+multi_check_virtual_source_addr (struct multi_context *m,
+				    const struct mroute_addr *addr,
+                                    struct multi_instance *mi)
+{
+  struct multi_route *route;
+  struct multi_instance *ret = NULL;
+  /* check for local address */
+  if (mroute_addr_equal (addr, &m->local))
+    return NULL;
+
+  route = (struct multi_route *) hash_lookup (m->vhash, addr);
+
+  /* does host route (possible cached) exist? */
+ if (route)
+   {
+     return (balancer_find_instance (route, mi) == mi);
+     route->last_reference = now;
+    }
+  else
+    {
+     return ifconfig_pool_contains(m->ifconfig_pool,
+                                   addr->addr, 
+                                   addr->type == MR_ADDR_IPV6);
+    }
+  
+  return false;
+}
+
+/*
  * Helper function to multi_learn_addr().
  */
 static struct multi_instance *
@@ -2406,8 +2439,18 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
 		{
 		  c->c2.to_tun.len = 0;
 		}
-	      /* make sure that source address is associated with this client */
-	      else if (false && multi_get_instance_by_virtual_addr (m, &src, true) != m->pending)
+	      /* make sure that source address is associated with this client 
+               * But there needs to be a per-client trust configuration bit
+               * to bypass this check.
+               * The server needs to check that the source IP either matches the
+               * client's allocated IP, but not another client's (ie, it is not
+               * spoofing another client), and not within the server's pool, but
+               * if the src IP is in a range outside the pool, it could be ok in
+               * case of mesh networking with
+               * asymmetric routing, and if not, it's the kernel's job to
+               * reject it based on iptables or routing/interface rules.
+               */
+	      else if (multi_check_virtual_source_addr (m, &src, m->pending))
 		{
 		  /* IPv6 link-local address (fe80::xxx)? */
 		  if ( (src.type & MR_ADDR_MASK) == MR_ADDR_IPV6 &&
