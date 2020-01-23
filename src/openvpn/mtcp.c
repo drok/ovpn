@@ -243,11 +243,11 @@ multi_tcp_wait (struct context *c,
   int status;
   socket_set_listen_persistent (c->c2.link_socket, mtcp->es, MTCP_SOCKET);
   tun_set (c->c1.tuntap, mtcp->es, EVENT_READ, MTCP_TUN, &mtcp->tun_rwflags);
+  netlink_set (netlink, mtcp->es, MTCP_NETLINK);
 #ifdef ENABLE_MANAGEMENT
   if (management)
     management_socket_set (management, mtcp->es, MTCP_MANAGEMENT, &mtcp->management_persist_flags);
 #endif
-  netlink_set (netlink, mtcp->es, MTCP_NETLINK);
   status = event_wait (mtcp->es, &c->c2.timeval, mtcp->esr, mtcp->maxevents);
   mtcp->n_esr = 0;
   if (status > 0)
