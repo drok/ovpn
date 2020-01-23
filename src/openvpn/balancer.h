@@ -22,7 +22,7 @@ struct multi_route;
 struct balancer_instance {
     LIST_ENTRY(balancer_instance) entries;
     struct multi_instance *ptr;
-}; 
+};
 
 struct multi_balancer {
     LIST_HEAD(balancer_list, balancer_instance) instance_list;
