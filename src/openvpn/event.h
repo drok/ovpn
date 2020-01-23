@@ -121,7 +121,7 @@ event_ctl (struct event_set *es, event_t event, unsigned int rwflags, void *arg)
 }
 
 static inline int
-event_wait (struct event_set *es, const struct timeval *tv, struct event_set_return *out, int outlen)
+event_wait (struct event_set *es, struct timeval *tv, struct event_set_return *out, int outlen)
 {
   int ret;
   perf_push (PERF_IO_WAIT);
@@ -138,7 +138,13 @@ event_wait (struct event_set *es, const struct timeval *tv, struct event_set_ret
    * inconsequential
    */
   if (ret) {
+      /* 
+       * remaining tv time = tv + old_now - current_now
+       */
+      tv_add(tv, &now_tv);
       update_time();
+      tv_delta(tv, &now_tv, tv);
+
   } else {
       update_elapsed_time(tv);
   }

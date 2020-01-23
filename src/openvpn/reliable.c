@@ -448,7 +448,6 @@ reliable_get_buf (struct reliable *rel)
 struct buffer *
 reliable_get_buf_output_sequenced (struct reliable *rel)
 {
-  struct gc_arena gc = gc_new ();
   int i;
   packet_id_type min_id = 0;
   bool min_id_defined = false;
@@ -472,11 +471,6 @@ reliable_get_buf_output_sequenced (struct reliable *rel)
     {
       ret = reliable_get_buf (rel);
     }
-  else
-    {
-      dmsg (D_REL_LOW, "ACK output sequence broken: %s", reliable_print_ids (rel, &gc));
-    }
-  gc_free (&gc);
   return ret;
 }
 

@@ -2147,7 +2147,6 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
              * move up the timeout. If it needs later service,
              * multi_post_process will schedule it after the current timeout.
              */
-            c->c2.timeval = m->top.c2.timeval;
             event_timeout_trigger (&c->c2.tls_wakeup, &c->c2.timeval, ETT_DEFAULT);
             multi_schedule_context_wakeup_if_sooner(m, m->pending);
          }
