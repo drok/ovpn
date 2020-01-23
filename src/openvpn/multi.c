@@ -1180,7 +1180,7 @@ multi_check_virtual_source_addr (struct multi_context *m,
     }
   else
     {
-     return ifconfig_pool_contains(m->ifconfig_pool,
+     return !ifconfig_pool_contains(m->ifconfig_pool,
                                    addr->addr, 
                                    addr->type == MR_ADDR_IPV6);
     }
@@ -2424,7 +2424,7 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
                * asymmetric routing, and if not, it's the kernel's job to
                * reject it based on iptables or routing/interface rules.
                */
-	      else if (multi_check_virtual_source_addr (m, &src, m->pending))
+	      else if (!multi_check_virtual_source_addr (m, &src, m->pending))
 		{
 		  msg (D_MULTI_DROPPED, "MULTI: bad source address from client [%s], packet dropped",
 		       mroute_addr_print (&src, &gc));
