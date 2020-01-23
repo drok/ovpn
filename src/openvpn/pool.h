@@ -92,7 +92,6 @@ ifconfig_pool_contains (struct ifconfig_pool *pool, in_addr_t *addrp, bool ipv6)
       if (ipv6)
         {
           ASSERT(0); // Implement this
-          
         }
       else
         {
@@ -100,7 +99,7 @@ ifconfig_pool_contains (struct ifconfig_pool *pool, in_addr_t *addrp, bool ipv6)
           switch (pool->type)
             {
             case IFCONFIG_POOL_30NET:
-              ret = (addr >= pool->base - 4 && 
+              ret = (addr >= pool->base - 4 &&
                      addr <= pool->base + ((pool->size << 2) | 3)) ;
               break;
             case IFCONFIG_POOL_INDIV:

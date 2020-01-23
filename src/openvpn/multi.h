@@ -301,7 +301,7 @@ void multi_process_drop_outgoing_tun (struct multi_context *m, const unsigned in
 
 void multi_print_status (struct multi_context *m, struct status_output *so, const int version);
 
-bool multi_unlearn_addr (struct multi_context *m, 
+bool multi_unlearn_addr (struct multi_context *m,
                          struct multi_instance *mi,
                          const struct mroute_addr *addr);
 struct multi_instance *multi_get_queue (struct mbuf_set *ms);
