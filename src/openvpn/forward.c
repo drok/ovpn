@@ -103,7 +103,6 @@ check_tls_dowork (struct context *c)
   ASSERT(tmp_status == TLSMP_ACTIVE || tmp_status == TLSMP_KILL);
       if (tmp_status == TLSMP_ACTIVE)
 	{
-      ASSERT(wakeup != BIG_TIMEOUT);
       event_timeout_init(&c->c2.tls_wakeup, wakeup, now);
       event_timeout_trigger (&c->c2.tls_wakeup, &c->c2.timeval, ETT_DEFAULT);
       context_reschedule_sec (c, wakeup);
@@ -572,26 +571,6 @@ check_coarse_timers (struct context *c)
     context_reschedule_sec (c, c->c2.coarse_timer_wakeup - local_now);
 }
 
-static void
-check_timeout_random_component_dowork (struct context *c)
-{
-  const int update_interval = 10; /* seconds */
-  c->c2.update_timeout_random_component = now + update_interval;
-  c->c2.timeout_random_component.tv_usec = (time_t) get_random () & 0x0003FFFF;
-  c->c2.timeout_random_component.tv_sec = 0;
-
-  dmsg (D_INTERVAL, "RANDOM USEC=%d", (int) c->c2.timeout_random_component.tv_usec);
-}
-
-static inline void
-check_timeout_random_component (struct context *c)
-{
-  if (now >= c->c2.update_timeout_random_component)
-    check_timeout_random_component_dowork (c);
-  if (c->c2.timeval.tv_sec >= 1)
-    tv_add (&c->c2.timeval, &c->c2.timeout_random_component);
-}
-
 #ifdef ENABLE_SOCKS
 
 /*
@@ -679,6 +658,12 @@ read_incoming_link (struct context *c)
 	else
 	  {
 #ifdef ENABLE_OCC
+            /*
+             * TODO: Can the client make the server sleep ? (this would be a DOS)
+             * socket_connection_reset should always be false for UDP,
+             * and explicit exit notification is only supported for UDP,
+             * so it appears this is dead code.
+             */
 	    if (event_timeout_defined(&c->c2.explicit_exit_notification_interval))
 	      {
 		msg (D_STREAM_ERRORS, "Connection reset during exit notification period, ignoring [%d]", status);
@@ -895,10 +880,7 @@ process_incoming_link (struct context *c)
           ret = tls_multi_process
             (c->c2.tls_multi, &c->c2.to_link, &c->c2.to_link_addr,
              get_link_socket_info (c), &wakeup);
-          if (wakeup != BIG_TIMEOUT)
-            {
-              event_timeout_init(&c->c2.tls_wakeup, wakeup, now);
-            }
+          event_timeout_init(&c->c2.tls_wakeup, wakeup, now);
 
         }
     }
@@ -1437,9 +1419,6 @@ pre_select (struct context *c)
   /* Should we deliver a datagram fragment to remote? */
   check_fragment (c);
 #endif
-
-  /* Update random component of timeout */
-  check_timeout_random_component (c);
 }
 
 /*

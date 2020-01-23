@@ -235,7 +235,7 @@ multi_tcp_set_global_rw_flags (struct multi_context *m, struct multi_instance *m
 }
 
 static inline int
-multi_tcp_wait (const struct context *c,
+multi_tcp_wait (struct context *c,
 		struct multi_tcp *mtcp)
 {
   int status;

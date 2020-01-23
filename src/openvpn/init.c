@@ -1075,6 +1075,7 @@ reset_coarse_timers (struct context *c)
 
 /*
  * Initialize timers
+ * This function is never called with deferred = true. Should be cleaned up.
  */
 static void
 do_init_timers (struct context *c, bool deferred)
@@ -1120,6 +1121,8 @@ do_init_timers (struct context *c, bool deferred)
 	event_timeout_init (&c->c2.packet_id_persist_interval, 60, now);
 #endif
 
+      c->c2.timeval.tv_sec = BIG_TIMEOUT;
+      c->c2.timeval.tv_usec = 0;
     }
 }
 

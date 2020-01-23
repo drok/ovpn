@@ -2356,12 +2356,12 @@ tls_process (struct tls_multi *multi,
 
 	  /* Wait for Initial Handshake ACK */
 	  if (ks->state == S_PRE_START && FULL_SYNC)
-	    {
+            {
 	      ks->state = S_START;
 	      state_change = true;
 	      dmsg (D_TLS_DEBUG_MED, "STATE S_START");
-	    }
-
+            }
+             
 	  /* Wait for ACK */
 	  if (((ks->state == S_GOT_KEY && !session->opt->server) ||
 	       (ks->state == S_SENT_KEY && session->opt->server)))
@@ -2408,9 +2408,14 @@ tls_process (struct tls_multi *multi,
                   write_control_auth (session, ks, &b, to_link_addr, opcode,
                                       CONTROL_SEND_ACK_MAX, true);
                   *to_link = b;
-                  state_change = true;
+
+                  multi->tls_not_sync = reliable_can_send (ks->send_reliable);
                   dmsg (D_TLS_DEBUG, "Reliable -> TCP/UDP");
                   break;
+                }
+              else
+                {
+                  multi->tls_not_sync = true;
                 }
             }
 
@@ -2431,8 +2436,7 @@ tls_process (struct tls_multi *multi,
 #endif
 
 	  /* Write incoming ciphertext to TLS object */
-	  buf = reliable_get_buf_sequenced (ks->rec_reliable);
-	  if (buf)
+	  while ((buf = reliable_get_buf_sequenced (ks->rec_reliable)) != NULL)
 	    {
 	      int status = 0;
 	      if (buf->len)
@@ -2455,6 +2459,8 @@ tls_process (struct tls_multi *multi,
 		  state_change = true;
 		  dmsg (D_TLS_DEBUG, "Incoming Ciphertext -> TLS");
 		}
+              else /* status == 0, BIO_Write should be retried */
+                break;
 	    }
 
 	  /* Read incoming plaintext from TLS object */
@@ -2557,10 +2563,8 @@ tls_process (struct tls_multi *multi,
 
 	  /* Outgoing Ciphertext to reliable buffer */
 	  if (ks->state >= S_START)
-	    {
-	      buf = reliable_get_buf_output_sequenced (ks->send_reliable);
-	      if (buf)
-		{
+	    while ( (buf = reliable_get_buf_output_sequenced (ks->send_reliable)) != NULL)
+            {
 		  int status = key_state_read_ciphertext (&ks->ks_ssl, buf, PAYLOAD_SIZE_DYNAMIC (&multi->opt.frame));
 		  if (status == -1)
 		    {
@@ -2576,8 +2580,9 @@ tls_process (struct tls_multi *multi,
 		      state_change = true;
 		      dmsg (D_TLS_DEBUG, "Outgoing Ciphertext -> Reliable");
 		    }
-		}
-	    }
+                  else
+                    break;
+            }
 	}
     }
   while (state_change);
@@ -2598,8 +2603,25 @@ tls_process (struct tls_multi *multi,
     }
 #endif
 
-  /* When should we wake up again? */
   {
+  /* 
+   * set up the next wakeup, but only if we've already signalled (tls_not_sync)
+   * that another tls_process call is needed (eg, because state machine
+   * could not advance due to outstanding to_link data)
+   * Otherwise, another tls_process call will be done as soon as the to_link
+   * buffer clears. Then the SM will advance, or a wakeup will be set up.
+   * This avoids setting up an immediate re-schedule (eg, if re-negotiation
+   * timer fires but the to_buffer is busy with a ping). Immediate reschedule
+   * (wakeup=0) should be avoided because it causes the tv_usec of the schedule
+   * to drift.
+   * This is not strictly necessary, but avoids one call with zero timeout to
+   * io_wait, and keeps each instance pegged to its tv_usec slot.
+   * Without this condition, each instance's schedule will drift a little every
+   * time keys are renegotiated, but will not synchronize with other instances
+   */
+  if (!multi->tls_not_sync)
+    {
+  /* When should we wake up again? */
     if (ks->state >= S_INITIAL)
       {
 	compute_earliest_wakeup (wakeup,
@@ -2612,6 +2634,7 @@ tls_process (struct tls_multi *multi,
     if (ks->established && session->opt->renegotiate_seconds)
       compute_earliest_wakeup (wakeup,
         ks->established + session->opt->renegotiate_seconds - now);
+    }
 
     dmsg (D_TLS_DEBUG, "TLS: tls_process: timeout set to %d", *wakeup);
 

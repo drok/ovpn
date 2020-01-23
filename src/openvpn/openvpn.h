@@ -426,11 +426,6 @@ struct context_2
   /* next wakeup for processing coarse timers (>1 sec resolution) */
   time_t coarse_timer_wakeup;
 
-  /* maintain a random delta to add to timeouts to avoid contexts
-     waking up simultaneously */
-  time_t update_timeout_random_component;
-  struct timeval timeout_random_component;
-
   /* indicates that the do_up_delay function has run */
   bool do_up_ran;
 
