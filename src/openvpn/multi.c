@@ -2386,8 +2386,15 @@ multi_process_incoming_tun (struct multi_context *m, const unsigned int mpp_flag
       printf ("TUN -> TCP/UDP [%d]\n", BLEN (&m->top.c2.buf));
 #endif
 
+#if defined(ASSERT_ON_WORKAROUNDS)
+      ASSERT(!m->pending);
+#else
+      /* Drop packet read from tun because another LINK packet is pending
+       * disposition????
+       */
       if (m->pending)
 	return true;
+#endif
 
       /* 
        * Route an incoming tun/tap packet to
