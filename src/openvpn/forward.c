@@ -287,7 +287,7 @@ check_add_routes_dowork (struct context *c)
 	  if (!tun_standby (c->c1.tuntap))
 	    {
 	      register_signal (c, SIGHUP, "ip-fail");
-	      c->persist.restart_sleep_seconds = 10;
+	      c->persist.restart_sleep_seconds = -1;
 #ifdef WIN32
 	      show_routes (M_INFO|M_NOPREFIX);
 	      show_adapters (M_INFO|M_NOPREFIX);
@@ -321,6 +321,16 @@ check_server_poll_timeout_dowork (struct context *c)
       msg (M_INFO, "Server poll timeout, restarting");
       register_signal (c, SIGUSR1, "server_poll");
       c->persist.restart_sleep_seconds = -1;
+    }
+  else
+    {
+      /* This is a hack, because I want a quick solution.
+       * the server_poll_interval should be reset when n_sessions is incremented
+       * (ie, as soon as a new session is started)
+       * This happens up to server_poll_interval seconds later.
+       * It's not wrong, but it's not clean either.
+       */
+      event_timeout_clear (&c->c2.server_poll_interval);
     }
 }
 
