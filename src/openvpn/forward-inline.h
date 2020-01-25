@@ -145,8 +145,11 @@ static inline void
 check_fragment (struct context *c)
 {
   void check_fragment_dowork (struct context *c);
-  if (c->c2.fragment)
+  struct timeval tmp = c->c2.timeval;
+  if (event_timeout_trigger (&c->c2.fragment_interval, &tmp, ETT_DEFAULT))
     check_fragment_dowork (c);
+  else
+    c->c2.timeval = tmp;
 }
 #endif
 

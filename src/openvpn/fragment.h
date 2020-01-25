@@ -135,9 +135,6 @@ struct fragment_list {
  * and returns the whole packets once reassembly is complete.
  */
 struct fragment_master {
-  struct event_timeout wakeup;  /**< Timeout structure used by the main
-                                 *   event loop to know when to do
-                                 *   fragmentation housekeeping. */
   bool received_os_mtu_hint;    /**< Whether the operating system has
                                  *   explicitly recommended an MTU value. */
 # define N_SEQ_ID            256
@@ -321,15 +318,7 @@ void fragment_free (struct fragment_master *f);
  * If an error occurs during processing, an error message is logged and
  * the length of \a buf is set to zero.
  *
- * @param f            - The \c fragment_master structure for this VPN
- *                       tunnel.
- * @param buf          - A pointer to the buffer structure containing the
- *                       incoming packet.  This pointer will have been
- *                       modified on return either to point to a
- *                       completely reassembled packet, or to have length
- *                       set to zero if reassembly is not yet complete.
- * @param frame        - The packet geometry parameters for this VPN
- *                       tunnel.
+ * @param c            - The \c context for this VPN tunnel.
  *
  * @return Void.\n On return, the \a buf argument will point to a buffer.
  *     The buffer will have nonzero length if the incoming packet passed
@@ -340,8 +329,8 @@ void fragment_free (struct fragment_master *f);
  *     complete.  If an error occurs during processing, the buffer length
  *     is also set to zero.
  */
-void fragment_incoming (struct fragment_master *f, struct buffer *buf,
-			const struct frame* frame);
+struct context;
+void fragment_incoming (struct context *c);
 
 /** @} name Functions for processing packets received from a VPN tunnel */
 
@@ -443,10 +432,6 @@ fragment_outgoing_defined (struct fragment_master *f)
 
 /** @} name Functions for processing packets going out through a VPN tunnel */
 
-
-void fragment_wakeup (struct fragment_master *f, struct frame *frame);
-
-
 /**************************************************************************/
 /** @name Functions for regular housekeeping *//** @{ *//******************/
 
@@ -463,10 +448,29 @@ void fragment_wakeup (struct fragment_master *f, struct frame *frame);
  *                       tunnel.
  */
 static inline void
-fragment_housekeeping (struct fragment_master *f, struct frame *frame, struct timeval *tv)
+fragment_housekeeping (struct fragment_master *f, interval_t *wakeup)
 {
-  if (event_timeout_trigger (&f->wakeup, tv, ETT_DEFAULT))
-    fragment_wakeup (f, frame);
+  int i;
+  for (i = 0; i < N_FRAG_BUF; ++i)
+    {
+      struct fragment *frag = &f->incoming.fragments[i];
+      if (frag->defined)
+        {
+            if (frag->timestamp + FRAG_TTL_SEC <= now)
+              {
+                msg (D_FRAG_ERRORS, "FRAG TTL expired i=%d", i);
+                frag->defined = false;
+              }
+            else
+              {
+                /* Find the earliest TTL expiration, wakeup then. */
+                if (*wakeup > FRAG_TTL_SEC + now - frag->timestamp)
+                  {
+                    *wakeup = FRAG_TTL_SEC + now - frag->timestamp;
+                  }
+              }
+        }
+    }
 }
 
 /** @} name Functions for regular housekeeping *//*************************/

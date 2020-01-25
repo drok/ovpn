@@ -76,6 +76,12 @@ check_send_occ_msg (struct context *c)
     {
       if (!TO_LINK_DEF(c))
 	check_send_occ_msg_dowork (c);
+      /* Changing to zero-timeout is wrong.
+       * The socket may be in a buffer full condition, so the timeout will
+       * be triggered.
+       * Instead, FIXME, the occ timer should be rearmed, so it triggers again
+       * after the link buffered clears.
+       */
       else
 	tv_clear (&c->c2.timeval);  /* ZERO-TIMEOUT */
     }

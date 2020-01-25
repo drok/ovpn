@@ -374,8 +374,26 @@ check_status_file_dowork (struct context *c)
  * Should we deliver a datagram fragment to remote?
  */
 void
+send_next_fragment (struct context *c)
+{
+  if (c->c2.fragment && 
+      fragment_outgoing_defined (c->c2.fragment))
+    {
+        ASSERT(fragment_ready_to_send (c->c2.fragment, &c->c2.buf, &c->c2.frame_fragment));
+        ASSERT(!c->c2.to_link.len);
+
+        /* encrypt a fragment for output to TCP/UDP port */
+        encrypt_sign (c, false);
+    }
+}
+
+/*
+ * Should we deliver a datagram fragment to remote?
+ */
+void
 check_fragment_dowork (struct context *c)
 {
+  interval_t wakeup = BIG_TIMEOUT;
   struct link_socket_info *lsi = get_link_socket_info (c);
 
   /* OS MTU Hint? */
@@ -386,17 +404,11 @@ check_fragment_dowork (struct context *c)
       lsi->mtu_changed = false;
     }
 
-  if (fragment_outgoing_defined (c->c2.fragment))
-    {
-      if (!c->c2.to_link.len)
-	{
-	  /* encrypt a fragment for output to TCP/UDP port */
-	  ASSERT (fragment_ready_to_send (c->c2.fragment, &c->c2.buf, &c->c2.frame_fragment));
-	  encrypt_sign (c, false);
-	}
-    }
-
-  fragment_housekeeping (c->c2.fragment, &c->c2.frame_fragment, &c->c2.timeval);
+  fragment_housekeeping (c->c2.fragment, &wakeup);
+  if (wakeup != BIG_TIMEOUT)
+      event_timeout_init(&c->c2.fragment_interval, wakeup, now);
+  else
+    event_timeout_clear(&c->c2.fragment_interval);
 }
 #endif
 
@@ -820,7 +832,7 @@ process_incoming_link (struct context *c)
 
 #ifdef ENABLE_FRAGMENT
       if (c->c2.fragment)
-	fragment_incoming (c->c2.fragment, &c->c2.buf, &c->c2.frame_fragment);
+            fragment_incoming (c);
 #endif
 
 #ifdef ENABLE_LZO
@@ -1158,6 +1170,8 @@ process_outgoing_link (struct context *c)
 
   perf_push (PERF_PROC_OUT_LINK);
 
+  while (c->c2.to_link.len)
+    {
   if (c->c2.to_link.len > 0 && c->c2.to_link.len <= EXPANDED_SIZE (&c->c2.frame))
     {
       /*
@@ -1274,6 +1288,19 @@ process_outgoing_link (struct context *c)
     }
 
   buf_reset (&c->c2.to_link);
+  /* TODO: This sends all outgoing fragments one after another, without scheduling
+   * io_wait.
+   * The SO_SNDBUF default is big enough (64k), but it is much bigger than needed.
+   * It needs to be set smaller, to the larges amount of data to be sent in one train
+   * ie, the biggest packet received from TUN sent to LINK with max overheads.
+   * This param should be set any time the TUN MTU changes or the link MTU,
+   * causing more overhead due to smaller fragments.
+   * If the SO_SNBUF is larger than the interface txquelen, when the NIC buffers
+   * are full, UDP packets will be dropped by the kernel, on send.
+   * This would happen with or without this stream of fragments.
+   */
+  send_next_fragment (c);
+    }
   if (c->c2.tls_multi->tls_not_sync)
     {
       /*
@@ -1426,8 +1453,8 @@ pre_select (struct context *c)
 #endif
 
 #ifdef ENABLE_FRAGMENT
-  /* Should we deliver a datagram fragment to remote? */
-  check_fragment (c);
+      /* Should expire old fragments? */
+      check_fragment (c);
 #endif
 }
 

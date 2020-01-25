@@ -1,0 +1,46 @@
+## This is a valgrind suppression file.
+## The suppressions below are probably bugs in openvpn
+##----------------------------------------------------------------------##
+## CentOS 6.9 on i386 with openssl-1.0.1e-57.el6
+{
+   OPENSSL-1.0.1e-overread
+   Memcheck:Addr1
+   fun:memcpy
+   fun:x509_get_subject
+   fun:verify_cert
+   fun:verify_callback
+   obj:/usr/lib/libcrypto.so.1.0.1e
+   fun:X509_verify_cert
+   fun:ssl_verify_cert_chain
+   fun:ssl3_get_client_certificate
+   fun:ssl3_accept
+   fun:ssl3_read_bytes
+   obj:/usr/lib/libssl.so.1.0.1e
+   fun:SSL_read
+}
+{
+   OPENSSL-1.0.1e-memleak1 
+   Memcheck:Leak
+   fun:malloc
+   obj:/usr/lib/libcrypto.so.1.0.1e
+   fun:CRYPTO_malloc
+   obj:/usr/lib/libcrypto.so.1.0.1e
+   obj:/usr/lib/libcrypto.so.1.0.1e
+   fun:CRYPTO_get_ex_new_index
+   fun:SSL_get_ex_new_index
+}
+{
+   OPENSSL-1.0.1e-memleak2
+   Memcheck:Leak
+   fun:malloc
+   obj:/usr/lib/libcrypto.so.1.0.1e
+   fun:CRYPTO_malloc
+   obj:/usr/lib/libcrypto.so.1.0.1e
+   obj:/usr/lib/libcrypto.so.1.0.1e
+   fun:CRYPTO_new_ex_data
+   fun:BIO_set
+   fun:BIO_new
+   fun:BIO_new_file
+   fun:tls_ctx_load_dh_params
+}
+

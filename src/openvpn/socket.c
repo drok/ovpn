@@ -611,6 +611,10 @@ link_socket_update_buffer_sizes (struct link_socket *ls, int rcvbuf, int sndbuf)
 {
   if (ls && socket_defined (ls->sd))
     {
+      /* TODO: Calculate dynamically what sndbuf should be, and set it appropriately
+       * Allowing the user to set some value is lazy and causes the kernel to drop
+       * outgoing UDP packets when the NIC txquelen fills up.
+       */
       ls->socket_buffer_sizes.sndbuf = sndbuf;
       ls->socket_buffer_sizes.rcvbuf = rcvbuf;
       socket_set_buffers (ls->sd, &ls->socket_buffer_sizes);
