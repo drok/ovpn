@@ -311,6 +311,9 @@ struct context_2
   int occ_n_tries;
   struct event_timeout occ_interval;
 #endif
+#ifdef ENABLE_FRAGMENT
+  struct event_timeout fragment_interval;
+#endif
 
   /*
    * Keep track of maximum packet size received so far

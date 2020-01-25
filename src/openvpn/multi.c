@@ -2168,6 +2168,7 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
       }
      /* DATA PATH STARTS HERE */
      else
+      { 
 	  if (TUNNEL_TYPE (m->top.c1.tuntap) == DEV_TYPE_TUN)
 	    {
 	      /* extract packet source and dest addresses */
@@ -2306,12 +2307,20 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
 		}
 	    }
 	}
+#ifdef ENABLE_FRAGMENT
+      /*
+       * Data plane traffic can schedule expired fragment cleanup.
+       */
+     if (c->c2.fragment)
+       multi_schedule_context_wakeup(m, m->pending);
+#endif
 
       /* postprocess and set wakeup */
       ret = multi_process_post (m, m->pending, mpp_flags);
 
       clear_prefix ();
     }
+  }
 
   gc_free (&gc);
   return ret;

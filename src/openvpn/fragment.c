@@ -36,6 +36,7 @@
 #include "fragment.h"
 #include "integer.h"
 #include "memdbg.h"
+#include "openvpn.h"
 
 #define FRAG_ERR(s) { errmsg = s; goto error; }
 
@@ -103,8 +104,6 @@ fragment_init (struct frame *frame)
    */
   ret->outgoing_seq_id = (int)get_random() & (N_SEQ_ID - 1);
 
-  event_timeout_init (&ret->wakeup, FRAG_WAKEUP_INTERVAL, now);
-
   return ret;
 }
 
@@ -132,9 +131,22 @@ fragment_frame_init (struct fragment_master *f, const struct frame *frame)
  * If a fragment fully completes the datagram, return the datagram.
  */
 void
-fragment_incoming (struct fragment_master *f, struct buffer *buf,
-		   const struct frame* frame)
+fragment_incoming (struct context *c)
 {
+  /*
+   * @param f            - The \c fragment_master structure for this VPN
+   *                       tunnel.
+   * @param buf          - A pointer to the buffer structure containing the
+   *                       incoming packet.  This pointer will have been
+   *                       modified on return either to point to a
+   *                       completely reassembled packet, or to have length
+   *                       set to zero if reassembly is not yet complete.
+   * @param frame        - The packet geometry parameters for this VPN
+   *                       tunnel.
+   */
+  struct fragment_master *f = c->c2.fragment;
+  struct buffer *buf = &c->c2.buf;
+  const struct frame* frame = &c->c2.frame_fragment;
   const char *errmsg = NULL;
   fragment_header_type flags = 0;
   int frag_type = 0;
@@ -220,10 +232,29 @@ fragment_incoming (struct fragment_master *f, struct buffer *buf,
 	    {
 	      frag->defined = false;
 	      *buf = frag->buf;
+              /* FIXME
+               * When a full datagram is received, the fragment_interval timer
+               * is not cleared, so it will fire once to perform housekeeping.
+               * To clear it, we'd need to know what the next soonest wakeup should be
+               * ie, run pre_select() and housekeeping. This is expensive,
+               * so do it when the fragment_interval timer fires.
+               * This is the only instance when a timer will fire but there may
+               * be no work to do. A better fix would be to store the _intervals
+               * in a sorted tree, so we can quickly pick up the next soonest
+               * wakeup without running pre_select.
+               * At this time, I plan on building my openvpn without ENABLE_FRAGMENT
+               * so I'm not keen on spending time on a nitpick.
+               */
 	    }
 	  else
 	    {
 	      buf->len = 0;
+              if (!event_timeout_defined(&c->c2.fragment_interval))
+                {
+                    event_timeout_init(&c->c2.fragment_interval, FRAG_TTL_SEC, now);
+                    event_timeout_trigger(&c->c2.fragment_interval, &c->c2.timeval, ETT_DEFAULT);
+                }
+
 	    }
 	}
       else if (frag_type == FRAG_TEST)
@@ -309,18 +340,26 @@ fragment_outgoing (struct fragment_master *f, struct buffer *buf,
   const char *errmsg = NULL;
   if (buf->len > 0)
     {
+#if defined(ASSERT_ON_WORKAROUNDS)
+      ASSERT(f->outgoing.len == 0);
+#else
       /* The outgoing buffer should be empty so we can put new data in it */
       if (f->outgoing.len)
 	msg (D_FRAG_ERRORS, "FRAG: outgoing buffer is not empty, len=[%d,%d]",
 	     buf->len, f->outgoing.len);
+#endif
       if (buf->len > PAYLOAD_SIZE_DYNAMIC(frame)) /* should we fragment? */
 	{
 	  /*
 	   * Send the datagram as a series of 2 or more fragments.
 	   */
 	  f->outgoing_frag_size = optimal_fragment_size (buf->len, PAYLOAD_SIZE_DYNAMIC(frame));
+#if defined(ASSERT_ON_WORKAROUNDS)
+          ASSERT(buf->len <= f->outgoing_frag_size * MAX_FRAGS);
+#else
 	  if (buf->len > f->outgoing_frag_size * MAX_FRAGS)
 	    FRAG_ERR ("too many fragments would be required to send datagram");
+#endif
 	  ASSERT (buf_init (&f->outgoing, FRAME_HEADROOM (frame)));
 	  ASSERT (buf_copy (&f->outgoing, buf));
 	  f->outgoing_seq_id = modulo_add (f->outgoing_seq_id, 1, N_SEQ_ID);
@@ -342,12 +381,15 @@ fragment_outgoing (struct fragment_master *f, struct buffer *buf,
     }
   return;
 
+#if defined(ASSERT_ON_WORKAROUNDS)
+#else
  error:
   if (errmsg)
     msg (D_FRAG_ERRORS, "FRAG_OUT error, len=%d frag_size=%d MAX_FRAGS=%d: %s",
 	 buf->len, f->outgoing_frag_size, MAX_FRAGS, errmsg);
   buf->len = 0;
   return;
+#endif
 }
 
 /* return true (and set buf) if we have an outgoing fragment which is ready to send */
@@ -384,29 +426,6 @@ fragment_ready_to_send (struct fragment_master *f, struct buffer *buf,
     }
   else
     return false;
-}
-
-static void
-fragment_ttl_reap (struct fragment_master *f)
-{
-  int i;
-  for (i = 0; i < N_FRAG_BUF; ++i)
-    {
-      struct fragment *frag = &f->incoming.fragments[i];
-      if (frag->defined && frag->timestamp + FRAG_TTL_SEC <= now)
-	{
-	  msg (D_FRAG_ERRORS, "FRAG TTL expired i=%d", i);
-	  frag->defined = false;
-	}
-    }
-}
-
-/* called every FRAG_WAKEUP_INTERVAL seconds */
-void
-fragment_wakeup (struct fragment_master *f, struct frame *frame)
-{
-  /* delete fragments with expired TTLs */
-  fragment_ttl_reap (f);
 }
 
 #else
