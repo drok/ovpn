@@ -21,9 +21,9 @@ struct netlink_socket
 
 extern struct netlink_socket *netlink;
 
-#define D_NETLINK_ERRORS       LOGLEV(1, 14, M_NONFATAL)   /* Errors that likely affect functionality */
-#define D_NETLINK_DEBUG        LOGLEV(4, 70, M_DEBUG|M_NOIPREFIX)  /* show medium-freq multi debugging info */
-#define D_NETLINK_MEDIUM       LOGLEV(4, 58, 0)        /* show medium frequency netlink messages */
+#define D_NETLINK_ERRORS       LOGLEV(1, 46, M_NONFATAL)   /* Errors that likely affect functionality */
+#define D_NETLINK_DEBUG        LOGLEV(4, 46, M_DEBUG|M_NOIPREFIX)  /* show medium-freq multi debugging info */
+#define D_NETLINK_MEDIUM       LOGLEV(3, 46, 0)        /* show medium frequency netlink messages */
 
 static inline void
 netlink_set (struct netlink_socket *tt,

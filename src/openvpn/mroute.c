@@ -492,6 +492,7 @@ mroute_helper_add_iroute (struct mroute_helper *mh, const struct iroute *ir)
       ASSERT (ir->netbits < MR_HELPER_NET_LEN);
       ++mh->cache_generation;
       ++mh->net_len_refcount[ir->netbits];
+      msg (D_MULTI_MEDIUM, "mroute_helper_add_iroute refcount[%d]=%d", ir->netbits, mh->net_len_refcount[ir->netbits]);
       if (mh->net_len_refcount[ir->netbits] == 1)
 	mroute_helper_regenerate (mh);
     }
@@ -505,6 +506,7 @@ mroute_helper_del_iroute (struct mroute_helper *mh, const struct iroute *ir)
       ASSERT (ir->netbits < MR_HELPER_NET_LEN);
       ++mh->cache_generation;
       --mh->net_len_refcount[ir->netbits];
+      msg (D_MULTI_MEDIUM, "mroute_helper_del_iroute refcount[%d]=%d", ir->netbits,  mh->net_len_refcount[ir->netbits]);
       ASSERT (mh->net_len_refcount[ir->netbits] >= 0);
       if (!mh->net_len_refcount[ir->netbits])
 	mroute_helper_regenerate (mh);

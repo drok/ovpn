@@ -250,7 +250,7 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
 		     //fprintf(fp, " weight %d", nh->rtnh_hops+1);
 
 		     mi = multi_get_instance_by_gateway_addr (m, &gateway);
-		     dmsg (D_NETLINK_DEBUG, "NETLINK: %s (op=%u) multihop route to %s/%u via gateway %s weight %d device=%d instance %p mytun=%d\n",
+		     msg (D_NETLINK_MEDIUM, "NETLINK: %s (op=%u) multihop route to %s/%u via gateway %s weight %d device=%d instance %p mytun=%d\n",
 			   (nlh->nlmsg_type == RTM_NEWROUTE) ? "Adding" :
 			   (nlh->nlmsg_type == RTM_DELROUTE) ? "Deleting" : "Unhandled op",
 			   nlh->nlmsg_type,
@@ -321,7 +321,7 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
         if (deviceidx == m->top.c1.tuntap->ifindex) {
       struct gc_arena gc = gc_new ();
           if (nlh->nlmsg_type == RTM_DELROUTE || nlh->nlmsg_type == RTM_NEWROUTE) {
-	      dmsg(D_NETLINK_DEBUG, "NETLINK: %s route to destination --> %s/%u and gateway %s metric %d\n",
+	      msg(D_NETLINK_MEDIUM, "NETLINK: %s route to destination --> %s/%u and gateway %s metric %d\n",
                               nlh->nlmsg_type == RTM_DELROUTE ? "Deleting" : "Adding",
 			      destination_address, route_entry->rtm_dst_len, gateway_address, metric);
           }
@@ -374,7 +374,7 @@ void multi_netlink_io(struct multi_context *m, struct netlink_socket *netlink)
 
   received_bytes = recv(netlink->sd, buffer, sizeof(buffer), 0);
   if (received_bytes < 0)
-	dmsg(D_NETLINK_DEBUG, "NETLINK: error in recv");
+	msg(D_NETLINK_ERRORS, "NETLINK: error in recv");
   /* cast the received buffer */
   nlh = (struct nlmsghdr *) buffer;
   /* If we received all data ---> break */
