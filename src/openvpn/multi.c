@@ -985,7 +985,7 @@ multi_unlearn_addr (struct multi_context *m,
 
  gc_free (&gc);
 
- return true;
+ return he && oldroute;
 }
 
 /*
