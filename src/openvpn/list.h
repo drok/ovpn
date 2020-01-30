@@ -86,6 +86,7 @@ struct hash_element *hash_lookup_fast (struct hash *hash,
 bool hash_remove_fast (struct hash *hash,
 		       struct hash_bucket *bucket,
 		       const void *key,
+                       void **valueptr,
 		       uint32_t hv);
 
 void hash_remove_by_value (struct hash *hash, void *value);
@@ -185,10 +186,12 @@ hash_remove (struct hash *hash, const void *key)
   uint32_t hv;
   struct hash_bucket *bucket;
   bool ret;
+  void *oldvalue;
 
   hv = hash_value (hash, key);
   bucket = &hash->buckets[hv & hash->mask];
-  ret = hash_remove_fast (hash, bucket, key, hv);
+  ret = hash_remove_fast (hash, bucket, key, &oldvalue, hv);
+  ASSERT(ret);
   return ret;
 }
 

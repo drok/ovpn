@@ -99,7 +99,7 @@ void ifconfig_pool_write (struct ifconfig_pool_persist *persist, const struct if
 #endif
 
 bool static inline
-ifconfig_pool_contains (struct ifconfig_pool *pool, in_addr_t *addrp, bool ipv6)
+ifconfig_pool_contains (struct ifconfig_pool *pool, const uint8_t *addrp, bool ipv6)
 {
   bool ret = false;
   if (pool)

@@ -34,6 +34,11 @@ struct multi_balancer {
 
 void   balancer_init (struct multi_balancer *mb);
 
+/* Delete all entries from a balancer
+ */
+void
+balancer_clear(struct multi_balancer *mb, struct multi_context *m);
+
 /* Find if a particular instance is on the balancer list
  */
 struct multi_instance *balancer_find_instance(struct multi_route *route, struct multi_instance *mi);

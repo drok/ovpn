@@ -100,6 +100,21 @@ balancer_delete_instance(struct multi_balancer *mb, struct multi_instance *mi, s
     return found;
 }
 
+/* Delete all entries from a balancer
+ */
+void
+balancer_clear(struct multi_balancer *mb, struct multi_context *m)
+{
+
+  struct balancer_instance *i, *next;
+    for (i = LIST_FIRST(&mb->instance_list); i != NULL; i = next)
+      {
+        next = LIST_NEXT(i, entries);
+        route_quota_dec(i->ptr);
+        balancer_delete_entry(mb, i, m);
+      }
+}
+
 bool
 balancer_is_empty (struct multi_balancer *mb)
 {
