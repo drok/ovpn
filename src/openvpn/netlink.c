@@ -250,7 +250,7 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
 		     //fprintf(fp, " weight %d", nh->rtnh_hops+1);
 
 		     mi = multi_get_instance_by_gateway_addr (m, &gateway);
-		     msg (D_NETLINK_MEDIUM, "NETLINK: %s (op=%u) multihop route to %s/%u via gateway %s weight %d device=%d instance %p mytun=%d\n",
+		     msg (D_NETLINK_MEDIUM, "NETLINK: %s (op=%u) multihop route to %s/%u via gateway %s weight %d device=%d instance %p mytun=%d",
 			   (nlh->nlmsg_type == RTM_NEWROUTE) ? "Adding" :
 			   (nlh->nlmsg_type == RTM_DELROUTE) ? "Deleting" : "Unhandled op",
 			   nlh->nlmsg_type,
@@ -321,7 +321,7 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
         if (deviceidx == m->top.c1.tuntap->ifindex) {
       struct gc_arena gc = gc_new ();
           if (nlh->nlmsg_type == RTM_DELROUTE || nlh->nlmsg_type == RTM_NEWROUTE) {
-	      msg(D_NETLINK_MEDIUM, "NETLINK: %s route to destination --> %s/%u and gateway %s metric %d\n",
+	      msg(D_NETLINK_MEDIUM, "NETLINK: %s route to destination --> %s/%u and gateway %s metric %d",
                               nlh->nlmsg_type == RTM_DELROUTE ? "Deleting" : "Adding",
 			      destination_address, route_entry->rtm_dst_len, gateway_address, metric);
           }
