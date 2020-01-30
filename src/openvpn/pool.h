@@ -83,6 +83,21 @@ bool ifconfig_pool_write_trigger (struct ifconfig_pool_persist *persist);
 void ifconfig_pool_read (struct ifconfig_pool_persist *persist, struct ifconfig_pool *pool);
 void ifconfig_pool_write (struct ifconfig_pool_persist *persist, const struct ifconfig_pool *pool);
 
+#define IN6_ARE_ADDR_WITHIN(a,b,r) \
+        ((((__const uint32_t *) (a))[0] == ((__const uint32_t *) (b))[0])     \
+         && (((__const uint32_t *) (a))[1] == ((__const uint32_t *) (b))[1])  \
+         && (((__const uint32_t *) (a))[2] == ((__const uint32_t *) (b))[2])  \
+         && (ntohl(((__const uint32_t *) (a))[3]) >= ntohl(((__const uint32_t *) (b))[3])) \
+         && (ntohl(((__const uint32_t *) (a))[3]) < r + ntohl(((__const uint32_t *) (b))[3])) )
+
+#if IFCONFIG_POOL_MAX > UINT32_MAX
+/* The IPv6 ranged comparison macro assumes the range is a uint32 or smaller.
+ * If pool sizes larger than UINT32_MAX are ever implemented, the IN6_ARE_ADDR_WITHIN
+ * macro needs to be re-worked
+ */
+#error IN6_ARE_ADDR_WITHIN(a,b,r) is not compatible for IFCONFIG_POOL_MAX > UINT32_MAX
+#endif
+
 bool static inline
 ifconfig_pool_contains (struct ifconfig_pool *pool, in_addr_t *addrp, bool ipv6)
 {
@@ -91,7 +106,7 @@ ifconfig_pool_contains (struct ifconfig_pool *pool, in_addr_t *addrp, bool ipv6)
     {
       if (ipv6)
         {
-          ASSERT(0); // Implement this
+          ret = pool->ipv6 && IN6_ARE_ADDR_WITHIN(addrp, &pool->base_ipv6, pool->size_ipv6);
         }
       else
         {
