@@ -807,7 +807,7 @@ multi_print_status (struct multi_context *m, struct status_output *so, const int
     {
    struct gc_arena gc = gc_new ();
       struct hash_iterator hi;
-   const struct hash_element *he, *rhe;
+   const struct hash_element *he;
    struct arg_multi_print_balancer_route routes_arg = {
     .gc = gc,
     .so = so,
@@ -951,41 +951,34 @@ multi_unlearn_addr (struct multi_context *m,
 		  struct multi_instance *mi,
 		  const struct mroute_addr *addr)
 {
-  struct hash_element *he;
+  bool found;
   const uint32_t hv = hash_value (m->vhash, addr);
   struct hash_bucket *bucket = hash_bucket (m->vhash, hv);
-  struct multi_route *oldroute = NULL;
  struct gc_arena gc = gc_new ();
+ struct arg_multi_reap_balancer_instance arg = {
+  .m = m,
+  .gc = gc,
+ };
 
-      /* if route currently exists, get the instance which owns it */
-  he = hash_lookup_fast (m->vhash, bucket, addr, hv);
-  if (he)
-    oldroute = (struct multi_route *) he->value;
- msg (D_NETLINK_DEBUG, "MULTI: Unlearn%s: %s -> %s (mi=%p) he=%p",
-      oldroute ? "" : " not found oldroute",
+ found = hash_remove_fast (m->vhash, bucket, addr, (void **)&arg.r, hv);
+ msg (D_NETLINK_DEBUG, "MULTI: Unlearn%s: %s -> %s",
+      found ? "" : " not found oldroute",
       mroute_addr_print (addr, &gc),
-      multi_instance_string (mi, false, &gc),
-#ifdef IMPLEMENT_ROUTE_CACHING
-      oldroute != NULL ? oldroute->flags :
-#endif
-      /*	   multi_instance_string (oldroute->instance, false, &gc), */
-      mi,
-      he
+      mi_prefix(mi)
       );
 
- if (oldroute)
+ if (found)
   {
-   balancer_delete_instance (&oldroute->balancer, mi, m);
-#ifdef IMPLEMENT_ROUTE_CACHING
-   if (balancer_is_empty (oldroute->balancer))
-    oldroute->flags |= MULTI_ROUTE_DELETED;
-#endif
-  }
+   balancer_clear(&arg.r->balancer, m);
 
+   ASSERT(balancer_is_empty (&arg.r->balancer));
+   learn_address_script (m, NULL, "delete", &arg.r->addr);
+   multi_route_del (arg.r);
+  }
 
  gc_free (&gc);
 
- return he && oldroute;
+ return found;
 }
 
 /*
@@ -1060,6 +1053,7 @@ multi_learn_addr (struct multi_context *m,
 
 	      learn_succeeded = true;
 	      owner = mi;
+       mroute_helper_add (m->route_helper, addr->netbits);
        if (balancer_add_instance (&newroute->balancer, mi))
         {
 
@@ -1170,27 +1164,22 @@ multi_check_virtual_source_addr (struct multi_context *m,
                                     struct multi_instance *mi)
 {
   struct multi_route *route;
-  struct multi_instance *ret = NULL;
+
   /* check for local address */
   if (mroute_addr_equal (addr, &m->local))
-    return NULL;
+    return false;
 
   route = (struct multi_route *) hash_lookup (m->vhash, addr);
 
   /* does host route (possible cached) exist? */
- if (route)
-   {
-     return (balancer_find_instance (route, mi) == mi);
-     route->last_reference = now;
-    }
-  else
+  if (route)
     {
-     return !ifconfig_pool_contains(m->ifconfig_pool,
-                                   addr->addr, 
-                                   addr->type == MR_ADDR_IPV6);
+      return (balancer_find_instance (route, mi) == mi);
+      route->last_reference = now;
     }
-  
-  return false;
+  return !ifconfig_pool_contains(m->ifconfig_pool,
+                                 addr->addr, 
+                                 addr->type == MR_ADDR_IPV6);
 }
 
 /*
@@ -1284,7 +1273,6 @@ multi_add_iroutes (struct multi_context *m,
 		 print_in_addr_t (ir->network, 0, &gc),
 		 multi_instance_string (mi, false, &gc));
 
-	  mroute_helper_add (m->route_helper, ir->netbits);
       
 	  multi_learn_in_addr_t (m, mi, ir->network, ir->netbits, false);
 	}
@@ -1300,7 +1288,6 @@ multi_add_iroutes (struct multi_context *m,
 		 print_in6_addr (ir6->network, 0, &gc),
 		 multi_instance_string (mi, false, &gc));
 
-	  mroute_helper_add (m->route_helper, ir6->netbits);
       
 	  multi_learn_in6_addr (m, mi, ir6->network, ir6->netbits, false);
 	}
@@ -1318,7 +1305,6 @@ multi_add_iroute (struct multi_context *m,
 		   const struct iroute *ir)
 {
   struct gc_arena gc = gc_new ();
-  const struct iroute_ipv6 *ir6;
   if (TUNNEL_TYPE (mi->context.c1.tuntap) == DEV_TYPE_TUN)
     {
 
@@ -1331,8 +1317,6 @@ multi_add_iroute (struct multi_context *m,
 	msg (D_MULTI_LOW, "MULTI: internal route %s -> %s",
 	     print_in_addr_t (ir->network, 0, &gc),
 	     multi_instance_string (mi, false, &gc));
-
-      mroute_helper_add (m->route_helper, ir->netbits);
 
       multi_learn_in_addr_t (m, mi, ir->network, ir->netbits, false);
     }
@@ -1377,7 +1361,6 @@ multi_replace_static_routes (struct multi_context *m, struct multi_instance *old
 {
      struct hash_iterator hi;
      struct hash_element *he;
-     int count = 0;
      struct multi_route *r;
 
      hash_iterator_init (m->vhash, &hi);

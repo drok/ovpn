@@ -117,11 +117,13 @@ bool
 hash_remove_fast (struct hash *hash,
 		  struct hash_bucket *bucket,
 		  const void *key,
+                  void **valueptr,
 		  uint32_t hv)
 {
   struct hash_element *he;
   struct hash_element *prev = NULL;
 
+  ASSERT(valueptr != NULL);
   he = bucket->list;
 
   while (he)
@@ -132,6 +134,7 @@ hash_remove_fast (struct hash *hash,
 	    prev->next = he->next;
 	  else
 	    bucket->list = he->next;
+            *valueptr = he->value;
 	  free (he);
 	  --hash->n_elements;
 	  return true;
