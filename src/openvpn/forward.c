@@ -99,8 +99,10 @@ check_tls_dowork (struct context *c)
   /*
    * Since this is called on a timer, to check if previously scheduled work
    * has occurred, the result can only be KILL or ACTIVE (retry a reliable send)
+   * or TLSMP_INACTIVE if a Transition window expires and the old key is removed
    */
-  ASSERT(tmp_status == TLSMP_ACTIVE || tmp_status == TLSMP_KILL);
+  ASSERT(tmp_status == TLSMP_ACTIVE || tmp_status == TLSMP_KILL 
+          || tmp_status == TLSMP_INACTIVE);
       if (tmp_status == TLSMP_ACTIVE)
 	{
       event_timeout_init(&c->c2.tls_wakeup, wakeup, now);
