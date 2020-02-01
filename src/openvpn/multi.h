@@ -606,6 +606,7 @@ multi_add_iroute6 (struct multi_context *m,
 		   const struct iroute_ipv6 *ir6);
 
 
+#if defined(BALANCER_REAPING)
 
 /* Select a peer out of several in the balancer to send traffic to
  * this should be inline in the header
@@ -616,33 +617,15 @@ balancer_select(struct multi_balancer *mb)
 {
     struct balancer_instance *i;
 
-    if (mb->selector != NULL) {
-        for (i =  LIST_NEXT(mb->selector, entries);
-             i != mb->selector; 
-             i = (i == NULL) ? LIST_FIRST(&mb->instance_list) : LIST_NEXT(i, entries)) {
-            if (i != NULL && !i->ptr->halt) {
-                mb->selector = i;
-                break;
-   }
-   }
-        if (!mb->selector->ptr->halt) return mb->selector->ptr;
-  }
+  LIST_FOREACH(i, mb, instances)
+    {
+      if (!i->ptr->halt)
+        return i->ptr;
+    }
 
    return NULL;
 }
-
-/* Returns the instance only if it is the only one.
- * Ie, no balancing is done.
- * This is done to get the instance responsible for new routes
- */
-static inline struct multi_instance *
-balancer_get_host_route_instance(struct multi_balancer *mb)
-{
-    /* If more or fewer than one entry, this is not a host route */
-    if (mb->instance_list.lh_first == NULL || mb->instance_list.lh_first->entries.le_next != NULL)
-   return NULL;
-    return mb->instance_list.lh_first->ptr;
-}
+#endif
 
 #endif /* P2MP_SERVER */
 #endif /* MULTI_H */

@@ -21,27 +21,18 @@
 
 #if P2MP_SERVER
 
-void
-balancer_init (struct multi_balancer *mb)
-{
-  LIST_INIT(&mb->instance_list);
-  mb->selector = NULL;
-}
-
 /* Find if a particular instance is on the balancer list
  */
 struct multi_instance *
-balancer_find_instance (struct multi_route *route, struct multi_instance *mi)
+balancer_find_instance (struct multi_balancer *mb, struct multi_instance *mi)
 {
   struct balancer_instance *i;
-  for (i = LIST_FIRST(&route->balancer.instance_list);
-       i != NULL;
-       i = LIST_NEXT(i, entries))
+  LIST_FOREACH(i, mb, instances)
     {
       if (mi == i->ptr)
-        break;
+        return i->ptr;
     }
-  return i != NULL ? i->ptr : NULL;
+  return NULL;
 }
 /* Add a new instance to a route, to be blanced with
  */
@@ -50,19 +41,20 @@ balancer_add_instance(struct multi_balancer *mb, struct multi_instance *mi) {
   struct balancer_instance *inst;
   ALLOC_OBJ(inst, struct balancer_instance);
 
-  if (inst != NULL) {
-     LIST_INSERT_HEAD(&mb->instance_list, inst, entries);
-     inst->ptr = mi;
-     route_quota_inc (mi);
-        multi_instance_inc_refcount(mi);
-        if (mb->selector == NULL)
-            mb->selector = inst;
-    } else {
-	struct gc_arena gc = gc_new ();
-     msg (D_MULTI_LOW, "MULTI: unable to add real address [%s] to balancer hash table",
+  if (inst != NULL)
+    {
+      LIST_INSERT_HEAD(mb, inst, instances);
+      inst->ptr = mi;
+      route_quota_inc (mi);
+      multi_instance_inc_refcount(mi);
+    }
+  else
+    {
+      struct gc_arena gc = gc_new ();
+      msg (D_MULTI_LOW, "MULTI: unable to add real address [%s] to balancer hash table",
 	  mroute_addr_print (&mi->real, &gc));
-     gc_free (&gc);
-        return false;
+      gc_free (&gc);
+      return false;
     }
     return true;
   }
@@ -72,9 +64,9 @@ balancer_add_instance(struct multi_balancer *mb, struct multi_instance *mi) {
 static
 void balancer_delete_entry(struct multi_balancer *mb, struct balancer_instance *entry, struct multi_context *m)
 {
-  LIST_REMOVE(entry, entries);
-  if (entry == mb->selector)
-    mb->selector = LIST_NEXT(entry, entries);
+  if (LIST_FIRST(mb) == entry)
+    LIST_FIRST(mb) = LIST_NEXT(entry, instances);
+  LIST_REMOVE(entry, instances);
   multi_instance_dec_refcount(m, entry->ptr);
   free(entry);
 }
@@ -83,21 +75,19 @@ void balancer_delete_entry(struct multi_balancer *mb, struct balancer_instance *
  * returns true if an instance was found
  */
 bool
-balancer_delete_instance(struct multi_balancer *mb, struct multi_instance *mi, struct multi_context *m) {
-  bool found=false;
-
-  struct balancer_instance *i, *next;
-    for (i = LIST_FIRST(&mb->instance_list); i != NULL; i = next)
-      {
-        next = LIST_NEXT(i, entries);
-        if (mi == i->ptr)
-          {
-            found=true;
-            route_quota_dec(mi);
-            balancer_delete_entry(mb, i, m);
-          }
-      }
-    return found;
+balancer_delete_instance(struct multi_balancer *mb, struct multi_instance *mi, struct multi_context *m)
+{
+  struct balancer_instance *i;
+  LIST_FOREACH(i, mb, instances)
+    {
+      if (mi == i->ptr)
+        {
+          route_quota_dec(mi);
+          balancer_delete_entry(mb, i, m);
+          return true;
+        }
+    }
+  return false;
 }
 
 /* Delete all entries from a balancer
@@ -106,35 +96,43 @@ void
 balancer_clear(struct multi_balancer *mb, struct multi_context *m)
 {
 
-  struct balancer_instance *i, *next;
-    for (i = LIST_FIRST(&mb->instance_list); i != NULL; i = next)
-      {
-        next = LIST_NEXT(i, entries);
-        route_quota_dec(i->ptr);
-        balancer_delete_entry(mb, i, m);
-      }
+  struct balancer_instance *i, *last = NULL;
+  LIST_FOREACH(i, mb, instances)
+    {
+      route_quota_dec(i->ptr);
+      multi_instance_dec_refcount(m, i->ptr);
+      free(last);
+      last = i;
+    }
+  free(last);
+  LIST_INIT(mb);
 }
 
-bool
-balancer_is_empty (struct multi_balancer *mb)
-{
-
-  return LIST_EMPTY(&mb->instance_list);
-}
-
+#if defined(BALANCER_REAPING) && defined(NEVER)
 void
 balancer_foreach (struct multi_balancer *mb, void (*action)(struct balancer_instance *hi, struct multi_instance *mi, void *arg), void *arg)
 {
   struct balancer_instance *i, *next;
-  if (mb->instance_list.lh_first)
-      for (i = LIST_FIRST(&mb->instance_list); i != NULL; i = next)
-        {
+  if (!LIST_EMPTY(mb))
+      for (i = LIST_FIRST(mb); i != NULL; i = next)
+    {
           /* save the next pointer, so if action deletes the
            * current node, *i will not be dereferenced after free
            */
-          next = LIST_NEXT(i, entries);
+          next = LIST_NEXT(i, instances);
           action (i, i->ptr, arg);
-        }
+    }
 }
+#else
+void
+balancer_foreach (struct multi_balancer *mb, void (*action)(struct multi_instance *mi, void *arg), void *arg)
+{
+  struct balancer_instance *i;
+  LIST_FOREACH(i, mb, instances)
+    {
+      action (i->ptr, arg);
+    }
+}
+#endif
 
 #endif

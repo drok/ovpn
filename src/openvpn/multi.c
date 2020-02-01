@@ -146,6 +146,7 @@ multi_ifconfig_pool_persist (struct multi_context *m, bool force)
     }
 }
 
+#if defined(BALANCER_REAPING)
 struct arg_multi_reap_balancer_instance
 {
  struct multi_context *m;
@@ -154,7 +155,7 @@ struct arg_multi_reap_balancer_instance
 };
 
 static void
-multi_reap_balancer_instance (struct balancer_instance *hi, struct multi_instance *mi, void *arg)
+multi_reap_balancer_instance (struct multi_instance *mi, void *arg)
 {
  struct arg_multi_reap_balancer_instance *a = arg;
  if (mi->halt)
@@ -189,19 +190,21 @@ multi_reap_range (struct multi_context *m,
   hash_iterator_init_range (m->vhash, &hi, start_bucket, end_bucket);
   while ((he = hash_iterator_next (&hi)) != NULL)
     {
-   arg.r = (struct multi_route *) he->value;
-   balancer_foreach (&arg.r->balancer, multi_reap_balancer_instance, &arg);
-   if (balancer_is_empty (&arg.r->balancer))
-    {
-      learn_address_script (m, NULL, "delete", &arg.r->addr);
-      hash_iterator_delete_element (&hi);
-      multi_route_del (arg.r);
-    }
+       arg.r = (struct multi_route *) he->value;
+       if (arg.r->flags & MULTI_ROUTE_STATIC)
+         {
+            balancer_foreach (&arg.r->balancer, multi_reap_balancer_instance, &arg);
 
-	}
+	 }
+       else if ((!balancer_is_empty (&arg.r->balancer)) && LIST_FIRST(&arg.r->balancer)->ptr->halt)
+         {
+           multi_unlearn_addr (m, LIST_FIRST(&arg.r->balancer)->ptr, &arg.r->addr);
+         }
+    }
   hash_iterator_free (&hi);
   gc_free (&gc);
 }
+#endif
 
 static void
 multi_reap_all (struct multi_context *m)
@@ -773,7 +776,7 @@ struct arg_multi_print_balancer_route
 /* print one entry in the balancer table
  */
 void
-multi_print_balancer_route (struct balancer_instance *hi, struct multi_instance *mi, void *arg)
+multi_print_balancer_route (struct multi_instance *mi, void *arg)
 {
  struct arg_multi_print_balancer_route *a = arg;
 
@@ -1169,7 +1172,7 @@ multi_check_virtual_source_addr (struct multi_context *m,
   /* does host route (possible cached) exist? */
   if (route)
     {
-      return (balancer_find_instance (route, mi) == mi);
+      return (balancer_find_instance (&route->balancer, mi) == mi);
       route->last_reference = now;
     }
   return !ifconfig_pool_contains(m->ifconfig_pool,
