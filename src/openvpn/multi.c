@@ -191,15 +191,30 @@ multi_reap_range (struct multi_context *m,
   while ((he = hash_iterator_next (&hi)) != NULL)
     {
        arg.r = (struct multi_route *) he->value;
-       if (arg.r->flags & MULTI_ROUTE_STATIC)
-         {
-            balancer_foreach (&arg.r->balancer, multi_reap_balancer_instance, &arg);
-
-	 }
-       else if ((!balancer_is_empty (&arg.r->balancer)) && LIST_FIRST(&arg.r->balancer)->ptr->halt)
-         {
-           multi_unlearn_addr (m, LIST_FIRST(&arg.r->balancer)->ptr, &arg.r->addr);
-         }
+       
+        struct balancer_instance *i, *next = NULL;
+        for (i = LIST_FIRST(&arg.r->balancer) ;
+                i != NULL;
+                i = next)
+          {
+            next = LIST_NEXT(i, instances);
+            if (i->ptr->halt)
+              {
+                if (arg.r->flags & MULTI_ROUTE_STATIC)
+                  {
+                    route_quota_dec(i->ptr);
+                    if (balancer_is_empty(&arg.r->balancer))
+                      {
+                        multi_unlearn_addr (m, i->ptr, &arg.r->addr);
+                      }
+                    balancer_delete_entry(&arg.r->balancer, i, m);
+                  }
+                else
+                  {
+                    multi_unlearn_addr (m, i->ptr, &arg.r->addr);
+                  }
+              }
+          }
     }
   hash_iterator_free (&hi);
   gc_free (&gc);
@@ -1030,8 +1045,9 @@ multi_learn_addr (struct multi_context *m,
 	      owner = mi;
 
               /* learn additional path to the existing destination. */
-              if (!balancer_add_instance (&oldroute->balancer, mi))
+              if (balancer_add_instance (&oldroute->balancer, mi))
                 {
+                   mroute_helper_add (m->route_helper, addr->netbits);
 	        }
             }
         }
@@ -1051,10 +1067,11 @@ multi_learn_addr (struct multi_context *m,
 
 	      learn_succeeded = true;
 	      owner = mi;
-       mroute_helper_add (m->route_helper, addr->netbits);
        if (balancer_add_instance (&newroute->balancer, mi))
         {
 
+              if (flags & MULTI_ROUTE_STATIC)
+                mroute_helper_add (m->route_helper, addr->netbits);
 	      /* add new route */
 	      hash_add_fast (m->vhash, bucket, &newroute->addr, hv, newroute);
 	    }

@@ -61,7 +61,6 @@ balancer_add_instance(struct multi_balancer *mb, struct multi_instance *mi) {
 /* Delete one entry from the list of balancer instances
  * no search.
  */
-static
 void balancer_delete_entry(struct multi_balancer *mb, struct balancer_instance *entry, struct multi_context *m)
 {
   if (LIST_FIRST(mb) == entry)
