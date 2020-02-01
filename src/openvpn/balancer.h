@@ -57,6 +57,11 @@ struct multi_instance *balancer_find_instance(struct multi_balancer *mb, struct 
  */
 bool   balancer_add_instance(struct multi_balancer *mb, struct multi_instance *mi);
 
+/* Delete one entry from the list of balancer instances
+ * no search.
+ */
+void balancer_delete_entry(struct multi_balancer *mb, struct balancer_instance *entry, struct multi_context *m);
+
 /* Delete an instance from route's balancer, searching through the list.
  */
 bool   balancer_delete_instance(struct multi_balancer *mb, struct multi_instance *mi, struct multi_context *m);
