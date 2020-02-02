@@ -457,7 +457,6 @@ multi_init (struct multi_context *m, struct context *t, bool tcp_mode, int threa
   ASSERT (t->c1.tuntap);
   mroute_extract_in_addr_t (&m->local, t->c1.tuntap->local);
 
-#if defined(BALANCER_REAPING)
   /*
    * Per-client limits
    */
@@ -636,9 +635,6 @@ multi_close_instance (struct multi_context *m,
   m->n_clients += mi->n_clients_delta;
   update_mstat_n_clients(m->n_clients);
   mi->n_clients_delta = 0;
-
-  /* Clear routes. */
-  multi_reap_instance(m, mi);
 
   /* prevent dangling pointers */
   if (m->pending == mi)
