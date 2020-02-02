@@ -103,16 +103,15 @@ check_tls_dowork (struct context *c)
    */
   ASSERT(tmp_status == TLSMP_ACTIVE || tmp_status == TLSMP_KILL 
           || tmp_status == TLSMP_INACTIVE);
-      if (tmp_status == TLSMP_ACTIVE)
-	{
-      event_timeout_init(&c->c2.tls_wakeup, wakeup, now);
-      event_timeout_trigger (&c->c2.tls_wakeup, &c->c2.timeval, ETT_DEFAULT);
-      context_reschedule_sec (c, wakeup);
-	}
-      else if (tmp_status == TLSMP_KILL)
+      if (unlikely(tmp_status == TLSMP_KILL))
 	{
 	  register_signal (c, c->c2.tls_exit_signal, "auth-control-exit");
 	}
+      else
+        {
+          event_timeout_init(&c->c2.tls_wakeup, wakeup, now);
+          event_timeout_trigger (&c->c2.tls_wakeup, &c->c2.timeval, ETT_DEFAULT);
+        }
 
 }
 #endif
@@ -905,7 +904,7 @@ process_incoming_link (struct context *c)
             (c->c2.tls_multi, &c->c2.to_link, &c->c2.to_link_addr,
              get_link_socket_info (c), &wakeup);
           event_timeout_init(&c->c2.tls_wakeup, wakeup, now);
-
+          ret |= TLSMP_ACTIVE;
         }
     }
   else
