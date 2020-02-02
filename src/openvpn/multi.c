@@ -222,7 +222,6 @@ multi_reap_range (struct multi_context *m,
   hash_iterator_free (&hi);
   gc_free (&gc);
 }
-#endif
 
 static void
 multi_reap_all (struct multi_context *m)
@@ -266,6 +265,50 @@ reap_buckets_per_pass (int n_buckets)
 {
   return constrain_int (n_buckets / REAP_DIVISOR, REAP_MIN, REAP_MAX);
 }
+#else
+static void
+multi_reap_instance (struct multi_context *m,
+                  struct multi_instance *mi)
+{
+  struct hash_iterator hi;
+  struct hash_element *he;
+  struct multi_route *route;
+
+  dmsg (D_MULTI_DEBUG, "MULTI: REAP instance fast");
+
+  struct mroute_addr addr;
+
+  mroute_get_in_addr_t(&addr, 
+    htonl(ifconfig_pool_handle_to_ip_base (m->ifconfig_pool, mi->vaddr_handle)), 0);
+  route = (struct multi_route *) hash_lookup (m->vhash, &addr);
+  ASSERT(route);
+  balancer_delete_instance(&route->balancer, mi, m);
+  multi_unlearn_addr (m, mi, &route->addr);
+
+  if (m->ifconfig_pool->ipv6)
+    {
+      mroute_get_in6_addr(&addr, 
+        ifconfig_pool_handle_to_ipv6_base (m->ifconfig_pool, mi->vaddr_handle), 0);
+      route = (struct multi_route *) hash_lookup (m->vhash, &addr);
+      ASSERT(route);
+      balancer_delete_instance(&route->balancer, mi, m);
+      multi_unlearn_addr (m, mi, &route->addr);
+    }
+
+  dmsg (D_MULTI_DEBUG, "MULTI: REAP instance slow");
+  hash_iterator_init_range (m->vhash, &hi, 0, hash_n_buckets (m->vhash));
+  while (mi->route_count && (he = hash_iterator_next (&hi)) != NULL)
+    {
+      route = (struct multi_route *) he->value;
+
+      if (balancer_delete_instance(&route->balancer, mi, m))
+        {
+          multi_unlearn_addr (m, mi, &route->addr);
+        }
+    }
+  hash_iterator_free (&hi);
+}
+#endif
 
 #ifdef MANAGEMENT_DEF_AUTH
 
@@ -400,10 +443,12 @@ multi_init (struct multi_context *m, struct context *t, bool tcp_mode, int threa
    */
   m->route_helper = mroute_helper_init (MULTI_CACHE_ROUTE_TTL);
 
+#if defined(BALANCER_REAPING)
   /*
    * Initialize route and instance reaper.
    */
   m->reaper = multi_reap_new (reap_buckets_per_pass (t->options.virtual_hash_size));
+#endif
 
   /*
    * Get local ifconfig address
@@ -412,6 +457,7 @@ multi_init (struct multi_context *m, struct context *t, bool tcp_mode, int threa
   ASSERT (t->c1.tuntap);
   mroute_extract_in_addr_t (&m->local, t->c1.tuntap->local);
 
+#if defined(BALANCER_REAPING)
   /*
    * Per-client limits
    */
@@ -496,13 +542,24 @@ multi_del_iroutes (struct multi_context *m,
 {
   const struct iroute *ir;
   const struct iroute_ipv6 *ir6;
+  struct mroute_addr addr;
   if (TUNNEL_TYPE (mi->context.c1.tuntap) == DEV_TYPE_TUN)
     {
       for (ir = mi->context.options.iroutes; ir != NULL; ir = ir->next)
-	mroute_helper_del (m->route_helper, ir->netbits);
+        {
+          mroute_get_in_addr_t(&addr, htonl(ir->network), MR_WITH_NETBITS);
+          addr.netbits = ir->netbits;
+          multi_unlearn_addr (m, mi, &addr);
+	  mroute_helper_del (m->route_helper, ir->netbits);
+        }
 
       for ( ir6 = mi->context.options.iroutes_ipv6; ir6 != NULL; ir6 = ir6->next )
-	mroute_helper_del (m->route_helper, ir6->netbits);
+        {
+          mroute_get_in6_addr(&addr, ir6->network, MR_WITH_NETBITS);
+          addr.netbits = ir6->netbits;
+          multi_unlearn_addr (m, mi, &addr);
+	  mroute_helper_del (m->route_helper, ir6->netbits);
+        }
     }
 }
 
@@ -580,6 +637,9 @@ multi_close_instance (struct multi_context *m,
   update_mstat_n_clients(m->n_clients);
   mi->n_clients_delta = 0;
 
+  /* Clear routes. */
+  multi_reap_instance(m, mi);
+
   /* prevent dangling pointers */
   if (m->pending == mi)
     multi_set_pending (m, NULL);
@@ -612,13 +672,16 @@ multi_close_instance (struct multi_context *m,
     {
       schedule_remove_entry (m->schedule, (struct schedule_entry *) mi);
 
-      ifconfig_pool_release (m->ifconfig_pool, mi->vaddr_handle, false);
-      
       if (mi->did_iroutes)
         {
           multi_del_iroutes (m, mi);
           mi->did_iroutes = false;
         }
+
+      /* Clear routes. */
+      multi_reap_instance(m, mi);
+
+      ifconfig_pool_release (m->ifconfig_pool, mi->vaddr_handle, false);
 
       if (m->mtcp)
 	multi_tcp_dereference_instance (m->mtcp, mi);
@@ -691,7 +754,9 @@ multi_uninit (struct multi_context *m)
 	    }
 	  hash_iterator_free (&hi);
 
+#if defined(BALANCER_REAPING)
 	  multi_reap_all (m);
+#endif
 
 	  hash_free (m->hash);
 	  hash_free (m->vhash);
@@ -705,7 +770,9 @@ multi_uninit (struct multi_context *m)
 	  mbuf_free (m->mbuf);
 	  ifconfig_pool_free (m->ifconfig_pool);
 	  frequency_limit_free (m->new_connection_limiter);
+#if defined(BALANCER_REAPING)
 	  multi_reap_free (m->reaper);
+#endif
 	  mroute_helper_free (m->route_helper);
 	  multi_tcp_free (m->mtcp);
 	  m->thread_mode = MC_UNDEF;
@@ -972,13 +1039,10 @@ multi_unlearn_addr (struct multi_context *m,
   bool found;
   const uint32_t hv = hash_value (m->vhash, addr);
   struct hash_bucket *bucket = hash_bucket (m->vhash, hv);
+  struct multi_route *route;
  struct gc_arena gc = gc_new ();
- struct arg_multi_reap_balancer_instance arg = {
-  .m = m,
-  .gc = gc,
- };
 
- found = hash_remove_fast (m->vhash, bucket, addr, (void **)&arg.r, hv);
+ found = hash_remove_fast (m->vhash, bucket, addr, (void **)&route, hv);
  msg (D_NETLINK_DEBUG, "MULTI: Unlearn%s: %s -> %s",
       found ? "" : " not found oldroute",
       mroute_addr_print (addr, &gc),
@@ -987,11 +1051,11 @@ multi_unlearn_addr (struct multi_context *m,
 
  if (found)
   {
-   balancer_clear(&arg.r->balancer, m);
+   balancer_clear(&route->balancer, m);
 
-   ASSERT(balancer_is_empty (&arg.r->balancer));
-   learn_address_script (m, NULL, "delete", &arg.r->addr);
-   multi_route_del (arg.r);
+   ASSERT(balancer_is_empty (&route->balancer));
+   learn_address_script (m, NULL, "delete", &route->addr);
+   multi_route_del (route);
   }
 
  gc_free (&gc);
@@ -2867,8 +2931,10 @@ stale_route_check_trigger (struct multi_context *m)
 void
 multi_process_per_second_timers_dowork (struct multi_context *m)
 {
+#if defined(BALANCER_REAPING)
   /* possibly reap instances/routes in vhash */
   multi_reap_process (m);
+#endif
 
   /* possibly print to status log */
   if (m->top.c1.status_output)
@@ -2935,8 +3001,8 @@ multi_close_instance_on_signal (struct multi_context *m, struct multi_instance *
   remap_signal (&mi->context);
   set_prefix (mi);
   print_signal (mi->context.sig, "client-instance", D_MULTI_LOW);
-  clear_prefix ();
   multi_close_instance (m, mi, false);
+  clear_prefix ();
 }
 
 static void

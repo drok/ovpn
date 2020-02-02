@@ -296,7 +296,7 @@ ifconfig_pool_ip_base_to_handle (const struct ifconfig_pool* pool, const in_addr
   return ret;
 }
 
-static in_addr_t
+in_addr_t
 ifconfig_pool_handle_to_ip_base (const struct ifconfig_pool* pool, ifconfig_pool_handle hand)
 {
   in_addr_t ret = 0;
@@ -323,7 +323,7 @@ ifconfig_pool_handle_to_ip_base (const struct ifconfig_pool* pool, ifconfig_pool
   return ret;
 }
 
-static struct in6_addr
+struct in6_addr
 ifconfig_pool_handle_to_ipv6_base (const struct ifconfig_pool* pool, ifconfig_pool_handle hand)
 {
   struct in6_addr ret = in6addr_any;

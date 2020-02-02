@@ -237,5 +237,29 @@ mroute_addr_reset (struct mroute_addr *ma)
   ma->type = MR_ADDR_NONE;
 }
 
+static inline void
+mroute_get_in_addr_t (struct mroute_addr *ma, const in_addr_t src, unsigned int mask)
+{
+  if (ma)
+    {
+      ma->type = MR_ADDR_IPV4 | mask;
+      ma->netbits = 0;
+      ma->len = 4;
+      ma->v4.addr = src;
+    }
+}
+
+static inline void
+mroute_get_in6_addr (struct mroute_addr *ma, const struct in6_addr src, unsigned int mask)
+{
+  if (ma)
+    {
+      ma->type = MR_ADDR_IPV6 | mask;
+      ma->netbits = 0;
+      ma->len = 16;
+      ma->v6.addr = src;
+    }
+}
+
 #endif /* P2MP_SERVER */
 #endif /* MROUTE_H */

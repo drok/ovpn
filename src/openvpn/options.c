@@ -1261,10 +1261,12 @@ option_iroute (struct options *o,
 	       int msglevel)
 {
   struct iroute *ir;
+  bool success;
 
   ALLOC_OBJ_GC (ir, struct iroute, &o->gc);
-  ir->network = getaddr (GETADDR_HOST_ORDER, network_str, 0, NULL, NULL);
-  ir->netbits = -1;
+  ir->network = getaddr (GETADDR_HOST_ORDER, network_str, 0, &success, NULL);
+  if (!success) return;
+  ir->netbits = 32;
 
   if (netmask_str)
     {

@@ -140,7 +140,9 @@ struct multi_context {
   struct ifconfig_pool *ifconfig_pool;
   struct frequency_limit *new_connection_limiter;
   struct mroute_helper *route_helper;
+#if defined(BALANCER_REAPING)
   struct multi_reap *reaper;
+#endif
   struct mroute_addr local;
   bool enable_c2c;
   int max_clients;
@@ -452,6 +454,7 @@ clear_prefix (void)
   msg_set_prefix (NULL);
 }
 
+#if defined(BALANCER_REAPING)
 /*
  * Instance Reaper
  *
@@ -465,6 +468,7 @@ clear_prefix (void)
 #define REAP_DIVISOR     256  /* How many passes to cover whole hash table */
 #define REAP_MIN          16  /* Minimum number of buckets per pass */
 #define REAP_MAX        1024  /* Maximum number of buckets per pass */
+#endif
 
 /*
  * Mark a cached host route for deletion after this
@@ -472,6 +476,7 @@ clear_prefix (void)
  */
 #define MULTI_CACHE_ROUTE_TTL 60
 
+#if defined(BALANCER_REAPING)
 static inline void
 multi_reap_process (struct multi_context *m)
 {
@@ -479,6 +484,7 @@ multi_reap_process (struct multi_context *m)
   if (m->reaper->last_call != now)
     multi_reap_process_dowork (m);
 }
+#endif
 
 static inline void
 multi_process_per_second_timers (struct multi_context *m)
@@ -509,16 +515,18 @@ multi_get_timeout (struct multi_context *m, struct timeval *dest)
   if (m->earliest_wakeup)
     {
       tv_delta (dest, &timeref, &tv);
+#if defined(BALANCER_REAPING)
       if (dest->tv_sec >= REAP_MAX_WAKEUP)
 	{
 	  m->earliest_wakeup = NULL;
 	  dest->tv_sec = REAP_MAX_WAKEUP;
 	  dest->tv_usec = 0;
 	}
+#endif
     }
   else
     {
-      dest->tv_sec = REAP_MAX_WAKEUP;
+      dest->tv_sec = BIG_TIMEOUT;
       dest->tv_usec = 0;
     }
 }
