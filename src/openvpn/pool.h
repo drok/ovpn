@@ -136,5 +136,11 @@ ifconfig_pool_contains (struct ifconfig_pool *pool, const uint8_t *addrp, bool i
 void ifconfig_pool_test (in_addr_t start, in_addr_t end);
 #endif
 
+in_addr_t
+ifconfig_pool_handle_to_ip_base (const struct ifconfig_pool* pool, ifconfig_pool_handle hand);
+
+struct in6_addr
+ifconfig_pool_handle_to_ipv6_base (const struct ifconfig_pool* pool, ifconfig_pool_handle hand);
+
 #endif
 #endif

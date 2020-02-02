@@ -74,29 +74,6 @@ void free_netlink ()
   dmsg(D_NETLINK_DEBUG, "NETLINK: free");
   netlink = NULL;
 }
-static inline void
-mroute_get_in_addr_t (struct mroute_addr *ma, const in_addr_t src, unsigned int mask)
-{
-  if (ma)
-    {
-      ma->type = MR_ADDR_IPV4 | mask;
-      ma->netbits = 0;
-      ma->len = 4;
-      *(in_addr_t*)ma->addr = src;
-    }
-}
-
-static inline void
-mroute_get_in6_addr (struct mroute_addr *ma, const struct in6_addr src, unsigned int mask)
-{
-  if (ma)
-    {
-      ma->type = MR_ADDR_IPV6 | mask;
-      ma->netbits = 0;
-      ma->len = 16;
-      *(struct in6_addr *)ma->addr = src;
-    }
-}
 
 /*
  * Get client instance based on virtual address.

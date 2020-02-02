@@ -10,7 +10,6 @@
 #include "error.h"
 #include <sys/queue.h>
 
-#define BALANCER_REAPING
 
 struct multi_instance;
 struct hash;

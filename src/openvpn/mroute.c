@@ -82,30 +82,6 @@ mroute_learnable_address (const struct mroute_addr *addr)
   return not_all_zeros && not_all_ones && !is_mac_mcast_maddr (addr);
 }
 
-static inline void
-mroute_get_in_addr_t (struct mroute_addr *ma, const in_addr_t src, unsigned int mask)
-{
-  if (ma)
-    {
-      ma->type = MR_ADDR_IPV4 | mask;
-      ma->netbits = 0;
-      ma->len = 4;
-      *(in_addr_t*)ma->addr = src;
-    }
-}
-
-static inline void
-mroute_get_in6_addr (struct mroute_addr *ma, const struct in6_addr src, unsigned int mask)
-{
-  if (ma)
-    {
-      ma->type = MR_ADDR_IPV6 | mask;
-      ma->netbits = 0;
-      ma->len = 16;
-      *(struct in6_addr *)ma->addr = src;
-    }
-}
-
 static inline bool
 mroute_is_mcast (const in_addr_t addr)
 {
