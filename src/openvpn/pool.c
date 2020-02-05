@@ -92,7 +92,7 @@ ifconfig_pool_find (struct ifconfig_pool *pool, const char *common_name)
 	      earliest_release = ipe->last_release;
 	      new_usage = i;
 	    }
-
+          }
 	  /*
 	   * Keep track of a possible allocation to us
 	   * from an earlier session.
@@ -567,7 +567,7 @@ ifconfig_pool_add_route (struct ifconfig_pool* pool, struct mroute_addr *gateway
     }
 }
 
-/* Forget previously known kernel routes, when they are delete from the kernel.
+/* Forget a specific kernel route, when it is deleted from the kernel.
  */
 void 
 ifconfig_pool_del_route (struct ifconfig_pool* pool, struct mroute_addr *gateway, struct multi_route *route)
@@ -578,6 +578,36 @@ ifconfig_pool_del_route (struct ifconfig_pool* pool, struct mroute_addr *gateway
   else
     h = ifconfig_pool_ipv6_base_to_handle(pool, *(struct in6_addr*)&gateway->addr);
   if (h >= 0)
+    {
+      struct route_entry *r;
+
+      LIST_FOREACH(r, &pool->list[h].routes, entries)
+      {
+        if (r->route == route)
+          {
+            LIST_REMOVE(r, entries);
+            if (r == LIST_FIRST(&pool->list[h].routes))
+              {
+                LIST_FIRST(&pool->list[h].routes) = LIST_NEXT(r, entries);
+              }
+            ASSERT(route->refcount > 0);
+            route->refcount--;
+            free(r);
+                    
+            return;
+          }
+      }
+    }
+}
+
+/* Forget previously known kernel routes, when they are deleted from the kernel.
+ */
+void 
+ifconfig_pool_del_routes (struct ifconfig_pool* pool, struct multi_route *route)
+{
+  ifconfig_pool_handle h;
+
+  for (h = 0; h < pool->size; h++)
     {
       struct route_entry *r;
 
