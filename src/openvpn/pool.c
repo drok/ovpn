@@ -35,6 +35,7 @@
 #include "error.h"
 #include "socket.h"
 #include "otime.h"
+#include "multi.h"
 
 #include "memdbg.h"
 
@@ -68,6 +69,11 @@ ifconfig_pool_find (struct ifconfig_pool *pool, const char *common_name)
       struct ifconfig_pool_entry *ipe = &pool->list[i];
       if (!ipe->in_use)
 	{
+          /* If kernel expects to route a net through this ip, only give it
+           * to a matching cn.
+           */
+          if (LIST_EMPTY(&ipe->routes))
+          {
 	  /*
 	   * If duplicate_cn mode, take first available IP address
 	   */
@@ -95,7 +101,10 @@ ifconfig_pool_find (struct ifconfig_pool *pool, const char *common_name)
 	      && common_name
 	      && ipe->common_name
 	      && !strcmp (common_name, ipe->common_name))
+            {
 	    previous_usage = i;
+            break;
+            }
 
 	}
     }
@@ -323,6 +332,18 @@ ifconfig_pool_handle_to_ip_base (const struct ifconfig_pool* pool, ifconfig_pool
   return ret;
 }
 
+static ifconfig_pool_handle
+ifconfig_pool_ipv6_base_to_handle (const struct ifconfig_pool* pool, const struct in6_addr addr)
+{
+  ifconfig_pool_handle ret = -1;
+
+  if (IN6_ARE_ADDR_WITHIN(&addr, &pool->base_ipv6, pool->size_ipv6))
+    ret = ( ntohl(((__const uint32_t *) (&addr))[3]) -
+            ntohl(((__const uint32_t *) (&pool->base_ipv6))[3]));
+
+  return ret;
+}
+
 struct in6_addr
 ifconfig_pool_handle_to_ipv6_base (const struct ifconfig_pool* pool, ifconfig_pool_handle hand)
 {
@@ -498,6 +519,84 @@ ifconfig_pool_write (struct ifconfig_pool_persist *persist, const struct ifconfi
       status_reset (persist->file);
       ifconfig_pool_list (pool, persist->file);
       status_flush (persist->file);
+    }
+}
+
+/* Adds a route learnt from the kernel via netlink to the pool, so that a client
+ * connecting later (or reconnecting) can be added to the vhash table
+ * to serve this route.
+ */
+void 
+ifconfig_pool_add_route (struct ifconfig_pool* pool, struct mroute_addr *gateway, struct multi_route *route)
+{
+  ifconfig_pool_handle h;
+  if ((gateway->type & MR_ADDR_MASK) == MR_ADDR_IPV4)
+    h = ifconfig_pool_ip_base_to_handle(pool, ntohl(*(in_addr_t*)gateway->addr));
+  else
+    h = ifconfig_pool_ipv6_base_to_handle(pool, *(struct in6_addr*)&gateway->addr);
+
+  if (h >= 0)
+    {
+      struct route_entry *r;
+
+      /* FIXME: The size of the ipv6 pool is limited to IFCONFIG_POOL_MAX
+       * but the tun device is setup with the full configured mask
+       * So the kernel will be able to set routes that are outside the pool,
+       * but for which no pool->list[h] exists
+       */
+      ASSERT(h < pool->size_ipv6);
+      ASSERT(h < pool->size);
+
+      /*
+       * Check that the route is not already on the list.
+       */
+      LIST_FOREACH(r, &pool->list[h].routes, entries)
+      {
+        if (r->route == route)
+          {
+            return;
+          }
+      }
+
+      ALLOC_OBJ (r, struct route_entry);
+      r->route = route;
+      LIST_INSERT_HEAD(&pool->list[h].routes, r, entries);
+      route->refcount++;
+      msg (D_MULTI_MEDIUM, "POOL: route inc refcount[%p]=%d addr %p", route,  route->refcount, &route->addr);
+
+    }
+}
+
+/* Forget previously known kernel routes, when they are delete from the kernel.
+ */
+void 
+ifconfig_pool_del_route (struct ifconfig_pool* pool, struct mroute_addr *gateway, struct multi_route *route)
+{
+  ifconfig_pool_handle h;
+  if ((gateway->type & MR_ADDR_MASK) == MR_ADDR_IPV4)
+    h = ifconfig_pool_ip_base_to_handle(pool, ntohl(*(in_addr_t*)gateway->addr));
+  else
+    h = ifconfig_pool_ipv6_base_to_handle(pool, *(struct in6_addr*)&gateway->addr);
+  if (h >= 0)
+    {
+      struct route_entry *r;
+
+      LIST_FOREACH(r, &pool->list[h].routes, entries)
+      {
+        if (r->route == route)
+          {
+            LIST_REMOVE(r, entries);
+            if (r == LIST_FIRST(&pool->list[h].routes))
+              {
+                LIST_FIRST(&pool->list[h].routes) = LIST_NEXT(r, entries);
+              }
+            ASSERT(route->refcount > 0);
+            route->refcount--;
+            free(r);
+                    
+            return;
+          }
+      }
     }
 }
 

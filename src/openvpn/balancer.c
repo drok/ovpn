@@ -37,14 +37,26 @@ balancer_find_instance (struct multi_balancer *mb, struct multi_instance *mi)
 /* Add a new instance to a route, to be blanced with
  */
 bool
-balancer_add_instance(struct multi_balancer *mb, struct multi_instance *mi) {
-  struct balancer_instance *inst;
-  ALLOC_OBJ(inst, struct balancer_instance);
-
-  if (inst != NULL)
+balancer_add_instance(struct multi_balancer *mb, struct multi_instance *mi)
+{
+  struct balancer_instance *i;
+  /* Check if already present.
+   * This can happen if the kernel receives several "ip route replace"
+   */
+  LIST_FOREACH(i, mb, instances)
     {
-      LIST_INSERT_HEAD(mb, inst, instances);
-      inst->ptr = mi;
+      if (mi == i->ptr)
+        {
+          return false;
+        }
+    }
+
+  ALLOC_OBJ(i, struct balancer_instance);
+
+  if (i != NULL)
+    {
+      LIST_INSERT_HEAD(mb, i, instances);
+      i->ptr = mi;
       route_quota_inc (mi);
       multi_instance_inc_refcount(mi);
     }
@@ -57,7 +69,8 @@ balancer_add_instance(struct multi_balancer *mb, struct multi_instance *mi) {
       return false;
     }
     return true;
-  }
+}
+
 /* Delete one entry from the list of balancer instances
  * no search.
  */
@@ -67,6 +80,7 @@ void balancer_delete_entry(struct multi_balancer *mb, struct balancer_instance *
     LIST_FIRST(mb) = LIST_NEXT(entry, instances);
   LIST_REMOVE(entry, instances);
   multi_instance_dec_refcount(m, entry->ptr);
+  ASSERT(balancer_is_empty(mb) || entry->ptr->refcount != 0);
   free(entry);
 }
 

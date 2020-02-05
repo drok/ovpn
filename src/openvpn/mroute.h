@@ -261,5 +261,21 @@ mroute_get_in6_addr (struct mroute_addr *ma, const struct in6_addr src, unsigned
     }
 }
 
+static inline void
+mroute_get_addr (struct mroute_addr *ma, const void *addr, sa_family_t sa_family, unsigned int mask)
+{
+  if (sa_family == AF_INET)
+    {
+      mroute_get_in_addr_t (ma, ((struct in_addr *)addr)->s_addr, mask);
+    }
+  else if (sa_family == AF_INET6)
+    {
+      mroute_get_in6_addr (ma, *((struct in6_addr *)addr), mask);
+    }
+
+  struct gc_arena gc = gc_new ();
+  const char *str = mroute_addr_print (ma, &gc);
+  gc_free (&gc);
+}
 #endif /* P2MP_SERVER */
 #endif /* MROUTE_H */
