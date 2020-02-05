@@ -96,6 +96,7 @@ void ifconfig_pool_write (struct ifconfig_pool_persist *persist, const struct if
 
 void ifconfig_pool_add_route (struct ifconfig_pool* pool, struct mroute_addr *gateway, struct multi_route *route);
 void ifconfig_pool_del_route (struct ifconfig_pool* pool, struct mroute_addr *gateway, struct multi_route *route);
+void ifconfig_pool_del_routes (struct ifconfig_pool* pool, struct multi_route *route);
 
 #define IN6_ARE_ADDR_WITHIN(a,b,r) \
         ((((__const uint32_t *) (a))[0] == ((__const uint32_t *) (b))[0])     \

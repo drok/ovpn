@@ -91,7 +91,10 @@ netlink_pool_learn(struct multi_context *m,
          struct multi_route *route = hash_lookup(m->vhash, dst);
          ASSERT(route != NULL);
          ASSERT(route->flags & MULTI_ROUTE_STATIC);
-         ifconfig_pool_del_route(m->ifconfig_pool, gateway, route);
+         if (gateway == NULL)
+           ifconfig_pool_del_routes(m->ifconfig_pool, route);
+         else
+           ifconfig_pool_del_route(m->ifconfig_pool, gateway, route);
       }
 }
 /* netlink_learn_route - add one route to vhash tables and ifconfig_pool
@@ -107,15 +110,28 @@ netlink_learn_route(struct multi_context *m,
                    bool multihop)
 {
     /* check for local address */
-    if (!mroute_addr_equal (gateway, &m->local))
+    if ((nlmsg_type == RTM_DELROUTE) || !mroute_addr_equal (gateway, &m->local))
       {
        struct multi_route *vroute;
        struct balancer_instance *i;
        struct gc_arena gc = gc_new ();
        const char *dst_str = mroute_addr_print (dst, &gc);
-       const char *gateway_str = mroute_addr_print (gateway, &gc);
+       const char *gateway_str = "";
+       if (nlmsg_type != RTM_DELROUTE)
+         {
+           mroute_addr_print (gateway, &gc);
+         }
 
        netlink_pool_learn(m, gateway, dst, nlmsg_type);
+
+       if (gateway == NULL)
+         {
+            if (nlmsg_type == RTM_DELROUTE)
+                msg (D_NETLINK_MEDIUM, "NETLINK: Deleting %s route to %s (any peer)",
+                    multihop ? " multihop" : "",
+                    dst_str);
+            return;
+         }
 
        vroute = (struct multi_route *) hash_lookup (m->vhash, gateway);
 
@@ -124,37 +140,52 @@ netlink_learn_route(struct multi_context *m,
 
           if (balancer_is_empty(&vroute->balancer))
             {
-              msg (D_NETLINK_MEDIUM, "NETLINK: %s %s route to %s via %s (peer not connected) %s %d",
-                    (nlmsg_type == RTM_NEWROUTE) ? "Adding" :
-                    (nlmsg_type == RTM_DELROUTE) ? "Deleting" : "Unhandled op",
+              if (nlmsg_type == RTM_NEWROUTE)
+                msg (D_NETLINK_MEDIUM, "NETLINK: Adding %s route to %s via %s (no peer connected) %s %d",
                     multihop ? " multihop" : "",
                     dst_str,
                     gateway_str,
                     multihop ? "weight" : "metric",
                     metric);
+              else if (nlmsg_type == RTM_DELROUTE)
+                msg (D_NETLINK_MEDIUM, "NETLINK: Deleting %s route to %s (no peer connected)",
+                    multihop ? " multihop" : "",
+                    dst_str);
+              else
+                msg (D_NETLINK_MEDIUM | M_FATAL, "NETLINK: Unhandled operation %d",
+                    nlmsg_type);
             }
 
           LIST_FOREACH(i, &vroute->balancer, instances)
               {
-                 msg (D_NETLINK_MEDIUM, "NETLINK: %s %s route to %s via %s (%s) %s %d",
-                       (nlmsg_type == RTM_NEWROUTE) ? "Adding" :
-                       (nlmsg_type == RTM_DELROUTE) ? "Deleting" : "Unhandled op",
-                       multihop ? " multihop" : "",
-                       dst_str,
-                       gateway_str, i->ptr->msg_prefix,
-                       multihop ? "weight" : "metric",
-                       metric);
-                 if (nlmsg_type == RTM_NEWROUTE)
-                   {
-                     multi_learn_addr (m, i->ptr, dst, MULTI_ROUTE_STATIC);
-                   }
-                 else if (nlmsg_type == RTM_DELROUTE)
-                   {
-                       if (multi_unlearn_addr (m, i->ptr, dst))
-                        {
-                         mroute_helper_del (m->route_helper, dst->netbits);
-                        }
-                   }
+                if (nlmsg_type == RTM_NEWROUTE)
+                  msg (D_NETLINK_MEDIUM, "NETLINK: Adding %s route to %s via %s (%s) %s %d",
+                      multihop ? " multihop" : "",
+                      dst_str,
+                      gateway_str,
+                      i->ptr->msg_prefix,
+                      multihop ? "weight" : "metric",
+                      metric);
+                else if (nlmsg_type == RTM_DELROUTE)
+                  msg (D_NETLINK_MEDIUM, "NETLINK: Deleting %s route to %s (%s)",
+                      multihop ? " multihop" : "",
+                      dst_str,
+                      i->ptr->msg_prefix);
+                else
+                  msg (D_NETLINK_MEDIUM | M_FATAL, "NETLINK: Unhandled operation %d",
+                      nlmsg_type);
+
+                if (nlmsg_type == RTM_NEWROUTE)
+                  {
+                    multi_learn_addr (m, i->ptr, dst, MULTI_ROUTE_STATIC);
+                  }
+                else if (nlmsg_type == RTM_DELROUTE)
+                  {
+                    if (multi_unlearn_addr (m, i->ptr, dst))
+                      {
+                        mroute_helper_del (m->route_helper, dst->netbits);
+                      }
+                  }
               }
           }
         gc_free (&gc);
@@ -245,6 +276,11 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
 		    }
 		   else
 		    {
+                       if (nlh->nlmsg_flags & NLM_F_REPLACE)
+                         {
+                           netlink_learn_route(m, NULL, &dst_mroute, 
+                                RTM_DELROUTE, 0, true);
+                         }
                        netlink_learn_route(m, &gateway, &dst_mroute, 
                             nlh->nlmsg_type, nh->rtnh_hops + 1, true);
                     }
@@ -262,8 +298,14 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
                 deviceidx = *(int*)RTA_DATA(route_attribute);
             }
         }
-        if (deviceidx == m->top.c1.tuntap->ifindex) {
-          netlink_learn_route(m, &gateway, &dst_mroute, 
+        if (deviceidx == m->top.c1.tuntap->ifindex)
+          {
+            if (nlh->nlmsg_flags & NLM_F_REPLACE)
+            {
+              netlink_learn_route(m, NULL, &dst_mroute, 
+                   RTM_DELROUTE, 0, false);
+            }
+          netlink_learn_route(m, &gateway, &dst_mroute,
                 nlh->nlmsg_type, metric, false);
 	}
     }
