@@ -203,10 +203,6 @@ multi_reap_range (struct multi_context *m,
                 if (arg.r->flags & MULTI_ROUTE_STATIC)
                   {
                     route_quota_dec(i->ptr);
-                    if (balancer_is_empty(&arg.r->balancer))
-                      {
-                        multi_unlearn_addr (m, i->ptr, &arg.r->addr);
-                      }
                     balancer_delete_entry(&arg.r->balancer, i, m);
                   }
                 else
@@ -278,20 +274,23 @@ multi_reap_instance (struct multi_context *m,
   mroute_get_in_addr_t(&addr, 
     htonl(ifconfig_pool_handle_to_ip_base (m->ifconfig_pool, mi->vaddr_handle)), 0);
   route = (struct multi_route *) hash_lookup (m->vhash, &addr);
-  ASSERT(route);
-  balancer_delete_instance(&route->balancer, mi, m);
-  multi_unlearn_addr (m, mi, &route->addr);
-
-  if (m->ifconfig_pool->ipv6)
+  if (route)
     {
-      mroute_get_in6_addr(&addr, 
-        ifconfig_pool_handle_to_ipv6_base (m->ifconfig_pool, mi->vaddr_handle), 0);
-      route = (struct multi_route *) hash_lookup (m->vhash, &addr);
-      ASSERT(route);
       balancer_delete_instance(&route->balancer, mi, m);
       multi_unlearn_addr (m, mi, &route->addr);
+      if (m->ifconfig_pool->ipv6)
+        {
+          mroute_get_in6_addr(&addr, 
+            ifconfig_pool_handle_to_ipv6_base (m->ifconfig_pool, mi->vaddr_handle), 0);
+          route = (struct multi_route *) hash_lookup (m->vhash, &addr);
+          ASSERT(route);
+          balancer_delete_instance(&route->balancer, mi, m);
+          multi_unlearn_addr (m, mi, &route->addr);
+        }
     }
-
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT(mi->route_count == 0);
+#else
   dmsg (D_MULTI_DEBUG, "MULTI: REAP instance slow");
   hash_iterator_init_range (m->vhash, &hi, 0, hash_n_buckets (m->vhash));
   while (mi->route_count && (he = hash_iterator_next (&hi)) != NULL)
@@ -303,6 +302,7 @@ multi_reap_instance (struct multi_context *m,
           multi_unlearn_addr (m, mi, &route->addr);
         }
     }
+#endif
   hash_iterator_free (&hi);
 }
 #endif
@@ -528,6 +528,36 @@ mi_prefix (const struct multi_instance *mi)
 }
 
 /*
+ * A client has disconnected, remove routes kernel's (server -> client)
+ * from internal routing table.
+ */
+static void
+multi_del_netlink_routes (struct multi_context *m,
+		   struct multi_instance *mi)
+{
+  struct gc_arena gc = gc_new ();
+  if (mi->vaddr_handle >= 0)
+    {
+      struct ifconfig_pool_entry *ipe = &m->ifconfig_pool->list[mi->vaddr_handle];
+      struct route_entry *r;
+
+      LIST_FOREACH(r, &ipe->routes, entries)
+      {
+        msg (D_MULTI_LOW, "MULTI: remove kernel route %s -> %s",
+             mroute_addr_print(&r->route->addr, &gc),
+	     mi_prefix(mi));
+        uint8_t netbits = r->route->addr.netbits;
+        if (multi_unlearn_addr (m, mi, &r->route->addr))
+         {
+          mroute_helper_del (m->route_helper, netbits);
+         }
+      }
+
+    }
+  gc_free (&gc);
+}
+
+/*
  * Tell the route helper about deleted iroutes so
  * that it can update its mask of currently used
  * CIDR netlengths.
@@ -669,7 +699,10 @@ multi_close_instance (struct multi_context *m,
           mi->did_iroutes = false;
         }
 
-      /* Clear routes. */
+      /* Clear the instance's kernel routes. */
+      multi_del_netlink_routes(m, mi);
+
+      /* Clear the instance's virtual routes and iroutes. */
       multi_reap_instance(m, mi);
 
       ifconfig_pool_release (m->ifconfig_pool, mi->vaddr_handle, false);
@@ -1017,6 +1050,46 @@ multi_print_status (struct multi_context *m, struct status_output *so, const int
 }
 
 /*
+ * Get an existing multi_route from the vhash table or allocate a new one
+ */
+struct multi_route *
+multi_get_route (struct multi_context *m,
+		  const struct mroute_addr *addr,
+		  const unsigned int flags)
+{
+    struct multi_route *route = NULL;
+
+    /* do we need to add address to hash table? */
+    if (mroute_learnable_address (addr)
+        && !mroute_addr_equal (addr, &m->local))
+      {
+        struct hash_element *he;
+        const uint32_t hv = hash_value (m->vhash, addr);
+        struct hash_bucket *bucket = hash_bucket (m->vhash, hv);
+
+        /* if route currently exists, get the instance which owns it */
+        he = hash_lookup_fast (m->vhash, bucket, addr, hv);
+        if (he)
+          {
+            route = (struct multi_route *) he->value;
+          }
+        else
+          {
+             ALLOC_OBJ (route, struct multi_route);
+             route->addr = *addr;
+             route->last_reference = now;
+             balancer_init(&route->balancer);
+             route->flags = flags;
+             route->refcount = 0;
+
+             /* add new route */
+             hash_add_fast (m->vhash, bucket, &route->addr, hv, route);
+	  }
+      }
+    return route;
+}
+
+/*
  * Unlearn a virtual address or route.
  * Returns true if the route was found
  *  false if the requested route could not be found
@@ -1027,31 +1100,35 @@ multi_unlearn_addr (struct multi_context *m,
 		  struct multi_instance *mi,
 		  const struct mroute_addr *addr)
 {
-  bool found;
   const uint32_t hv = hash_value (m->vhash, addr);
   struct hash_bucket *bucket = hash_bucket (m->vhash, hv);
+  struct hash_element *he;
   struct multi_route *route;
- struct gc_arena gc = gc_new ();
+  struct gc_arena gc = gc_new ();
 
- found = hash_remove_fast (m->vhash, bucket, addr, (void **)&route, hv);
- msg (D_NETLINK_DEBUG, "MULTI: Unlearn%s: %s -> %s",
-      found ? "" : " not found oldroute",
+  /* if route currently exists, get the instance which owns it */
+  he = hash_lookup_fast (m->vhash, bucket, addr, hv);
+  ASSERT(he);
+  route = (struct multi_route *) he->value;
+
+  msg (D_MULTI_DEBUG, "MULTI: Unlearn: %s -> %s",
       mroute_addr_print (addr, &gc),
       mi_prefix(mi)
       );
-
- if (found)
-  {
-   balancer_clear(&route->balancer, m);
-
-   ASSERT(balancer_is_empty (&route->balancer));
-   learn_address_script (m, NULL, "delete", &route->addr);
-   multi_route_del (route);
-  }
-
- gc_free (&gc);
-
- return found;
+  balancer_delete_instance(&route->balancer, mi, m);
+  if (balancer_is_empty (&route->balancer))
+    {
+      learn_address_script (m, NULL, "delete", &route->addr);
+      if (route->refcount == 0)
+        {
+           hash_remove_fast (m->vhash, bucket, addr, (void **)&route, hv);
+           multi_route_del (route);
+        }
+    } else {
+      learn_address_script (m, NULL, "update", &route->addr);
+    }
+  gc_free (&gc);
+  return route != NULL;
 }
 
 /*
@@ -1062,22 +1139,14 @@ multi_unlearn_addr (struct multi_context *m,
  * Return the instance which owns this route,
  * or NULL if none.
  */
-static struct multi_instance *
+struct multi_instance *
 multi_learn_addr (struct multi_context *m,
 		  struct multi_instance *mi,
 		  const struct mroute_addr *addr,
 		  const unsigned int flags)
 {
-  struct hash_element *he;
-  const uint32_t hv = hash_value (m->vhash, addr);
-  struct hash_bucket *bucket = hash_bucket (m->vhash, hv);
-  struct multi_route *oldroute = NULL;
   struct multi_instance *owner = NULL;
 
-  /* if route currently exists, get the instance which owns it */
-  he = hash_lookup_fast (m->vhash, bucket, addr, hv);
-  if (he)
-    oldroute = (struct multi_route *) he->value;
  //if (oldroute && multi_route_defined (m, oldroute))
  // owner = multi_find_instance(oldroute, mi);
  // owner = NULL means never replace a route.
@@ -1090,7 +1159,15 @@ multi_learn_addr (struct multi_context *m,
       struct gc_arena gc = gc_new ();
       struct multi_route *newroute;
       bool learn_succeeded = false;
+      struct hash_element *he;
+      const uint32_t hv = hash_value (m->vhash, addr);
+      struct hash_bucket *bucket = hash_bucket (m->vhash, hv);
+      struct multi_route *oldroute = NULL;
 
+      /* if route currently exists, get the instance which owns it */
+      he = hash_lookup_fast (m->vhash, bucket, addr, hv);
+      if (he)
+        oldroute = (struct multi_route *) he->value;
 
       /* The cache is invalidated when cache_generation is incremented */
 #ifdef IMPLEMENT_ROUTE_CACHING
@@ -1121,6 +1198,7 @@ multi_learn_addr (struct multi_context *m,
        newroute->last_reference = now;
        balancer_init(&newroute->balancer);
        newroute->flags = flags;
+       newroute->refcount = 0;
 #ifdef IMPLEMENT_ROUTE_CACHING
        newroute->cache_generation = 0;
 #endif
@@ -1134,8 +1212,8 @@ multi_learn_addr (struct multi_context *m,
                 mroute_helper_add (m->route_helper, addr->netbits);
 	      /* add new route */
 	      hash_add_fast (m->vhash, bucket, &newroute->addr, hv, newroute);
-	    }
 	}
+    }
     }
       
       msg (D_MULTI_LOW, "MULTI: Learn%s: %s -> %s",
@@ -1320,6 +1398,32 @@ multi_learn_in6_addr  (struct multi_context *m,
 #endif
     return owner;
   }
+}
+
+/*
+ * A new client has connected, add kernel's routes (server -> client)
+ * to internal routing table.
+ */
+static void
+multi_add_netlink_routes (struct multi_context *m,
+		   struct multi_instance *mi)
+{
+  struct gc_arena gc = gc_new ();
+  if (mi->vaddr_handle >= 0)
+    {
+      struct ifconfig_pool_entry *ipe = &m->ifconfig_pool->list[mi->vaddr_handle];
+      struct route_entry *r;
+
+      LIST_FOREACH(r, &ipe->routes, entries)
+      {
+        msg (D_MULTI_LOW, "MULTI: kernel route %s -> %s", mroute_addr_print(&r->route->addr, &gc),
+	    mi_prefix(mi));
+          
+        multi_learn_addr(m, mi, &r->route->addr, MULTI_ROUTE_STATIC);
+      }
+
+    }
+  gc_free (&gc);
 }
 
 /*
@@ -2088,6 +2192,10 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
 		   print_in_addr_t (mi->context.options.push_ifconfig_constraint_network, 0, &gc),
 		   print_in_addr_t (mi->context.options.push_ifconfig_constraint_netmask, 0, &gc));
 	    }
+          /* add static routes locally, pointing to new client, if
+           * they are in the kernel table.
+           */
+	  multi_add_netlink_routes (m, mi);
 
 	  /*
 	   * For routed tunnels, set up internal route to endpoint

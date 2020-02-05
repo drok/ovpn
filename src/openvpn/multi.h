@@ -188,6 +188,7 @@ struct multi_route
 # define MULTI_ROUTE_STATIC  (1<<3)
   unsigned int flags;
   time_t last_reference;
+  unsigned int refcount;
 };
 
 
@@ -302,6 +303,15 @@ bool multi_process_incoming_tun (struct multi_context *m, const unsigned int mpp
 void multi_process_drop_outgoing_tun (struct multi_context *m, const unsigned int mpp_flags);
 
 void multi_print_status (struct multi_context *m, struct status_output *so, const int version);
+
+struct multi_route * multi_get_route (struct multi_context *m,
+		  const struct mroute_addr *addr,
+		  const unsigned int flags);
+
+struct multi_instance * multi_learn_addr (struct multi_context *m,
+		  struct multi_instance *mi,
+		  const struct mroute_addr *addr,
+		  const unsigned int flags);
 
 bool multi_unlearn_addr (struct multi_context *m,
                          struct multi_instance *mi,

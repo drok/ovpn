@@ -31,6 +31,8 @@
 
 #include "basic.h"
 #include "status.h"
+#include "mroute.h"
+#include <sys/queue.h>
 
 #define IFCONFIG_POOL_MAX         65536
 #define IFCONFIG_POOL_MIN_NETBITS    16
@@ -38,12 +40,21 @@
 #define IFCONFIG_POOL_30NET   0
 #define IFCONFIG_POOL_INDIV   1
 
+struct route_entry {
+    LIST_ENTRY(route_entry) entries;
+    struct multi_route *route;
+};
+LIST_HEAD(netlink_routes, route_entry);
+
 struct ifconfig_pool_entry
 {
   bool in_use;
   char *common_name;
   time_t last_release;
   bool fixed;
+  /* Routes allocated in the kernel to this endpoint/gateway, learnt via netlink
+   */
+  struct netlink_routes routes;
 };
 
 struct ifconfig_pool
@@ -82,6 +93,9 @@ bool ifconfig_pool_write_trigger (struct ifconfig_pool_persist *persist);
 
 void ifconfig_pool_read (struct ifconfig_pool_persist *persist, struct ifconfig_pool *pool);
 void ifconfig_pool_write (struct ifconfig_pool_persist *persist, const struct ifconfig_pool *pool);
+
+void ifconfig_pool_add_route (struct ifconfig_pool* pool, struct mroute_addr *gateway, struct multi_route *route);
+void ifconfig_pool_del_route (struct ifconfig_pool* pool, struct mroute_addr *gateway, struct multi_route *route);
 
 #define IN6_ARE_ADDR_WITHIN(a,b,r) \
         ((((__const uint32_t *) (a))[0] == ((__const uint32_t *) (b))[0])     \

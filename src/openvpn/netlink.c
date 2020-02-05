@@ -16,7 +16,7 @@ struct netlink_socket *netlink = NULL; /* GLOBAL */
 static struct netlink_socket netlink_state = {
 	.addr = {
                .nl_family=AF_NETLINK,
-               .nl_groups=RTMGRP_IPV4_ROUTE,
+               .nl_groups=RTMGRP_IPV4_ROUTE | RTMGRP_IPV6_ROUTE,
   },
 };
 
@@ -75,71 +75,104 @@ void free_netlink ()
   netlink = NULL;
 }
 
-/*
- * Get client instance based on virtual address.
- */
-static struct multi_instance *
-multi_get_instance_by_gateway_addr (struct multi_context *m,
-				    const struct mroute_addr *addr)
+static void
+netlink_pool_learn(struct multi_context *m, 
+                   struct  mroute_addr *gateway,
+                   struct  mroute_addr *dst,
+                   unsigned short nlmsg_type)
 {
-  struct multi_route *route;
-  struct multi_instance *ret = NULL;
-
-  /* check for local address */
-  if (mroute_addr_equal (addr, &m->local)) {
-	return NULL;
-  }
-
-  route = (struct multi_route *) hash_lookup (m->vhash, addr);
-
-  /* does host route (possible cached) exist? */
-  if (route && (ret = balancer_get_host_route_instance(&route->balancer)) != NULL)
-    {
-      route->last_reference = now;
-   }
-
-#ifdef ENABLE_DEBUG
-  if (check_debug_level (D_NETLINK_DEBUG))
-    {
-      struct gc_arena gc = gc_new ();
-      const char *addr_text = mroute_addr_print (addr, &gc);
-      if (ret)
-	{
-	  dmsg (D_NETLINK_DEBUG, "GET INST BY VIRT: %s -> %s via %s",
-	       addr_text,
-	       multi_instance_string (ret, false, &gc),
-	       mroute_addr_print (&route->addr, &gc));
-	}
-      else
-	{
-	  dmsg (D_NETLINK_DEBUG, "GET INST BY VIRT: %s [failed] srctype=%u",
-	       addr_text, addr->type);
-	}
-      gc_free (&gc);
-    }
-#endif
-
-  return ret;
+    if (nlmsg_type == RTM_NEWROUTE)
+      {
+          ifconfig_pool_add_route(m->ifconfig_pool, gateway, 
+            multi_get_route (m, dst, MULTI_ROUTE_STATIC));
+      }
+    else if (nlmsg_type == RTM_DELROUTE)
+      {
+         struct multi_route *route = hash_lookup(m->vhash, dst);
+         ASSERT(route != NULL);
+         ASSERT(route->flags & MULTI_ROUTE_STATIC);
+         ifconfig_pool_del_route(m->ifconfig_pool, gateway, route);
+      }
 }
+/* netlink_learn_route - add one route to vhash tables and ifconfig_pool
+ * 
+ * metric arg is "metric" for regular routes, "weight" for multihop
+ */
+static void
+netlink_learn_route(struct multi_context *m, 
+                   struct  mroute_addr *gateway,
+                   struct  mroute_addr *dst,
+                   unsigned short nlmsg_type,
+                   __u32 metric, 
+                   bool multihop)
+{
+    /* check for local address */
+    if (!mroute_addr_equal (gateway, &m->local))
+      {
+       struct multi_route *vroute;
+       struct balancer_instance *i;
+       struct gc_arena gc = gc_new ();
+       const char *dst_str = mroute_addr_print (dst, &gc);
+       const char *gateway_str = mroute_addr_print (gateway, &gc);
 
+       netlink_pool_learn(m, gateway, dst, nlmsg_type);
+
+       vroute = (struct multi_route *) hash_lookup (m->vhash, gateway);
+
+       if (vroute)
+         {
+
+          if (balancer_is_empty(&vroute->balancer))
+            {
+              msg (D_NETLINK_MEDIUM, "NETLINK: %s %s route to %s via %s (peer not connected) %s %d",
+                    (nlmsg_type == RTM_NEWROUTE) ? "Adding" :
+                    (nlmsg_type == RTM_DELROUTE) ? "Deleting" : "Unhandled op",
+                    multihop ? " multihop" : "",
+                    dst_str,
+                    gateway_str,
+                    multihop ? "weight" : "metric",
+                    metric);
+            }
+
+          LIST_FOREACH(i, &vroute->balancer, instances)
+              {
+                 msg (D_NETLINK_MEDIUM, "NETLINK: %s %s route to %s via %s (%s) %s %d",
+                       (nlmsg_type == RTM_NEWROUTE) ? "Adding" :
+                       (nlmsg_type == RTM_DELROUTE) ? "Deleting" : "Unhandled op",
+                       multihop ? " multihop" : "",
+                       dst_str,
+                       gateway_str, i->ptr->msg_prefix,
+                       multihop ? "weight" : "metric",
+                       metric);
+                 if (nlmsg_type == RTM_NEWROUTE)
+                   {
+                     multi_learn_addr (m, i->ptr, dst, MULTI_ROUTE_STATIC);
+                   }
+                 else if (nlmsg_type == RTM_DELROUTE)
+                   {
+                       if (multi_unlearn_addr (m, i->ptr, dst))
+                        {
+                         mroute_helper_del (m->route_helper, dst->netbits);
+                        }
+                   }
+              }
+          }
+        gc_free (&gc);
+      }
+}
 
 static void
 netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes)
 {
-    char    destination_address[32] = {0};
-    char    gateway_address[32] = {0};
     __u32   metric = UINT_MAX;
     int	    deviceidx;
     struct  mroute_addr gateway;	/* client (gateway address) */
-    struct  iroute dst;
     struct  mroute_addr dst_mroute;
-    struct  multi_instance *mi;  /* client's multi instance */
     struct  rtmsg *route_entry;  /* This struct repr/initesent a route entry
                                     in the routing table */
     struct  rtattr *route_attribute; /* This struct contain route
                                             attributes (route type) */
     int     route_attribute_len = 0;
-    in_addr_t	tmp_in;
 
 
     /* Reading netlink socket data */
@@ -155,7 +188,9 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
         /* Get the route data */
         route_entry = (struct rtmsg *) NLMSG_DATA(nlh);
 
-        /* We are just intrested in main routing table */
+        /* We are just intrested in main routing table
+         * TODO - support other tables, possibly RTM_{NEW,DEL,GET}RULE
+         */
         if (route_entry->rtm_table != RT_TABLE_MAIN)
             continue;
 
@@ -174,23 +209,15 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
             /* Get the destination address */
             if (route_attribute->rta_type == RTA_DST)
             {
-                inet_ntop(route_entry->rtm_family, RTA_DATA(route_attribute),
-                        destination_address, sizeof(destination_address));
-		dst.network = ntohl(((struct in_addr *)RTA_DATA(route_attribute))->s_addr);
-		dst.netbits = route_entry->rtm_dst_len;
-
-		tmp_in = ((struct in_addr *)RTA_DATA(route_attribute))->s_addr;
-		mroute_get_in_addr_t (&dst_mroute, tmp_in, 0);
+                mroute_get_addr(&dst_mroute, RTA_DATA(route_attribute),
+                                route_entry->rtm_family, MR_WITH_NETBITS);
 		dst_mroute.netbits = route_entry->rtm_dst_len;
-		dst_mroute.type |= MR_WITH_NETBITS;
             }
             /* Get the gateway (Next hop) */
             else if (route_attribute->rta_type == RTA_GATEWAY)
             {
-                inet_ntop(route_entry->rtm_family, RTA_DATA(route_attribute),
-                        gateway_address, sizeof(gateway_address));
-		tmp_in = ((struct in_addr *)RTA_DATA(route_attribute))->s_addr;
-		mroute_get_in_addr_t (&gateway, tmp_in, 0);
+                mroute_get_addr(&gateway, RTA_DATA(route_attribute),
+                                route_entry->rtm_family, 0);
 
             }
             else if (route_attribute->rta_type == RTA_MULTIPATH)
@@ -209,82 +236,23 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
 		{
 		 if (nh_attribute->rta_type == RTA_GATEWAY)
 		  {
-		   inet_ntop (route_entry->rtm_family, RTA_DATA (nh_attribute),
-			      gateway_address, sizeof (gateway_address));
-		   tmp_in = ((struct in_addr *) RTA_DATA (nh_attribute))->s_addr;
-		   mroute_get_in_addr_t (&gateway, tmp_in, 0);
+                    mroute_get_addr(&gateway, RTA_DATA(nh_attribute),
+                                route_entry->rtm_family, 0);
 
 
 		   if (route_entry->rtm_flags & RTM_F_CLONED && route_entry->rtm_type == RTN_MULTICAST)
 		    {
-		     //fprintf(fp, " %s", ll_index_to_name(nh->rtnh_ifindex));
-		     //if (nh->rtnh_hops != 1)
-		     //  fprintf(fp, "(ttl>%d)", nh->rtnh_hops);
 		    }
 		   else
 		    {
-		     //fprintf(fp, " dev %s", ll_index_to_name(nh->rtnh_ifindex));
-		     //fprintf(fp, " weight %d", nh->rtnh_hops+1);
+                       netlink_learn_route(m, &gateway, &dst_mroute, 
+                            nlh->nlmsg_type, nh->rtnh_hops + 1, true);
+                    }
 
-		     mi = multi_get_instance_by_gateway_addr (m, &gateway);
-		     msg (D_NETLINK_MEDIUM, "NETLINK: %s (op=%u) multihop route to %s/%u via gateway %s weight %d device=%d instance %p mytun=%d",
-			   (nlh->nlmsg_type == RTM_NEWROUTE) ? "Adding" :
-			   (nlh->nlmsg_type == RTM_DELROUTE) ? "Deleting" : "Unhandled op",
-			   nlh->nlmsg_type,
-			   destination_address, route_entry->rtm_dst_len, gateway_address, nh->rtnh_hops + 1, nh->rtnh_ifindex, mi,
-			   m->top.c1.tuntap->ifindex);
-		     if (nlh->nlmsg_type == RTM_NEWROUTE)
-		      {
-      #if 1
-		       if (mi && TUNNEL_TYPE (mi->context.c1.tuntap) == DEV_TYPE_TUN)
-			{
-			 if (route_entry->rtm_family == AF_INET)
-			  {
-			   // XXX should I add it to the mi options list ?
-			   // Then when the client disconnects, it would be removed
-			   // from the hash list
-			   multi_add_iroute (m, mi, &dst);
-			  }
-			 else if (route_entry->rtm_family == AF_INET6)
-			  {
-			   //    			mroute_helper_add_iroute6 (m, mi, ir6);
-			  }
-
-			}
-      #endif
-		      }
-		     else if (nlh->nlmsg_type == RTM_DELROUTE)
-		      {
-      #if 1
-		       if (mi && TUNNEL_TYPE (mi->context.c1.tuntap) == DEV_TYPE_TUN)
-			{
-			 if (route_entry->rtm_family == AF_INET)
-			  {
-			   // XXX Should I delete it from the mi options list?
-			   if (multi_unlearn_addr (m, mi, &dst_mroute))
-			    {
-			     mroute_helper_del (m->route_helper, dst.netbits);
-			    }
-			   else
-			    {
-
-			    }
-
-			  }
-			 else if (route_entry->rtm_family == AF_INET6)
-			  {
-			   //			mroute_helper_del_iroute6 (m->route_helper, ir6);
-			  }
-			}
-      #endif
-		      }
-
-		    }
 		  }
 		}
-	      }
-	    }
-	    //XXX Need RTA_MULTIPATH support (nexthop)
+              }
+            }
             else if (route_attribute->rta_type == RTA_PRIORITY)
             {
                 metric = *(__u32*)RTA_DATA(route_attribute);
@@ -294,46 +262,9 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
                 deviceidx = *(int*)RTA_DATA(route_attribute);
             }
         }
-        /* Now we can dump the routing attributes */
         if (deviceidx == m->top.c1.tuntap->ifindex) {
-      struct gc_arena gc = gc_new ();
-          if (nlh->nlmsg_type == RTM_DELROUTE || nlh->nlmsg_type == RTM_NEWROUTE) {
-	      msg(D_NETLINK_MEDIUM, "NETLINK: %s route to destination --> %s/%u and gateway %s metric %d",
-                              nlh->nlmsg_type == RTM_DELROUTE ? "Deleting" : "Adding",
-			      destination_address, route_entry->rtm_dst_len, gateway_address, metric);
-          }
-	  if (nlh->nlmsg_type == RTM_DELROUTE) {
-	      mi = multi_get_instance_by_gateway_addr (m, &gateway);
-	      if (mi && TUNNEL_TYPE (mi->context.c1.tuntap) == DEV_TYPE_TUN) {
-		if (route_entry->rtm_family == AF_INET)
-		    {
-		    // XXX Should I delete it from the mi options list?
-			  if (multi_unlearn_addr(m, mi, &dst_mroute)) {
-				  mroute_helper_del (m->route_helper, dst.netbits);
-			   } else {
-			    }
-
-		    } else if (route_entry->rtm_family == AF_INET6) {
-//			mroute_helper_del_iroute6 (m->route_helper, ir6);
-		    }
-	      }
-	  }
-	  if (nlh->nlmsg_type == RTM_NEWROUTE) {
-	      mi = multi_get_instance_by_gateway_addr (m, &gateway);
-	      if (mi) {
-		if (route_entry->rtm_family == AF_INET)
-		    {
-			// XXX should I add it to the mi options list ?
-			// Then when the client disconnects, it would be removed
-			// from the hash list
-			multi_add_iroute(m, mi, &dst);
-		    } else if (route_entry->rtm_family == AF_INET6) {
-//    			mroute_helper_add_iroute6 (m, mi, ir6);
-		    }
-
-	      }
-	  }
-      gc_free (&gc);
+          netlink_learn_route(m, &gateway, &dst_mroute, 
+                nlh->nlmsg_type, metric, false);
 	}
     }
 
@@ -347,18 +278,17 @@ void multi_netlink_io(struct multi_context *m, struct netlink_socket *netlink)
   int     received_bytes = 0;
   char    buffer[BUFFER_SIZE];
   struct  nlmsghdr *nlh;
-  // dmsg(D_NETLINK_DEBUG, "NETLINK: multi io");
 
   received_bytes = recv(netlink->sd, buffer, sizeof(buffer), 0);
   if (received_bytes < 0)
 	msg(D_NETLINK_ERRORS, "NETLINK: error in recv");
   /* cast the received buffer */
   nlh = (struct nlmsghdr *) buffer;
+
+  ASSERT((nlh->nlmsg_flags & NLM_F_MULTI) == 0);
+
   /* If we received all data ---> break */
-  if (nlh->nlmsg_type == NLMSG_DONE)
-      netlink_routes(m, nlh, received_bytes);
   /* We are just intrested in Routing information */
-  if (netlink->addr.nl_groups == RTMGRP_IPV4_ROUTE)
       netlink_routes(m, nlh, received_bytes);
 
 }

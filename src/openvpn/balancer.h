@@ -78,19 +78,5 @@ void   balancer_foreach(struct multi_balancer *mb, void (*action)(struct multi_i
 
 #endif
 
-/* Returns the instance only if it is the only one.
- * Ie, no balancing is done.
- * This is done to get the instance responsible for new routes
- */
-static inline struct multi_instance *
-balancer_get_host_route_instance(struct multi_balancer *mb)
-{
-  /* If more or fewer than one entry, this is not a host route */
-  ASSERT(!LIST_EMPTY(mb));
-  ASSERT(LIST_NEXT(LIST_FIRST(mb), instances) != NULL);
-  return LIST_FIRST(mb)->ptr;
-}
-
-
 #endif	/* BALANCER_H */
 
