@@ -544,8 +544,8 @@ ifconfig_pool_add_route (struct ifconfig_pool* pool, struct mroute_addr *gateway
        * So the kernel will be able to set routes that are outside the pool,
        * but for which no pool->list[h] exists
        */
-      ASSERT(h < pool->size_ipv6);
-      ASSERT(h < pool->size);
+      ASSERT(((gateway->type & MR_ADDR_MASK) == MR_ADDR_IPV4) || h < pool->size_ipv6);
+      ASSERT(((gateway->type & MR_ADDR_MASK) == MR_ADDR_IPV6) || h < pool->size);
 
       /*
        * Check that the route is not already on the list.
