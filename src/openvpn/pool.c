@@ -562,8 +562,6 @@ ifconfig_pool_add_route (struct ifconfig_pool* pool, struct mroute_addr *gateway
       r->route = route;
       LIST_INSERT_HEAD(&pool->list[h].routes, r, entries);
       route->refcount++;
-      msg (D_MULTI_MEDIUM, "POOL: route inc refcount[%p]=%d addr %p", route,  route->refcount, &route->addr);
-
     }
 }
 
