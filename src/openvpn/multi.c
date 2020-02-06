@@ -1283,20 +1283,20 @@ multi_get_instance_by_virtual_addr (struct multi_context *m,
     }
   
 #ifdef ENABLE_DEBUG
-  if (check_debug_level (D_NETLINK_DEBUG))
+  if (check_debug_level (D_MULTI_DEBUG))
     {
       struct gc_arena gc = gc_new ();
       const char *addr_text = mroute_addr_print (addr, &gc);
       if (ret)
 	{
-         dmsg (D_NETLINK_DEBUG, "GET INST BY VIRT: %s -> %s via %s",
+         dmsg (D_MULTI_DEBUG, "GET INST BY VIRT: %s -> %s via %s",
 	       addr_text,
 	       multi_instance_string (ret, false, &gc),
 	       mroute_addr_print (&route->addr, &gc));
 	}
       else
 	{
-         dmsg (D_NETLINK_DEBUG, "GET INST BY VIRT: %s [failed]",
+         dmsg (D_MULTI_DEBUG, "GET INST BY VIRT: %s [failed]",
 	       addr_text);
 	}
       gc_free (&gc);
