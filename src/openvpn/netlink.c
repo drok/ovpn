@@ -117,12 +117,6 @@ netlink_learn_route(struct multi_context *m,
        struct gc_arena gc = gc_new ();
        const char *dst_str = mroute_addr_print (dst, &gc);
        const char *gateway_str = "";
-       if (nlmsg_type != RTM_DELROUTE)
-         {
-           mroute_addr_print (gateway, &gc);
-         }
-
-       netlink_pool_learn(m, gateway, dst, nlmsg_type);
 
        if (gateway == NULL)
          {
@@ -132,6 +126,13 @@ netlink_learn_route(struct multi_context *m,
                     dst_str);
             return;
          }
+
+       if (nlmsg_type != RTM_DELROUTE)
+         {
+           mroute_addr_print (gateway, &gc);
+         }
+
+       netlink_pool_learn(m, gateway, dst, nlmsg_type);
 
        vroute = (struct multi_route *) hash_lookup (m->vhash, gateway);
 
