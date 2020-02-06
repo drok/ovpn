@@ -266,11 +266,9 @@ static void
 multi_reap_instance (struct multi_context *m,
                   struct multi_instance *mi)
 {
-  struct hash_iterator hi;
-  struct hash_element *he;
   struct multi_route *route;
 
-  dmsg (D_MULTI_DEBUG, "MULTI: REAP instance fast");
+  dmsg (D_MULTI_MEDIUM, "MULTI: REAP instance fast");
 
   struct mroute_addr addr;
 
@@ -291,10 +289,14 @@ multi_reap_instance (struct multi_context *m,
           multi_unlearn_addr (m, mi, &route->addr);
         }
     }
+  ASSERT(mi->route_count == 0);
 #if defined(ASSERT_ON_WORKAROUNDS)
   ASSERT(mi->route_count == 0);
 #else
-  dmsg (D_MULTI_DEBUG, "MULTI: REAP instance slow");
+  struct hash_iterator hi;
+  struct hash_element *he;
+
+  dmsg (D_MULTI_MEDIUM, "MULTI: REAP instance slow");
   hash_iterator_init_range (m->vhash, &hi, 0, hash_n_buckets (m->vhash));
   while (mi->route_count && (he = hash_iterator_next (&hi)) != NULL)
     {
@@ -305,8 +307,8 @@ multi_reap_instance (struct multi_context *m,
           multi_unlearn_addr (m, mi, &route->addr);
         }
     }
-#endif
   hash_iterator_free (&hi);
+#endif
 }
 #endif
 
@@ -1134,6 +1136,52 @@ multi_unlearn_addr (struct multi_context *m,
     }
   gc_free (&gc);
   return route != NULL;
+}
+/*
+ * Unlearn a route (all balancer entries)
+ * Returns true if the route was found
+ *  false if the requested route could not be found
+ */
+
+bool
+multi_unlearn_route (struct multi_context *m,
+		  const struct mroute_addr *addr)
+{
+  const uint32_t hv = hash_value (m->vhash, addr);
+  struct hash_bucket *bucket = hash_bucket (m->vhash, hv);
+  struct hash_element *he;
+  struct multi_route *route;
+  bool unlearnt = false;
+  
+
+  /* if route currently exists, get the instance which owns it */
+  he = hash_lookup_fast (m->vhash, bucket, addr, hv);
+  if (he)
+    {
+      route = (struct multi_route *) he->value;
+      ASSERT(route != NULL);
+      struct multi_instance *mi;
+      if (!balancer_is_empty(&route->balancer))
+        {
+          struct gc_arena gc = gc_new ();
+          while( (mi = LIST_FIRST(&route->balancer)->ptr) != NULL)
+            {
+              msg (D_MULTI_DEBUG, "MULTI: Unlearn: %s -> %s",
+                mroute_addr_print (addr, &gc),
+                mi_prefix(mi));
+              balancer_delete_instance(&route->balancer, mi, m);
+            }
+            unlearnt = true;
+            learn_address_script (m, NULL, "delete", &route->addr);
+            if (route->refcount == 0)
+              {
+                 hash_remove_fast (m->vhash, bucket, addr, (void **)&route, hv);
+                 multi_route_del (route);
+              }
+            gc_free (&gc);
+        }
+    }
+  return unlearnt;
 }
 
 /*
