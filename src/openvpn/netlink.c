@@ -89,12 +89,14 @@ netlink_pool_learn(struct multi_context *m,
     else if (nlmsg_type == RTM_DELROUTE)
       {
          struct multi_route *route = hash_lookup(m->vhash, dst);
-         ASSERT(route != NULL);
-         ASSERT(route->flags & MULTI_ROUTE_STATIC);
-         if (gateway == NULL)
-           ifconfig_pool_del_routes(m->ifconfig_pool, route);
-         else
-           ifconfig_pool_del_route(m->ifconfig_pool, gateway, route);
+         if (route != NULL)
+           {
+              ASSERT(route->flags & MULTI_ROUTE_STATIC);
+              if (gateway == NULL)
+                ifconfig_pool_del_routes(m->ifconfig_pool, route);
+              else
+                ifconfig_pool_del_route(m->ifconfig_pool, gateway, route);
+           }
       }
 }
 /* netlink_learn_route - add one route to vhash tables and ifconfig_pool
@@ -110,7 +112,7 @@ netlink_learn_route(struct multi_context *m,
                    bool multihop)
 {
     /* check for local address */
-    if ((nlmsg_type == RTM_DELROUTE) || !mroute_addr_equal (gateway, &m->local))
+    if (gateway == NULL || !mroute_addr_equal (gateway, &m->local))
       {
        struct multi_route *vroute;
        struct balancer_instance *i;
@@ -118,21 +120,25 @@ netlink_learn_route(struct multi_context *m,
        const char *dst_str = mroute_addr_print (dst, &gc);
        const char *gateway_str = "";
 
+       netlink_pool_learn(m, gateway, dst, nlmsg_type);
+
        if (gateway == NULL)
          {
             if (nlmsg_type == RTM_DELROUTE)
+              {
                 msg (D_NETLINK_MEDIUM, "NETLINK: Deleting %s route to %s (any peer)",
-                    multihop ? " multihop" : "",
+                    multihop ? "multihop" : "static",
                     dst_str);
+                if (multi_unlearn_route (m, dst))
+                  {
+                    mroute_helper_del (m->route_helper, dst->netbits);
+                  }
+              }
             return;
+            
          }
 
-       if (nlmsg_type != RTM_DELROUTE)
-         {
-           mroute_addr_print (gateway, &gc);
-         }
-
-       netlink_pool_learn(m, gateway, dst, nlmsg_type);
+       gateway_str = mroute_addr_print (gateway, &gc);
 
        vroute = (struct multi_route *) hash_lookup (m->vhash, gateway);
 
@@ -143,14 +149,14 @@ netlink_learn_route(struct multi_context *m,
             {
               if (nlmsg_type == RTM_NEWROUTE)
                 msg (D_NETLINK_MEDIUM, "NETLINK: Adding %s route to %s via %s (no peer connected) %s %d",
-                    multihop ? " multihop" : "",
+                    multihop ? "multihop" : "static",
                     dst_str,
                     gateway_str,
                     multihop ? "weight" : "metric",
                     metric);
               else if (nlmsg_type == RTM_DELROUTE)
                 msg (D_NETLINK_MEDIUM, "NETLINK: Deleting %s route to %s (no peer connected)",
-                    multihop ? " multihop" : "",
+                    multihop ? "multihop" : "static",
                     dst_str);
               else
                 msg (D_NETLINK_MEDIUM | M_FATAL, "NETLINK: Unhandled operation %d",
@@ -161,7 +167,7 @@ netlink_learn_route(struct multi_context *m,
               {
                 if (nlmsg_type == RTM_NEWROUTE)
                   msg (D_NETLINK_MEDIUM, "NETLINK: Adding %s route to %s via %s (%s) %s %d",
-                      multihop ? " multihop" : "",
+                      multihop ? "multihop" : "static",
                       dst_str,
                       gateway_str,
                       i->ptr->msg_prefix,
@@ -264,13 +270,10 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
 	      {
 	       nh_attribute = RTNH_DATA (nh);
 	       /* If this nethop is through my tun */
-	       if (nh->rtnh_ifindex == m->top.c1.tuntap->ifindex)
-		{
-		 if (nh_attribute->rta_type == RTA_GATEWAY)
-		  {
-                    mroute_get_addr(&gateway, RTA_DATA(nh_attribute),
+               if (nh_attribute->rta_type == RTA_GATEWAY)
+		 {
+                   mroute_get_addr(&gateway, RTA_DATA(nh_attribute),
                                 route_entry->rtm_family, 0);
-
 
 		   if (route_entry->rtm_flags & RTM_F_CLONED && route_entry->rtm_type == RTN_MULTICAST)
 		    {
@@ -282,12 +285,14 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
                            netlink_learn_route(m, NULL, &dst_mroute, 
                                 RTM_DELROUTE, 0, true);
                          }
-                       netlink_learn_route(m, &gateway, &dst_mroute, 
+                       if (nh->rtnh_ifindex == m->top.c1.tuntap->ifindex)
+		        {
+                          netlink_learn_route(m, &gateway, &dst_mroute, 
                             nlh->nlmsg_type, nh->rtnh_hops + 1, true);
-                    }
+                        }
 
-		  }
-		}
+		    }
+		 }
               }
             }
             else if (route_attribute->rta_type == RTA_PRIORITY)
