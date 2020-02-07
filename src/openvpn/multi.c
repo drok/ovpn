@@ -277,7 +277,6 @@ multi_reap_instance (struct multi_context *m,
   route = (struct multi_route *) hash_lookup (m->vhash, &addr);
   if (route)
     {
-      balancer_delete_instance(&route->balancer, mi, m);
       multi_unlearn_addr (m, mi, &route->addr);
       if (m->ifconfig_pool->ipv6)
         {
@@ -285,7 +284,6 @@ multi_reap_instance (struct multi_context *m,
             ifconfig_pool_handle_to_ipv6_base (m->ifconfig_pool, mi->vaddr_handle), 0);
           route = (struct multi_route *) hash_lookup (m->vhash, &addr);
           ASSERT(route);
-          balancer_delete_instance(&route->balancer, mi, m);
           multi_unlearn_addr (m, mi, &route->addr);
         }
     }
@@ -548,12 +546,12 @@ multi_del_netlink_routes (struct multi_context *m,
 
       LIST_FOREACH(r, &ipe->routes, entries)
       {
-        msg (D_MULTI_LOW, "MULTI: remove kernel route %s -> %s",
-             mroute_addr_print(&r->route->addr, &gc),
-	     mi_prefix(mi));
         uint8_t netbits = r->route->addr.netbits;
         if (multi_unlearn_addr (m, mi, &r->route->addr))
          {
+          msg (D_MULTI_LOW, "MULTI: removed kernel route %s -> %s",
+             mroute_addr_print(&r->route->addr, &gc),
+	     mi_prefix(mi));
           mroute_helper_del (m->route_helper, netbits);
          }
       }
@@ -1111,31 +1109,45 @@ multi_unlearn_addr (struct multi_context *m,
   struct hash_bucket *bucket = hash_bucket (m->vhash, hv);
   struct hash_element *he;
   struct multi_route *route;
-  struct gc_arena gc = gc_new ();
 
   /* if route currently exists, get the instance which owns it */
   he = hash_lookup_fast (m->vhash, bucket, addr, hv);
   ASSERT(he);
   route = (struct multi_route *) he->value;
 
-  msg (D_MULTI_DEBUG, "MULTI: Unlearn: %s -> %s",
-      mroute_addr_print (addr, &gc),
-      mi_prefix(mi)
-      );
-  balancer_delete_instance(&route->balancer, mi, m);
-  if (balancer_is_empty (&route->balancer))
+  ASSERT(!balancer_is_empty (&route->balancer));
+  bool deleted = balancer_delete_instance(&route->balancer, mi, m);
+  /* If the instance was not found in the balancer, don't report unlearning it.
+   * This happens when duplicate_cn=false and a new connection replaces an old
+   * one. multi_delete_dup() does multi_replace_static_routes(m, mi, new_mi)
+   * This avoid calling delete/add on routes that don't change.
+   */
+  if (deleted)
     {
+      struct gc_arena gc = gc_new ();
+      msg (D_MULTI_DEBUG, "MULTI: Unlearn: %s -> %s",
+          mroute_addr_print (addr, &gc),
+          mi_prefix(mi)
+          );
+
+    if (balancer_is_empty (&route->balancer))
+      {
       learn_address_script (m, NULL, "delete", &route->addr);
-      if (route->refcount == 0)
-        {
-           hash_remove_fast (m->vhash, bucket, addr, (void **)&route, hv);
-           multi_route_del (route);
-        }
-    } else {
-      learn_address_script (m, NULL, "update", &route->addr);
+        if (route->refcount == 0)
+          {
+             hash_remove_fast (m->vhash, bucket, addr, (void **)&route, hv);
+             multi_route_del (route);
+          }
+      } else {
+        /* FIXME: "update" is used both to add an instance to an existing route
+         * and to delete it, but the script does not know which.
+         * Maybe add "insert"/"drop" actions ?
+         */
+        learn_address_script (m, mi, "update", &route->addr);
+      }
+      gc_free (&gc);
     }
-  gc_free (&gc);
-  return route != NULL;
+  return deleted;
 }
 /*
  * Unlearn a route (all balancer entries)
@@ -1160,12 +1172,14 @@ multi_unlearn_route (struct multi_context *m,
     {
       route = (struct multi_route *) he->value;
       ASSERT(route != NULL);
-      struct multi_instance *mi;
+      
       if (!balancer_is_empty(&route->balancer))
         {
           struct gc_arena gc = gc_new ();
-          while( (mi = LIST_FIRST(&route->balancer)->ptr) != NULL)
+          struct balancer_instance *i;
+          while( (i = LIST_FIRST(&route->balancer)) != NULL)
             {
+              struct multi_instance *mi = i->ptr;
               msg (D_MULTI_DEBUG, "MULTI: Unlearn: %s -> %s",
                 mroute_addr_print (addr, &gc),
                 mi_prefix(mi));
@@ -1229,14 +1243,24 @@ multi_learn_addr (struct multi_context *m,
 #endif
       if (oldroute) /* route already exists? */
 	{
-          if (route_quota_test (m, mi) && learn_address_script (m, mi, "update", addr))
+          /*
+           * FIXME: It doesn't appear logical that the "add"/"update" learn script
+           * can make policy decisions.
+           * The addr or route has been added on the server side either by openvpn itself,
+           * from client parameters (eg, pool or other ifconfig, iroute)
+           * or by the kernel (static routes)
+           * None of these make sense to be rejected by openvpn.
+           */
+          if (route_quota_test (m, mi))
 	    {
 	      learn_succeeded = true;
 	      owner = mi;
+              bool first = balancer_is_empty (&oldroute->balancer);
 
               /* learn additional path to the existing destination. */
               if (balancer_add_instance (&oldroute->balancer, mi))
                 {
+                   learn_address_script (m, mi, first ? "add" : "update", addr);
                    mroute_helper_add (m->route_helper, addr->netbits);
 	        }
             }
@@ -1244,7 +1268,7 @@ multi_learn_addr (struct multi_context *m,
       else
 	{
 
-     if (route_quota_test (m, mi) && learn_address_script (m, mi, "add", addr))
+     if (route_quota_test (m, mi))
 	    {
        ALLOC_OBJ (newroute, struct multi_route);
        newroute->addr = *addr;
@@ -1261,7 +1285,8 @@ multi_learn_addr (struct multi_context *m,
        if (balancer_add_instance (&newroute->balancer, mi))
         {
 
-              if (flags & MULTI_ROUTE_STATIC)
+        learn_address_script (m, mi, "add", addr);
+        if (flags & MULTI_ROUTE_STATIC)
                 mroute_helper_add (m->route_helper, addr->netbits);
 	      /* add new route */
 	      hash_add_fast (m->vhash, bucket, &newroute->addr, hv, newroute);
@@ -2266,10 +2291,6 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
 		   print_in_addr_t (mi->context.options.push_ifconfig_constraint_network, 0, &gc),
 		   print_in_addr_t (mi->context.options.push_ifconfig_constraint_netmask, 0, &gc));
 	    }
-          /* add static routes locally, pointing to new client, if
-           * they are in the kernel table.
-           */
-	  multi_add_netlink_routes (m, mi);
 
 	  /*
 	   * For routed tunnels, set up internal route to endpoint
@@ -2293,7 +2314,16 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
 		       multi_instance_string (mi, false, &gc),
 		       print_in6_addr (mi->context.c2.push_ifconfig_ipv6_local, 0, &gc));
 		}
+            }
 
+          /* add static routes locally, pointing to new client, if
+           * they are in the kernel table.
+           * TODO: Should this only be done for DEV_TYPE_TUN ??
+           */
+	  multi_add_netlink_routes (m, mi);
+
+	  if (TUNNEL_TYPE (mi->context.c1.tuntap) == DEV_TYPE_TUN)
+	    {
 	      /* add routes locally, pointing to new client, if
 		 --iroute options have been specified */
 	      multi_add_iroutes (m, mi);

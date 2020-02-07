@@ -174,9 +174,10 @@ netlink_learn_route(struct multi_context *m,
                       multihop ? "weight" : "metric",
                       metric);
                 else if (nlmsg_type == RTM_DELROUTE)
-                  msg (D_NETLINK_MEDIUM, "NETLINK: Deleting %s route to %s (%s)",
-                      multihop ? " multihop" : "",
+                  msg (D_NETLINK_MEDIUM, "NETLINK: Deleting %s route to %s via %s (%s)",
+                      multihop ? "multihop" : "static",
                       dst_str,
+                      gateway_str,
                       i->ptr->msg_prefix);
                 else
                   msg (D_NETLINK_MEDIUM | M_FATAL, "NETLINK: Unhandled operation %d",
@@ -264,6 +265,13 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
 	     struct rtnexthop *nh;
 	     int len;
 	     struct rtattr *nh_attribute;
+
+            if (nlh->nlmsg_flags & NLM_F_REPLACE)
+              {
+                netlink_learn_route(m, NULL, &dst_mroute, 
+                     RTM_DELROUTE, 0, true);
+              }
+
 	     for (len = RTA_PAYLOAD (route_attribute), nh = RTA_DATA (route_attribute);
 		     RTNH_OK (nh, len);
 		     len -= NLMSG_ALIGN (nh->rtnh_len), nh = RTNH_NEXT (nh))
@@ -280,11 +288,6 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
 		    }
 		   else
 		    {
-                       if (nlh->nlmsg_flags & NLM_F_REPLACE)
-                         {
-                           netlink_learn_route(m, NULL, &dst_mroute, 
-                                RTM_DELROUTE, 0, true);
-                         }
                        if (nh->rtnh_ifindex == m->top.c1.tuntap->ifindex)
 		        {
                           netlink_learn_route(m, &gateway, &dst_mroute, 
