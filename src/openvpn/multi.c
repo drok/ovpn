@@ -552,7 +552,6 @@ multi_del_netlink_routes (struct multi_context *m,
           msg (D_MULTI_LOW, "MULTI: removed kernel route %s -> %s",
              mroute_addr_print(&r->route->addr, &gc),
 	     mi_prefix(mi));
-          mroute_helper_del (m->route_helper, netbits);
          }
       }
 
@@ -579,7 +578,6 @@ multi_del_iroutes (struct multi_context *m,
           mroute_get_in_addr_t(&addr, htonl(ir->network), MR_WITH_NETBITS);
           addr.netbits = ir->netbits;
           multi_unlearn_addr (m, mi, &addr);
-	  mroute_helper_del (m->route_helper, ir->netbits);
         }
 
       for ( ir6 = mi->context.options.iroutes_ipv6; ir6 != NULL; ir6 = ir6->next )
@@ -587,7 +585,6 @@ multi_del_iroutes (struct multi_context *m,
           mroute_get_in6_addr(&addr, ir6->network, MR_WITH_NETBITS);
           addr.netbits = ir6->netbits;
           multi_unlearn_addr (m, mi, &addr);
-	  mroute_helper_del (m->route_helper, ir6->netbits);
         }
     }
 }
@@ -1129,6 +1126,9 @@ multi_unlearn_addr (struct multi_context *m,
           mroute_addr_print (addr, &gc),
           mi_prefix(mi)
           );
+
+    if (route->flags & MULTI_ROUTE_STATIC)
+        mroute_helper_del (m->route_helper, route->addr.netbits);
 
     if (balancer_is_empty (&route->balancer))
       {

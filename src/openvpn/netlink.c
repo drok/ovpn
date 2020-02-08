@@ -189,10 +189,7 @@ netlink_learn_route(struct multi_context *m,
                   }
                 else if (nlmsg_type == RTM_DELROUTE)
                   {
-                    if (multi_unlearn_addr (m, i->ptr, dst))
-                      {
-                        mroute_helper_del (m->route_helper, dst->netbits);
-                      }
+                    multi_unlearn_addr (m, i->ptr, dst);
                   }
               }
           }
