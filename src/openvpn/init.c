@@ -1809,7 +1809,7 @@ static void
 socket_restart_pause (struct context *c)
 {
   bool proxy = false;
-  int sec = 2;
+  int sec = 0;
 
 #ifdef ENABLE_HTTP_PROXY
   if (c->options.ce.http_proxy_options)
@@ -1842,21 +1842,10 @@ socket_restart_pause (struct context *c)
     sec = 0;
 #endif
 
-#if P2MP
-  if (auth_retry_get () == AR_NOINTERACT)
-    sec = 1;
-
-#if 0 /* not really needed because of c->persist.restart_sleep_seconds */
-  if (c->options.server_poll_timeout && sec > 1)
-    sec = 1;
-#endif
-#endif
-
   if (c->persist.restart_sleep_seconds > 0 && c->persist.restart_sleep_seconds > sec)
     sec = c->persist.restart_sleep_seconds;
   else if (c->persist.restart_sleep_seconds == -1)
     sec = 0;
-  c->persist.restart_sleep_seconds = 0;
 
   /* do managment hold on context restart, i.e. second, third, fourth, etc. initialization */
   if (do_hold (NULL))
@@ -3257,8 +3246,6 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
   if (c->mode == CM_P2P)
     init_management_callback_p2p (c);
 
-#if defined(ASSERT_ON_WORKAROUNDS)
-#else
   /* possible sleep or management hold if restart */
   if (c->mode == CM_P2P || c->mode == CM_TOP)
     {
@@ -3266,7 +3253,6 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
       if (IS_SIG (c))
 	goto sig;
     }
-#endif
 
   /* map in current connection entry */
   next_connection_entry (c);

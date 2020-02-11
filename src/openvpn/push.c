@@ -49,7 +49,6 @@ void
 receive_auth_failed (struct context *c, const struct buffer *buffer)
 {
   msg (M_VERB0, "AUTH: Received control message: %s", BSTR(buffer));
-  connection_list_set_no_advance(&c->options);
   if (c->options.pull)
     {
       switch (auth_retry_get ())
@@ -61,6 +60,13 @@ receive_auth_failed (struct context *c, const struct buffer *buffer)
 	  ssl_purge_auth (false);
 	case AR_NOINTERACT:
 	  c->sig->signal_received = SIGUSR1; /* SOFT-SIGUSR1 -- Auth failure error */
+          /* Try all connections fast, backing off retries for every auth failure
+           * after a full attempt cycle to all connections.
+           * Every successful connect resets this timer.
+           */
+          if ((c->options.connection_list == NULL || c->options.connection_list->n_cycles > 1) && 
+            c->persist.restart_sleep_seconds <= 20) 
+          c->persist.restart_sleep_seconds += 4;
 	  break;
 	default:
 	  ASSERT (0);
