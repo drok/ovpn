@@ -551,7 +551,8 @@ multi_close_instance (struct multi_context *m,
 	  ASSERT (hash_remove (m->cid_hash, &mi->context.c2.mda_context.cid));
 	}
 #endif
-
+    }
+    {
       schedule_remove_entry (m->schedule, (struct schedule_entry *) mi);
 
       ifconfig_pool_release (m->ifconfig_pool, mi->vaddr_handle, false);
