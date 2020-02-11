@@ -322,7 +322,6 @@ check_server_poll_timeout_dowork (struct context *c)
     {
       msg (M_INFO, "Server poll timeout, restarting");
       register_signal (c, SIGUSR1, "server_poll");
-      c->persist.restart_sleep_seconds = -1;
     }
   else
     {

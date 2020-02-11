@@ -3397,7 +3397,7 @@ print_topology (const int topology)
  * Manage auth-retry variable
  */
 
-static int global_auth_retry; /* GLOBAL */
+static int global_auth_retry = AR_NONE; /* GLOBAL */
 
 int
 auth_retry_get (void)
