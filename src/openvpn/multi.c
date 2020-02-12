@@ -546,7 +546,6 @@ multi_del_netlink_routes (struct multi_context *m,
 
       LIST_FOREACH(r, &ipe->routes, entries)
       {
-        uint8_t netbits = r->route->addr.netbits;
         if (multi_unlearn_addr (m, mi, &r->route->addr))
          {
           msg (D_MULTI_LOW, "MULTI: removed kernel route %s -> %s",
@@ -1112,42 +1111,52 @@ multi_unlearn_addr (struct multi_context *m,
   ASSERT(he);
   route = (struct multi_route *) he->value;
 
-  ASSERT(!balancer_is_empty (&route->balancer));
-  bool deleted = balancer_delete_instance(&route->balancer, mi, m);
-  /* If the instance was not found in the balancer, don't report unlearning it.
-   * This happens when duplicate_cn=false and a new connection replaces an old
-   * one. multi_delete_dup() does multi_replace_static_routes(m, mi, new_mi)
-   * This avoid calling delete/add on routes that don't change.
+  /* The balancer can be empty here if there is a kernel route associated with
+   * the peer, but the peer is not allowed to connect (client-connect script
+   * fails, eg, due to some other policy, like loadavg).
+   * The peer will FAIL_AUTH, and on instance_close, the netlink routes will
+   * be cleaned up, but none have been set yet, although they are reserved.
    */
-  if (deleted)
+  if (!balancer_is_empty (&route->balancer))
     {
-      struct gc_arena gc = gc_new ();
-      msg (D_MULTI_DEBUG, "MULTI: Unlearn: %s -> %s",
-          mroute_addr_print (addr, &gc),
-          mi_prefix(mi)
-          );
+      bool deleted = balancer_delete_instance(&route->balancer, mi, m);
+      /* If the instance was not found in the balancer, don't report unlearning it.
+       * This happens when duplicate_cn=false and a new connection replaces an old
+       * one. multi_delete_dup() does multi_replace_static_routes(m, mi, new_mi)
+       * This avoid calling delete/add on routes that don't change.
+       */
+      if (deleted)
+        {
+          struct gc_arena gc = gc_new ();
+          msg (D_MULTI_DEBUG, "MULTI: Unlearn: %s -> %s",
+              mroute_addr_print (addr, &gc),
+              mi_prefix(mi)
+              );
 
-    if (route->flags & MULTI_ROUTE_STATIC)
-        mroute_helper_del (m->route_helper, route->addr.netbits);
+        if (route->flags & MULTI_ROUTE_STATIC)
+            mroute_helper_del (m->route_helper, route->addr.netbits);
 
-    if (balancer_is_empty (&route->balancer))
-      {
-      learn_address_script (m, NULL, "delete", &route->addr);
-        if (route->refcount == 0)
+        if (balancer_is_empty (&route->balancer))
           {
-             hash_remove_fast (m->vhash, bucket, addr, (void **)&route, hv);
-             multi_route_del (route);
+          learn_address_script (m, NULL, "delete", &route->addr);
+            if (route->refcount == 0)
+              {
+                 hash_remove_fast (m->vhash, bucket, addr, (void **)&route, hv);
+                 multi_route_del (route);
+              }
+          } else {
+            /* FIXME: "update" is used both to add an instance to an existing route
+             * and to delete it, but the script does not know which.
+             * Maybe add "insert"/"drop" actions ?
+             */
+            learn_address_script (m, mi, "update", &route->addr);
           }
-      } else {
-        /* FIXME: "update" is used both to add an instance to an existing route
-         * and to delete it, but the script does not know which.
-         * Maybe add "insert"/"drop" actions ?
-         */
-        learn_address_script (m, mi, "update", &route->addr);
-      }
-      gc_free (&gc);
+          gc_free (&gc);
+        }
+      return deleted;
     }
-  return deleted;
+
+  return false;
 }
 /*
  * Unlearn a route (all balancer entries)
@@ -1421,7 +1430,7 @@ multi_learn_in_addr_t (struct multi_context *m,
 		       struct multi_instance *mi,
 		       in_addr_t a,
 		       int netbits, /* -1 if host route, otherwise # of network bits in address */
-		       bool primary)
+		       const unsigned int flags)
 {
   struct openvpn_sockaddr remote_si;
   struct mroute_addr addr;
@@ -1438,7 +1447,7 @@ multi_learn_in_addr_t (struct multi_context *m,
     }
 
   {
-    struct multi_instance *owner = multi_learn_addr (m, mi, &addr, primary ? 0 : MULTI_ROUTE_STATIC);
+    struct multi_instance *owner = multi_learn_addr (m, mi, &addr, flags);
 #ifdef MANAGEMENT_DEF_AUTH
     if (management && owner)
       management_learn_addr (management, &mi->context.c2.mda_context, &addr, primary);
@@ -1452,7 +1461,7 @@ multi_learn_in6_addr  (struct multi_context *m,
 		       struct multi_instance *mi,
 		       struct in6_addr a6,
 		       int netbits, /* -1 if host route, otherwise # of network bits in address */
-		       bool primary)
+		       const unsigned int flags)
 {
   struct mroute_addr addr;
 
@@ -1469,7 +1478,7 @@ multi_learn_in6_addr  (struct multi_context *m,
     }
 
   {
-    struct multi_instance *owner = multi_learn_addr (m, mi, &addr, primary ? 0 : MULTI_ROUTE_STATIC);
+    struct multi_instance *owner = multi_learn_addr (m, mi, &addr, flags);
 #ifdef MANAGEMENT_DEF_AUTH
     if (management && owner)
       management_learn_addr (management, &mi->context.c2.mda_context, &addr, primary);
@@ -1531,7 +1540,7 @@ multi_add_iroutes (struct multi_context *m,
 		 multi_instance_string (mi, false, &gc));
 
       
-	  multi_learn_in_addr_t (m, mi, ir->network, ir->netbits, false);
+	  multi_learn_in_addr_t (m, mi, ir->network, ir->netbits, 0);
 	}
       for ( ir6 = mi->context.options.iroutes_ipv6; ir6 != NULL; ir6 = ir6->next )
 	{
@@ -1575,7 +1584,7 @@ multi_add_iroute (struct multi_context *m,
 	     print_in_addr_t (ir->network, 0, &gc),
 	     multi_instance_string (mi, false, &gc));
 
-      multi_learn_in_addr_t (m, mi, ir->network, ir->netbits, false);
+      multi_learn_in_addr_t (m, mi, ir->network, ir->netbits, 0);
     }
   gc_free (&gc);
 }
@@ -2300,7 +2309,7 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
 	    {
 	      if (mi->context.c2.push_ifconfig_defined)
 		{
-		  multi_learn_in_addr_t (m, mi, mi->context.c2.push_ifconfig_local, -1, true);
+		  multi_learn_in_addr_t (m, mi, mi->context.c2.push_ifconfig_local, -1, 0);
 		  msg (D_MULTI_LOW, "MULTI: primary virtual IP for %s: %s",
 		       multi_instance_string (mi, false, &gc),
 		       print_in_addr_t (mi->context.c2.push_ifconfig_local, 0, &gc));

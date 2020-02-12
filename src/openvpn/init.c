@@ -2579,6 +2579,14 @@ do_option_warnings (struct context *c)
 	msg (M_WARN, "WARNING: --ifconfig-pool-persist will not work with --duplicate-cn");
       if (!o->keepalive_ping || !o->keepalive_timeout)
 	msg (M_WARN, "WARNING: --keepalive option is missing from server config");
+      if (o->persist_tun && o->server_defined)
+        /* If we listen for kernel routes on netlink socket, these are stored in the ifconfig_pool
+         * which gets cleared on USR1 restart while the kernel is unaware, and will not resend its
+         * routes.
+         * To keep the kernel's and server's routing table consistent, they must be
+         * deleted at the same time, by removing the tun device.
+         */
+          msg (M_FATAL, "ERROR: --persist-tun is not compatible with netlink routing");
     }
 #endif
 #endif

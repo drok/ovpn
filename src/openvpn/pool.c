@@ -44,6 +44,22 @@
 static void
 ifconfig_pool_entry_free (struct ifconfig_pool_entry *ipe, bool hard)
 {
+    /*
+     * If there are kernel routes attached to this pool entry, clear them.
+     */
+    struct route_entry *r;
+
+    if (hard)
+      {
+        while ( (r = LIST_FIRST(&ipe->routes)) != NULL )
+        {
+          LIST_REMOVE(r, entries);
+          ASSERT(r->route->refcount > 0);
+          r->route->refcount--;
+          free(r);
+        }
+      }
+
   ipe->in_use = false;
   if (hard && ipe->common_name)
     {
@@ -113,7 +129,14 @@ ifconfig_pool_find (struct ifconfig_pool *pool, const char *common_name)
     return previous_usage;
 
   if (new_usage >= 0)
-    return new_usage;
+    {
+      if (pool->list[new_usage].common_name)
+        {
+          free (pool->list[new_usage].common_name);
+          pool->list[new_usage].common_name = NULL;
+        }
+        return new_usage;
+    }
 
   return -1;
 }
@@ -228,9 +251,9 @@ ifconfig_pool_acquire (struct ifconfig_pool *pool, in_addr_t *local, in_addr_t *
     {
       struct ifconfig_pool_entry *ipe = &pool->list[i];
       ASSERT (!ipe->in_use);
-      ifconfig_pool_entry_free (ipe, true);
+      ifconfig_pool_entry_free (ipe, false);
       ipe->in_use = true;
-      if (common_name)
+      if (common_name && ipe->common_name == NULL)
 	ipe->common_name = string_alloc (common_name, NULL);
 
       switch (pool->type)
