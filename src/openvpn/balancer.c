@@ -103,24 +103,6 @@ balancer_delete_instance(struct multi_balancer *mb, struct multi_instance *mi, s
   return false;
 }
 
-/* Delete all entries from a balancer
- */
-void
-balancer_clear(struct multi_balancer *mb, struct multi_context *m)
-{
-
-  struct balancer_instance *i, *last = NULL;
-  LIST_FOREACH(i, mb, instances)
-    {
-      route_quota_dec(i->ptr);
-      multi_instance_dec_refcount(m, i->ptr);
-      free(last);
-      last = i;
-    }
-  free(last);
-  LIST_INIT(mb);
-}
-
 #if defined(BALANCER_REAPING) && defined(NEVER)
 void
 balancer_foreach (struct multi_balancer *mb, void (*action)(struct balancer_instance *hi, struct multi_instance *mi, void *arg), void *arg)

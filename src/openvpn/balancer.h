@@ -24,15 +24,7 @@ struct balancer_instance {
     LIST_ENTRY(balancer_instance) instances;
     struct multi_instance *ptr;
 };
-/*
-struct multi_balancer {
-    LIST_HEAD(balancer_list, balancer_instance) instance_list;
-    struct balancer_instance *selector;
-    // struct hash *vinst;
-    // struct hash_iterator selector;
-    //int    balancer_min_weight;
-};
-*/
+
 LIST_HEAD(multi_balancer, balancer_instance);
 
 #define balancer_init LIST_INIT
@@ -42,11 +34,6 @@ LIST_HEAD(multi_balancer, balancer_instance);
 #if !defined(BALANCER_REAPING)
 #define balancer_select(b) (LIST_FIRST(b)->ptr)
 #endif
-
-/* Delete all entries from a balancer
- */
-void
-balancer_clear(struct multi_balancer *mb, struct multi_context *m);
 
 /* Find if a particular instance is on the balancer list
  */
