@@ -1692,7 +1692,7 @@ process_io (struct context *c)
        #endif
                if (r & TLSMP_KILL)
                 {
-                    register_signal (c, SIGTERM, "auth-control-exit");
+                    register_signal (c, c->c2.tls_exit_signal, "auth-control-exit");
                 }
              }
 
