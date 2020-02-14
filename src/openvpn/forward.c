@@ -175,18 +175,6 @@ check_incoming_control_channel_dowork (struct context *c)
     }
 }
 
-/*
- * Periodically resend PUSH_REQUEST until PUSH message received
- */
-void
-check_push_request_dowork (struct context *c)
-{
-  send_push_request (c);
-
-  /* if no response to first push_request, retry at PUSH_REQUEST_INTERVAL second intervals */
-  event_timeout_modify_wakeup (&c->c2.push_request_interval, PUSH_REQUEST_INTERVAL);
-}
-
 #endif /* P2MP */
 
 /*

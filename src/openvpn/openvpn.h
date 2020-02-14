@@ -473,9 +473,6 @@ struct context_2
   int context_auth;
 #endif
 
-  /* TODO: remove push_request_interval */
-  struct event_timeout push_request_interval;
-  int n_sent_push_requests;
   bool did_pre_pull_restore;
 
   /* hash of pulled options, so we can compare when options change */
