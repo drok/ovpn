@@ -155,21 +155,6 @@ check_fragment (struct context *c)
 }
 #endif
 
-#if P2MP
-
-/*
- * see if we should send a push_request in response to --pull
- */
-static inline void
-check_push_request (struct context *c)
-{
-  void check_push_request_dowork (struct context *c);
-  if (event_timeout_trigger (&c->c2.push_request_interval, &c->c2.timeval, ETT_DEFAULT))
-    check_push_request_dowork (c);
-}
-
-#endif
-
 #ifdef ENABLE_CRYPTO
 /*
  * Should we persist our anti-replay packet ID state to disk?
