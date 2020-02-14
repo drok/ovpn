@@ -2484,7 +2484,7 @@ tls_process (struct tls_multi *multi,
 		  if (status == 1)
 		    {
 		      reliable_mark_active_outgoing (ks->send_reliable, buf, P_CONTROL_V1);
-                      multi->tls_not_sync = false;
+                      multi->tls_not_sync = true;
 		      INCR_GENERATED;
 		      state_change = true;
 		      dmsg (D_TLS_DEBUG, "Outgoing Ciphertext -> Reliable");
@@ -2513,23 +2513,6 @@ tls_process (struct tls_multi *multi,
 #endif
 
   {
-  /* 
-   * set up the next wakeup, but only if we've already signalled (tls_not_sync)
-   * that another tls_process call is needed (eg, because state machine
-   * could not advance due to outstanding to_link data)
-   * Otherwise, another tls_process call will be done as soon as the to_link
-   * buffer clears. Then the SM will advance, or a wakeup will be set up.
-   * This avoids setting up an immediate re-schedule (eg, if re-negotiation
-   * timer fires but the to_buffer is busy with a ping). Immediate reschedule
-   * (wakeup=0) should be avoided because it causes the tv_usec of the schedule
-   * to drift.
-   * This is not strictly necessary, but avoids one call with zero timeout to
-   * io_wait, and keeps each instance pegged to its tv_usec slot.
-   * Without this condition, each instance's schedule will drift a little every
-   * time keys are renegotiated, but will not synchronize with other instances
-   */
-  if (!multi->tls_not_sync)
-    {
   /* When should we wake up again? */
     if (ks->state >= S_INITIAL)
       {
@@ -2543,7 +2526,6 @@ tls_process (struct tls_multi *multi,
     if (ks->established && session->opt->renegotiate_seconds)
       compute_earliest_wakeup (wakeup,
         ks->established + session->opt->renegotiate_seconds - now);
-    }
 
     dmsg (D_TLS_DEBUG, "TLS: tls_process: timeout set to %d", *wakeup);
 
