@@ -324,8 +324,10 @@ struct tls_options
   const struct static_challenge_info *sci;
 #endif
 
+#ifdef ENABLE_DEBUG
   /* --gremlin bits */
   int gremlin;
+#endif
 };
 
 /** @addtogroup control_processor
