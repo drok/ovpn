@@ -75,9 +75,11 @@ verify_callback (int preverify_ok, X509_STORE_CTX * ctx)
 	      subject);
 	}
 
+      /* cts->error contains more info. Use it?
+       */
+      session->verification_result = SSL_VERIFICATION_BAD;
       ERR_clear_error();
 
-      session->verified = false;
       goto cleanup;
     }
 

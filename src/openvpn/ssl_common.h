@@ -368,7 +368,19 @@ struct tls_session
   uint32_t common_name_hashval;
 #endif
 
-  bool verified;                /* true if peer certificate was verified against CA */
+#define SSL_VERIFICATION_NOT_DONE           -1
+#define SSL_VERIFICATION_ALL_GOOD           0
+#define SSL_VERIFICATION_BAD                1
+#define SSL_VERIFICATION_FAILS_CRL          2
+#define SSL_VERIFICATION_LOCAL_REJECT       3
+#define SSL_VERIFICATION_SCRIPT_REJECT      4
+#define SSL_VERIFICATION_PEER_BAD           5
+#define SSL_VERIFICATION_ISSUER_MISMATCH    6
+#define SSL_VERIFICATION_LONG_CHAIN         7
+#define SSL_VERIFICATION_NO_USERNAME        8
+#define SSL_VERIFICATION_NO_SUBJECT         9
+
+  int verification_result;      /* What was the result of peer certificate verification? */
 
   /* not-yet-authenticated incoming client */
   struct link_socket_actual untrusted_addr;

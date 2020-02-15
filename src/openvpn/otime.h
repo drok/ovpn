@@ -37,6 +37,12 @@ struct frequency_limit
   time_t reset;
 };
 
+/* Capture the start time of the process so debug messages can be printed
+ * with meaningful clock-time timestamps, as internally events are based on
+ * clock_gettime(CLOCK_MONOTONIC), which is not a time-of-day clock.
+ */
+void time_init (void);
+
 struct frequency_limit *frequency_limit_init (int max, int per);
 void frequency_limit_free (struct frequency_limit *f);
 bool frequency_limit_event_allowed (struct frequency_limit *f);

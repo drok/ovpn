@@ -1589,6 +1589,19 @@ process_io (struct context *c)
        #endif
                if (r & TLSMP_KILL)
                 {
+                  if (c->c2.tls_multi->session[TM_ACTIVE].verification_result 
+                      > SSL_VERIFICATION_ALL_GOOD)
+                    {
+                    /* Back off reconnecting. Backs off fairly quickly, because cert failures
+                     * are not typically automatically healing temporary errors, but they
+                     * are probably temporary.
+                     */
+                      
+                      if ((c->options.connection_list == NULL || c->options.connection_list->n_cycles > 1) && 
+                          c->persist.restart_sleep_seconds <= 70) 
+                        c->persist.restart_sleep_seconds += 15;
+
+                    }
                     register_signal (c, c->c2.tls_exit_signal, "auth-control-exit");
                 }
              }

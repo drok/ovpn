@@ -600,14 +600,13 @@ verify_cert(struct tls_session *session, openvpn_x509_cert_t *cert, int cert_dep
   opt = session->opt;
   ASSERT (opt);
 
-  session->verified = false;
-
   /* get the X509 name */
   subject = x509_get_subject(cert, &gc);
   if (!subject)
     {
 	msg (D_TLS_ERRORS, "VERIFY ERROR: depth=%d, could not extract X509 "
 	    "subject string from certificate", cert_depth);
+        session->verification_result = SSL_VERIFICATION_NO_SUBJECT;
 	goto cleanup;
     }
 
@@ -627,6 +626,7 @@ verify_cert(struct tls_session *session, openvpn_x509_cert_t *cert, int cert_dep
 	       opt->x509_username_field,
 		 subject,
 		 TLS_USERNAME_LEN);
+          session->verification_result = SSL_VERIFICATION_NO_USERNAME;
 	  goto cleanup;
 	}
     }
@@ -638,6 +638,7 @@ verify_cert(struct tls_session *session, openvpn_x509_cert_t *cert, int cert_dep
   if (cert_depth >= MAX_CERT_DEPTH)
     {
       msg (D_TLS_ERRORS, "TLS Error: Convoluted certificate chain detected with depth [%d] greater than %d", cert_depth, MAX_CERT_DEPTH);
+      session->verification_result = SSL_VERIFICATION_LONG_CHAIN;
       goto cleanup;			/* Reject connection */
     }
 
@@ -648,6 +649,7 @@ verify_cert(struct tls_session *session, openvpn_x509_cert_t *cert, int cert_dep
       if (memcmp (sha1_hash, opt->verify_hash, SHA_DIGEST_LENGTH))
       {
 	msg (D_TLS_ERRORS, "TLS Error: level-1 certificate hash verification failed");
+        session->verification_result = SSL_VERIFICATION_ISSUER_MISMATCH;
 	goto cleanup;
       }
     }
@@ -670,16 +672,25 @@ verify_cert(struct tls_session *session, openvpn_x509_cert_t *cert, int cert_dep
 
   /* If this is the peer's own certificate, verify it */
   if (cert_depth == 0 && SUCCESS != verify_peer_cert(opt, cert, subject, common_name))
-    goto cleanup;
+    {
+        session->verification_result = SSL_VERIFICATION_PEER_BAD;
+        goto cleanup;
+    }
 
   /* call --tls-verify plug-in(s), if registered */
   if (SUCCESS != verify_cert_call_plugin(opt->plugins, opt->es, cert_depth, cert, subject))
-    goto cleanup;
+    {
+        session->verification_result = SSL_VERIFICATION_SCRIPT_REJECT;
+        goto cleanup;
+    }
 
   /* run --tls-verify script */
   if (opt->verify_command && SUCCESS != verify_cert_call_command(opt->verify_command,
       opt->es, cert_depth, cert, subject, opt->verify_export_cert))
-    goto cleanup;
+    {
+        session->verification_result = SSL_VERIFICATION_SCRIPT_REJECT;
+        goto cleanup;
+    }
 
   /* check peer cert against CRL */
   if (opt->crl_file)
@@ -687,17 +698,23 @@ verify_cert(struct tls_session *session, openvpn_x509_cert_t *cert, int cert_dep
       if (opt->ssl_flags & SSLF_CRL_VERIFY_DIR)
       {
 	if (SUCCESS != verify_check_crl_dir(opt->crl_file, cert))
-	  goto cleanup;
+          {
+            session->verification_result = SSL_VERIFICATION_LOCAL_REJECT;
+            goto cleanup;
+          }
       }
       else
       {
 	if (SUCCESS != x509_verify_crl(opt->crl_file, cert, subject))
-	  goto cleanup;
+          {
+            session->verification_result = SSL_VERIFICATION_FAILS_CRL;
+            goto cleanup;
+          }
       }
     }
 
   msg (D_HANDSHAKE, "VERIFY OK: depth=%d, %s", cert_depth, subject);
-  session->verified = true;
+  session->verification_result = SSL_VERIFICATION_ALL_GOOD;
   ret = SUCCESS;
 
 cleanup:
@@ -705,7 +722,6 @@ cleanup:
   if (ret != SUCCESS)
     {
       tls_clear_error(); /* always? */
-      session->verified = false; /* double sure? */
     }
   gc_free(&gc);
 
