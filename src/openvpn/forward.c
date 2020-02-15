@@ -1225,17 +1225,9 @@ process_outgoing_link (struct context *c)
        */
       interval_t wakeup = BIG_TIMEOUT;
 
-      /* reset packet received timer if TLS packet */
-      if (c->options.ping_rec_timeout)
-        event_timeout_reset (&c->c2.ping_rec_interval);
-
       tls_multi_process
         (c->c2.tls_multi, &c->c2.to_link, &c->c2.to_link_addr,
          get_link_socket_info (c), &wakeup);
-      if (wakeup != BIG_TIMEOUT)
-        {
-          event_timeout_init(&c->c2.tls_wakeup, wakeup, now);
-        }
     }
 
   perf_pop ();
