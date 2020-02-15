@@ -1545,6 +1545,7 @@ openvpn_sleep (const int n)
     }
 #endif
   sleep (n);
+  update_time();
 }
 
 /*

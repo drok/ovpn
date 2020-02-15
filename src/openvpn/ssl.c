@@ -944,6 +944,8 @@ tls_session_init (struct tls_multi *multi, struct tls_session *session)
 
   key_state_init (session, &session->key[KS_PRIMARY]);
 
+ session->verification_result = SSL_VERIFICATION_NOT_DONE;
+
   dmsg (D_TLS_DEBUG, "TLS: tls_session_init: new session object, sid=%s",
        session_id_print (&session->session_id, &gc));
 
@@ -2017,7 +2019,7 @@ key_method_1_read (struct buffer *buf, struct tls_session *session)
 
   ASSERT (session->opt->key_method == 1);
 
-  if (!session->verified)
+  if (session->verification_result != SSL_VERIFICATION_ALL_GOOD)
     {
       msg (D_TLS_ERRORS,
 	   "TLS Error: Certificate verification failed (key-method 1)");
@@ -2149,7 +2151,7 @@ key_method_2_read (struct buffer *buf, struct tls_multi *multi, struct tls_sessi
   else
     {
       /* Session verification should have occurred during TLS negotiation*/
-      if (!session->verified)
+      if (session->verification_result != SSL_VERIFICATION_ALL_GOOD)
 	{
 	  msg (D_TLS_ERRORS,
 	       "TLS Error: Certificate verification failed (key-method 2)");
