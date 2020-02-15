@@ -39,9 +39,6 @@ MAINTAINERCLEANFILES = \
 	$(srcdir)/depcomp $(srcdir)/aclocal.m4 \
 	$(srcdir)/config.guess $(srcdir)/config.sub
 
-CLEANFILES = \
-	config-version.h
-
 EXTRA_DIST = \
 	contrib \
 	debug
@@ -50,6 +47,8 @@ EXTRA_DIST = \
 
 if GIT_CHECKOUT
 BUILT_SOURCES = \
+	config-version.h
+EXTRA_DIST += \
 	config-version.h
 endif
 

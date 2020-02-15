@@ -150,6 +150,7 @@ compat_libcompat_la_SOURCES = \
 	compat/compat-stdbool.h \
 	compat/compat-dirname.c \
 	compat/compat-basename.c \
+	compat/compat-gettimeofday.c \
 	compat/compat-daemon.c \
 	compat/compat-inet_ntop.c \
 	compat/compat-inet_pton.c

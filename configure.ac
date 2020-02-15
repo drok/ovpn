@@ -34,7 +34,7 @@ AC_CONFIG_AUX_DIR([.])
 AC_CONFIG_HEADERS([config.h])
 AC_CONFIG_SRCDIR([src/openvpn/syshead.h])
 AC_CONFIG_MACRO_DIR([m4])
-AM_INIT_AUTOMAKE
+AM_INIT_AUTOMAKE([subdir-objects])
 AC_CANONICAL_HOST
 AC_USE_SYSTEM_EXTENSIONS
 
@@ -907,6 +907,9 @@ GIT_CHECKOUT="no"
 if test -n "${GIT}" -a -d "${srcdir}/.git"; then
 	AC_DEFINE([HAVE_CONFIG_VERSION_H], [1], [extra version available in config-version.h])
 	GIT_CHECKOUT="yes"
+elif test -f "${srcdir}/config-verion.h" ; then
+        # If distributed as tarball, the tarball will include the git version it was made from
+	AC_DEFINE([HAVE_CONFIG_VERSION_H], [1], [extra version available in config-version.h from tarball])
 fi
 AC_MSG_RESULT([${GIT_CHECKOUT}])
 
@@ -1094,8 +1097,6 @@ AC_CONFIG_FILES([
 	distro/rpm/openvpn.spec
 	include/Makefile
 	src/Makefile
-	src/compat/Makefile
-	src/openvpn/Makefile
 	src/openvpnserv/Makefile
 	src/plugins/Makefile
 	src/plugins/auth-pam/Makefile
