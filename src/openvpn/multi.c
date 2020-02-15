@@ -538,12 +538,8 @@ mi_prefix (const struct multi_instance *mi)
 {
   if (mi && mi->msg_prefix)
     return mi->msg_prefix;
-#if defined(ASSERT_ON_WORKAROUNDS)
-  ASSERT(mi && mi->msg_prefix);
-#else
   else
     return "UNDEF_I";
-#endif
 }
 
 /*
