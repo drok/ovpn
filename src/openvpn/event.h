@@ -144,10 +144,6 @@ event_wait (struct event_set *es, struct timeval *tv, struct event_set_return *o
       tv_add(tv, &now_tv);
       update_time();
       tv_delta(tv, &now_tv, tv);
-      /* If timer reached zero, must do on-timer tasks, signal it.
-       */
-      if (tv->tv_sec == 0 && tv->tv_usec == 0)
-        ret = 0;
   } else {
       update_elapsed_time(tv);
   }

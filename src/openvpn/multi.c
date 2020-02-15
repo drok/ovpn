@@ -527,7 +527,7 @@ multi_close_instance (struct multi_context *m,
   ASSERT (!mi->halt);
   mi->halt = true;
 
-  dmsg (D_MULTI_DEBUG, "MULTI: multi_close_instance called");
+  dmsg (D_MULTI_DEBUG, "MULTI: multi_close_instance called - %s", mi_prefix(mi));
 
   /* adjust current client connection count */
   m->n_clients += mi->n_clients_delta;

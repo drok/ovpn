@@ -264,6 +264,12 @@ tunnel_server_udp_single_threaded (struct context *top)
 	}
       else
 	{
+        /* If timer reached zero, must do on-timer tasks, signal it.
+         */
+          if (multi.top.c2.timeval.tv_sec == 0 && multi.top.c2.timeval.tv_usec == 0)
+            {
+                multi_process_timeout (&multi, MPP_PRE_SELECT|MPP_CLOSE_ON_SIGNAL);
+            }
 	  /* process I/O */
 	  multi_process_io_udp (&multi);
 	  MULTI_CHECK_SIG (&multi);
