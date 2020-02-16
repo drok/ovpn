@@ -607,7 +607,7 @@ init_static (void)
   }
 #endif
 
-  update_time ();
+  time_init ();
 
 #ifdef ENABLE_CRYPTO
   init_ssl_lib ();

@@ -494,7 +494,7 @@ multi_get_timeout (struct multi_context *m, struct timeval *dest)
   m->earliest_wakeup = (struct multi_instance *) schedule_get_earliest_wakeup (m->schedule, &tv);
   if (m->earliest_wakeup)
     {
-      tv_delta (dest, &now_tv, &tv);
+      tv_delta (dest, &timeref, &tv);
       if (dest->tv_sec >= REAP_MAX_WAKEUP)
 	{
 	  m->earliest_wakeup = NULL;

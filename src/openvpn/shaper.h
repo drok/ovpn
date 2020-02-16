@@ -108,7 +108,7 @@ shaper_delay (struct shaper* s)
 
   if (tv_defined (&s->wakeup))
     {
-      delay = tv_subtract (&s->wakeup, &now_tv, SHAPER_MAX_TIMEOUT);
+      delay = tv_subtract (&s->wakeup, &timeref, SHAPER_MAX_TIMEOUT);
 #ifdef SHAPER_DEBUG
       dmsg (D_SHAPER_DEBUG, "SHAPER shaper_delay delay=%d", delay);
 #endif
@@ -141,7 +141,7 @@ shaper_wrote_bytes (struct shaper* s, int nbytes)
 
   if (tv.tv_usec)
     {
-      s->wakeup = now_tv;
+      s->wakeup = timeref;
       tv_add (&s->wakeup, &tv);
 
 #ifdef SHAPER_DEBUG

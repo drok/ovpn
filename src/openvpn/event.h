@@ -129,7 +129,7 @@ event_wait (struct event_set *es, struct timeval *tv, struct event_set_return *o
   perf_pop ();
   
   /*
-   * "now" is only update once, after waiting for some unknown time.
+   * "now" is only updated once, after waiting for some unknown time.
    * This way gettimeofday needs not be called all over the place.
    * In between waits, it is assumed the code takes no time.
    * "now" will fall behind during long encryptions (signing), running
@@ -141,9 +141,9 @@ event_wait (struct event_set *es, struct timeval *tv, struct event_set_return *o
       /* 
        * remaining tv time = tv + old_now - current_now
        */
-      tv_add(tv, &now_tv);
+      tv_add(tv, &timeref);
       update_time();
-      tv_delta(tv, &now_tv, tv);
+      tv_delta(tv, &timeref, tv);
   } else {
       update_elapsed_time(tv);
   }
