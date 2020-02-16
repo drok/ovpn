@@ -146,6 +146,32 @@ multi_ifconfig_pool_persist (struct multi_context *m, bool force)
     }
 }
 
+struct arg_multi_reap_balancer_instance
+{
+ const struct multi_context *m;
+ struct multi_route *r;
+ struct gc_arena gc;
+};
+
+static void
+multi_reap_balancer_instance (struct hash_iterator *hi, struct multi_instance *mi, void *arg)
+{
+ struct arg_multi_reap_balancer_instance *a = arg;
+ if (mi->halt)
+  {
+   dmsg (D_MULTI_DEBUG, "MULTI: REAP DEL %s",
+	 mroute_addr_print (&a->r->addr, &a->gc));
+   learn_address_script (a->m, NULL, "delete", &a->r->addr);
+   multi_instance_dec_refcount (mi);
+   if (hi)
+    /* delete instance from balancer hash
+     */
+    hash_iterator_delete_element (hi);
+   else
+    a->r->balancer.instance = NULL;
+  }
+}
+
 static void
 multi_reap_range (const struct multi_context *m,
 		  int start_bucket,
@@ -154,6 +180,10 @@ multi_reap_range (const struct multi_context *m,
   struct gc_arena gc = gc_new ();
   struct hash_iterator hi;
   struct hash_element *he;
+ struct arg_multi_reap_balancer_instance arg = {
+  .m = m,
+  .gc = gc,
+ };
 
   if (start_bucket < 0)
     {
@@ -165,16 +195,11 @@ multi_reap_range (const struct multi_context *m,
   hash_iterator_init_range (m->vhash, &hi, start_bucket, end_bucket);
   while ((he = hash_iterator_next (&hi)) != NULL)
     {
-      struct multi_route *r = (struct multi_route *) he->value;
-      if (!multi_route_defined (m, r))
-	{
-	  dmsg (D_MULTI_DEBUG, "MULTI: REAP DEL %s",
-	       mroute_addr_print (&r->addr, &gc));
-	  learn_address_script (m, NULL, "delete", &r->addr);
-	  multi_route_del (r);
+   arg.r = (struct multi_route *) he->value;
+   balancer_foreach (&arg.r->balancer, multi_reap_balancer_instance, &arg);
+   if (balancer_is_empty (&arg.r->balancer))
 	  hash_iterator_delete_element (&hi);
 	}
-    }
   hash_iterator_free (&hi);
   gc_free (&gc);
 }
@@ -721,6 +746,33 @@ multi_create_instance (struct multi_context *m, const struct mroute_addr *real)
   return NULL;
 }
 
+struct arg_multi_print_balancer_route
+{
+ struct gc_arena gc;
+ struct status_output *so;
+ struct multi_route *route;
+};
+
+/* print one entry in the balancer table
+ */
+void
+multi_print_balancer_route (struct hash_iterator *hi, struct multi_instance *mi, void *arg)
+{
+ struct arg_multi_print_balancer_route *a = arg;
+
+ status_printf (a->so, "%s%s,%s,%s,%s",
+		mroute_addr_print (&a->route->addr, &a->gc),
+#ifdef IMPLEMENT_ROUTE_CACHING
+		(a->route->flags & MULTI_ROUTE_CACHE) ? "C" : "",
+#else
+		"",
+#endif
+		tls_common_name (mi->context.c2.tls_multi, false),
+		mroute_addr_print (&mi->real, &a->gc),
+		time_string (a->route->last_reference, 0, false, &a->gc));
+
+}
+
 /*
  * Dump tables -- triggered by SIGUSR2.
  * If status file is defined, write to file.
@@ -731,9 +783,13 @@ multi_print_status (struct multi_context *m, struct status_output *so, const int
 {
   if (m->hash)
     {
-      struct gc_arena gc_top = gc_new ();
+   struct gc_arena gc = gc_new ();
       struct hash_iterator hi;
-      const struct hash_element *he;
+   const struct hash_element *he, *rhe;
+   struct arg_multi_print_balancer_route routes_arg = {
+    .gc = gc,
+    .so = so,
+   };
 
       status_reset (so);
 
@@ -743,7 +799,7 @@ multi_print_status (struct multi_context *m, struct status_output *so, const int
 	   * Status file version 1
 	   */
 	  status_printf (so, "OpenVPN CLIENT LIST");
-	  status_printf (so, "Updated,%s", time_string (0, 0, false, &gc_top));
+     status_printf (so, "Updated,%s", time_string (0, 0, false, &gc));
 	  status_printf (so, "Common Name,Real Address,Bytes Received,Bytes Sent,Connected Since");
 	  hash_iterator_init (m->hash, &hi);
 	  while ((he = hash_iterator_next (&hi)))
@@ -769,25 +825,8 @@ multi_print_status (struct multi_context *m, struct status_output *so, const int
 	  hash_iterator_init (m->vhash, &hi);
 	  while ((he = hash_iterator_next (&hi)))
 	    {
-	      struct gc_arena gc = gc_new ();
-	      const struct multi_route *route = (struct multi_route *) he->value;
-
-	      if (multi_route_defined (m, route))
-		{
-		  const struct multi_instance *mi = route->instance;
-		  const struct mroute_addr *ma = &route->addr;
-		  char flags[2] = {0, 0};
-
-		  if (route->flags & MULTI_ROUTE_CACHE)
-		    flags[0] = 'C';
-		  status_printf (so, "%s%s,%s,%s,%s",
-				 mroute_addr_print (ma, &gc),
-				 flags,
-				 tls_common_name (mi->context.c2.tls_multi, false),
-				 mroute_addr_print (&mi->real, &gc),
-				 time_string (route->last_reference, 0, false, &gc));
-		}
-	      gc_free (&gc);
+       routes_arg.route = (struct multi_route *) he->value;
+       balancer_foreach (&routes_arg.route->balancer, multi_print_balancer_route, &routes_arg);
 	    }
 	  hash_iterator_free (&hi);
 
@@ -806,13 +845,12 @@ multi_print_status (struct multi_context *m, struct status_output *so, const int
 	   * Status file version 2 and 3
 	   */
 	  status_printf (so, "TITLE%c%s", sep, title_string);
-      status_printf (so, "TIME%c%s%c%u", sep, time_string (now, 0, false, &gc_top), sep, (unsigned int) walltime(now));
+      status_printf (so, "TIME%c%s%c%u", sep, time_string (now, 0, false, &gc), sep, (unsigned int) walltime(now));
 	  status_printf (so, "HEADER%cCLIENT_LIST%cCommon Name%cReal Address%cVirtual Address%cBytes Received%cBytes Sent%cConnected Since%cConnected Since (time_t)%cUsername",
 			 sep, sep, sep, sep, sep, sep, sep, sep, sep);
 	  hash_iterator_init (m->hash, &hi);
 	  while ((he = hash_iterator_next (&hi)))
 	    {
-	      struct gc_arena gc = gc_new ();
 	      const struct multi_instance *mi = (struct multi_instance *) he->value;
 
 	      if (!mi->halt)
@@ -827,7 +865,6 @@ multi_print_status (struct multi_context *m, struct status_output *so, const int
 				 sep, (unsigned int)mi->created,
 				 sep, tls_username (mi->context.c2.tls_multi, false));
 		}
-	      gc_free (&gc);
 	    }
 	  hash_iterator_free (&hi);
 
@@ -836,25 +873,8 @@ multi_print_status (struct multi_context *m, struct status_output *so, const int
 	  hash_iterator_init (m->vhash, &hi);
 	  while ((he = hash_iterator_next (&hi)))
 	    {
-	      struct gc_arena gc = gc_new ();
-	      const struct multi_route *route = (struct multi_route *) he->value;
-
-	      if (multi_route_defined (m, route))
-		{
-		  const struct multi_instance *mi = route->instance;
-		  const struct mroute_addr *ma = &route->addr;
-		  char flags[2] = {0, 0};
-
-		  if (route->flags & MULTI_ROUTE_CACHE)
-		    flags[0] = 'C';
-		  status_printf (so, "ROUTING_TABLE%c%s%s%c%s%c%s%c%s%c%u",
-				 sep, mroute_addr_print (ma, &gc), flags,
-				 sep, tls_common_name (mi->context.c2.tls_multi, false),
-				 sep, mroute_addr_print (&mi->real, &gc),
-				 sep, time_string (route->last_reference, 0, false, &gc),
-				 sep, (unsigned int)route->last_reference);
-		}
-	      gc_free (&gc);
+       routes_arg.route = (struct multi_route *) he->value;
+       balancer_foreach (&routes_arg.route->balancer, multi_print_balancer_route, &routes_arg);
 	    }
 	  hash_iterator_free (&hi);
 
@@ -894,9 +914,10 @@ multi_print_status (struct multi_context *m, struct status_output *so, const int
 #endif
 
       status_flush (so);
-      gc_free (&gc_top);
+   gc_free (&gc);
     }
 }
+
 /*
  * Unlearn a virtual address or route.
  * Returns true if the route was found
@@ -912,21 +933,39 @@ multi_unlearn_addr (struct multi_context *m,
   const uint32_t hv = hash_value (m->vhash, addr);
   struct hash_bucket *bucket = hash_bucket (m->vhash, hv);
   struct multi_route *oldroute = NULL;
-  struct multi_instance *owner = NULL;
+ struct gc_arena gc = gc_new ();
 
       /* if route currently exists, get the instance which owns it */
   he = hash_lookup_fast (m->vhash, bucket, addr, hv);
   if (he)
     oldroute = (struct multi_route *) he->value;
-  if (oldroute && multi_route_defined (m, oldroute))
-    owner = oldroute->instance;
-
-  if (owner == mi) {
+ if (oldroute)
+  {
+   balancer_delete_instance (&oldroute->balancer, mi);
+#ifdef IMPLEMENT_ROUTE_CACHING
+   if (balancer_is_empty (oldroute->balancer))
     oldroute->flags |= MULTI_ROUTE_DELETED;
-    return true;
+#endif
   }
 
-  return false;
+ msg (D_NETLINK_DEBUG, "MULTI: Unlearn%s: %s -> %s flags=%u halt=%u (mi=%p) he=%p",
+      oldroute ? "" : " found oldroute",
+      mroute_addr_print (addr, &gc),
+      multi_instance_string (mi, false, &gc),
+#ifdef IMPLEMENT_ROUTE_CACHING
+      oldroute != NULL ? oldroute->flags :
+#endif
+      999,
+      //	   oldroute->instance != NULL ? oldroute->instance->halt : 111,
+      999,
+      /*	   multi_instance_string (oldroute->instance, false, &gc), */
+      mi,
+      he
+      );
+
+ gc_free (&gc);
+
+ return true;
 }
 
 /*
@@ -953,53 +992,55 @@ multi_learn_addr (struct multi_context *m,
   he = hash_lookup_fast (m->vhash, bucket, addr, hv);
   if (he)
     oldroute = (struct multi_route *) he->value;
-  if (oldroute && multi_route_defined (m, oldroute))
-    owner = oldroute->instance;
+ //if (oldroute && multi_route_defined (m, oldroute))
+ // owner = multi_find_instance(oldroute, mi);
+ // owner = NULL means never replace a route.
+ //owner = NULL;
 
   /* do we need to add address to hash table? */
-  if ((!owner || owner != mi)
-      && mroute_learnable_address (addr)
+ if (mroute_learnable_address (addr)
       && !mroute_addr_equal (addr, &m->local))
     {
       struct gc_arena gc = gc_new ();
       struct multi_route *newroute;
       bool learn_succeeded = false;
 
-      ALLOC_OBJ (newroute, struct multi_route);
-      newroute->addr = *addr;
-      newroute->instance = mi;
-      newroute->flags = flags;
-      newroute->last_reference = now;
-      newroute->cache_generation = 0;
 
       /* The cache is invalidated when cache_generation is incremented */
+#ifdef IMPLEMENT_ROUTE_CACHING
       if (flags & MULTI_ROUTE_CACHE)
 	newroute->cache_generation = m->route_helper->cache_generation;
-
+#endif
       if (oldroute) /* route already exists? */
 	{
-	  if (route_quota_test (m, mi) && learn_address_script (m, mi, "update", &newroute->addr))
+     if (route_quota_test (m, mi) && learn_address_script (m, mi, "update", addr))
 	    {
 	      learn_succeeded = true;
 	      owner = mi;
-	      multi_instance_inc_refcount (mi);
 	      route_quota_inc (mi);
 
-	      /* delete old route */
-	      multi_route_del (oldroute);
+       /* learn additional path to the existing destination. */
+       balancer_add_instance (&oldroute->balancer, mi);
 
-	      /* modify hash table entry, replacing old route */
-	      he->key = &newroute->addr;
-	      he->value = newroute;
 	    }
 	}
       else
 	{
-	  if (route_quota_test (m, mi) && learn_address_script (m, mi, "add", &newroute->addr))
+
+     if (route_quota_test (m, mi) && learn_address_script (m, mi, "add", addr))
 	    {
+       ALLOC_OBJ (newroute, struct multi_route);
+       newroute->addr = *addr;
+       newroute->last_reference = now;
+       balancer_init(&newroute->balancer);
+#ifdef IMPLEMENT_ROUTE_CACHING
+       newroute->flags = flags;
+       newroute->cache_generation = 0;
+#endif
+
 	      learn_succeeded = true;
 	      owner = mi;
-	      multi_instance_inc_refcount (mi);
+       balancer_add_instance (&newroute->balancer, mi);
 	      route_quota_inc (mi);
 
 	      /* add new route */
@@ -1011,9 +1052,6 @@ multi_learn_addr (struct multi_context *m,
 	   learn_succeeded ? "" : " FAILED",
 	   mroute_addr_print (&newroute->addr, &gc),
 	   multi_instance_string (mi, false, &gc));
-
-      if (!learn_succeeded)
-	free (newroute);
 
       gc_free (&gc);
     }
@@ -1037,11 +1075,17 @@ multi_get_instance_by_virtual_addr (struct multi_context *m,
     return NULL;
 
   route = (struct multi_route *) hash_lookup (m->vhash, addr);
+ // dmsg (D_NETLINK_DEBUG, "------------------- : %s:%u %s rt %p %s", __FILE__, __LINE__,  __FUNCTION__, route, cidr_routing ? " CIDR" : "");
 
   /* does host route (possible cached) exist? */
-  if (route && multi_route_defined (m, route))
-    {
-      struct multi_instance *mi = route->instance;
+ if (route)
+  {
+   // XXX is this used to map the source of a packet or the destination
+   // it would be wrong to map the source this way.
+   // this lookup matches only one host destination
+   // so _select makes little sense, but it just returns
+   // the only available instance, which will be route->balancer.instance
+   struct multi_instance *mi = balancer_select (&route->balancer);
       route->last_reference = now;
       ret = mi;
     }
@@ -1061,15 +1105,12 @@ multi_get_instance_by_virtual_addr (struct multi_context *m,
 
 	  /* look up a possible route with netbits netmask */
 	  route = (struct multi_route *) hash_lookup (m->vhash, &tryaddr);
-
-	  if (route && multi_route_defined (m, route))
+     if (route && (ret = balancer_select (&route->balancer)) != NULL)
 	    {
+#ifdef IMPLEMENT_ROUTE_CACHING
 	      /* found an applicable route, cache host route */
-	      struct multi_instance *mi = route->instance;
-#ifdef NETLINK_CACHE_HOST_ROUTES
 	      multi_learn_addr (m, mi, addr, MULTI_ROUTE_CACHE|MULTI_ROUTE_AGEABLE);
 #endif
-	      ret = mi;
 	      break;
 	    }
 	}
@@ -1315,6 +1356,11 @@ multi_delete_dup (struct multi_context *m, struct multi_instance *new_mi)
     }
 }
 
+#ifdef IMPLEMENT_ROUTE_CACHING
+
+/* since balancer was added,
+ * routes are no longer cached, so checking for stale doesn't make sense
+ */
 static void
 check_stale_routes (struct multi_context *m)
 {
@@ -1340,6 +1386,7 @@ check_stale_routes (struct multi_context *m)
   hash_iterator_free (&hi);
   gc_free (&gc);
 }
+#endif
 
 /*
  * Ensure that endpoint to be pushed to client
@@ -1775,7 +1822,8 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
 	  struct argv argv = argv_new ();
 	  const char *dc_file = create_temp_file (mi->context.options.tmp_dir, "cc", &gc);
 
-          if( !dc_file ) {
+     if (!dc_file)
+      {
             cc_succeeded = false;
             goto script_depr_failed;
           }
@@ -1828,7 +1876,8 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
 	  setenv_str (mi->context.c2.es, "script_type", "client-connect");
 
 	  dc_file = create_temp_file (mi->context.options.tmp_dir, "cc", &gc);
-          if( !dc_file ) {
+     if (!dc_file)
+      {
             cc_succeeded = false;
             goto script_failed;
           }
@@ -2645,6 +2694,7 @@ route_quota_exceeded (const struct multi_context *m, const struct multi_instance
 }
 
 #ifdef ENABLE_DEBUG
+
 /*
  * Flood clients with random packets
  */
@@ -2676,6 +2726,7 @@ gremlin_flood_clients (struct multi_context *m)
     }
 }
 #endif
+#ifdef IMPLEMENT_ROUTE_CACHING
 
 bool
 stale_route_check_trigger (struct multi_context *m)
@@ -2684,6 +2735,7 @@ stale_route_check_trigger (struct multi_context *m)
   CLEAR (null);
   return event_timeout_trigger (&m->stale_routes_check_et, &null, ETT_DEFAULT);
 }
+#endif
 
 /*
  * Process timers in the top-level context
@@ -2708,9 +2760,11 @@ multi_process_per_second_timers_dowork (struct multi_context *m)
   gremlin_flood_clients (m);
 #endif
 
+#ifdef IMPLEMENT_ROUTE_CACHING
   /* Should we check for stale routes? */
   if (m->top.options.stale_routes_check_interval && stale_route_check_trigger (m))
     check_stale_routes (m);
+#endif
 }
 
 void
@@ -2948,6 +3002,7 @@ management_get_peer_info (void *arg, const unsigned long cid)
 #endif
 
 #ifdef MANAGEMENT_PF
+
 static bool
 management_client_pf (void *arg,
 		      const unsigned long cid,
