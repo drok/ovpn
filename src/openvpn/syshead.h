@@ -405,13 +405,6 @@
 #endif
 
 /*
- * Do we have nanoseconds gettimeofday?
- */
-#if defined(HAVE_GETTIMEOFDAY) || defined(WIN32)
-#define HAVE_GETTIMEOFDAY_NANOSECONDS 1
-#endif
-
-/*
  * do we have the MIN() macro?
  */
 #ifndef MIN
@@ -522,7 +515,7 @@ socket_defined (const socket_descriptor_t sd)
  * Do we have point-to-multipoint capability?
  */
 
-#if defined(ENABLE_CLIENT_SERVER) && defined(ENABLE_CRYPTO) && defined(ENABLE_SSL) && defined(HAVE_GETTIMEOFDAY_NANOSECONDS)
+#if defined(ENABLE_CLIENT_SERVER) && defined(ENABLE_CRYPTO) && defined(ENABLE_SSL)
 #define P2MP 1
 #else
 #define P2MP 0
@@ -683,19 +676,9 @@ socket_defined (const socket_descriptor_t sd)
 #endif
 
 /*
- * Reduce sensitivity to system clock instability
- * and backtracks.
- */
-#if defined(HAVE_GETTIMEOFDAY_NANOSECONDS)
-#define TIME_BACKTRACK_PROTECTION 1
-#endif
-
-/*
  * Enable traffic shaper.
  */
-#if defined(HAVE_GETTIMEOFDAY_NANOSECONDS)
 #define ENABLE_FEATURE_SHAPER 1
-#endif
 
 /*
  * Is non-blocking connect() supported?

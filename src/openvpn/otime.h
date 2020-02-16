@@ -55,57 +55,34 @@ const char* time_string (time_t t, int usec, bool show_usec, struct gc_arena *gc
 const char *tv_string (const struct timeval *tv, struct gc_arena *gc);
 const char *tv_string_abs (const struct timeval *tv, struct gc_arena *gc);
 
-extern struct timeval now_tv; /* updated frequently to gettimeofday() */
-#define now           now_tv.tv_sec
-#define now_usec      now_tv.tv_usec
+time_t walltime(time_t reltime);
+
+extern struct timeval timeref;
+#define now           timeref.tv_sec
 
 void time_test (void);
 
-#if TIME_BACKTRACK_PROTECTION
-
-void update_now (const time_t system_time);
-
-void update_now_usec (struct timeval *tv);
-
 static inline int
 openvpn_gettimeofday (struct timeval *tv, void *tz)
 {
-  struct timeval local_tv;
-  const int status = gettimeofday (&local_tv, tz);
-  if (!status)
-    {
-      update_now_usec (&local_tv);
-      if (tv)
-        *tv = now_tv;
-    }
-  return status;
+  return gettimeofday (tv, tz);
 }
 
 static inline void
 update_time (void)
 {
-  openvpn_gettimeofday (NULL, NULL);
+#ifdef HAVE_CLOCK_GETTIME
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    timeref.tv_sec = ts.tv_sec;
+    timeref.tv_usec = ts.tv_nsec / 1000;
+#else
+    ULONGLONG ms = GetTickCount(64);
+    
+    timeref.tv_sec = ms/1000;
+    timeref.tv_usec = 1000 * (ms % 1000);
+#endif
 }
-
-#else /* !TIME_BACKTRACK_PROTECTION */
-
-static inline int
-openvpn_gettimeofday (struct timeval *tv, void *tz)
-{
-  int ret = gettimeofday (&now_tv, tz);
-  if(tv)
-    *tv = now_tv;
-
-  return ret;
-}
-
-static inline void
-update_time (void)
-{
-  openvpn_gettimeofday (NULL, NULL);
-}
-
-#endif /* TIME_BACKTRACK_PROTECTION */
 
 static inline void
 tv_clear (struct timeval *tv)
@@ -251,7 +228,7 @@ interval_earliest_wakeup (interval_t *wakeup, time_t at, time_t current) {
 static inline void
 update_elapsed_time(const struct timeval *tv)
 {
-  tv_add(&now_tv, tv);
+  tv_add(&timeref, tv);
 }
 
 #endif

@@ -582,6 +582,10 @@ AC_CHECK_DECLS(
 
 AC_FUNC_FORK
 
+AC_CHECK_LIB(
+	[rt],
+	[clock_gettime]
+)
 AC_CHECK_FUNCS([ \
 	daemon chroot getpwnam setuid nice system getpid dup dup2 \
 	getpass strerror syslog openlog mlockall getgrnam setgid \
@@ -590,6 +594,7 @@ AC_CHECK_FUNCS([ \
 	setsid chdir putenv getpeername unlink \
 	chsize ftruncate execve getpeereid umask basename dirname access \
 	epoll_create \
+        clock_gettime \
 ])
 
 # Shared Library Detection (Plugins) -------------------------------------------

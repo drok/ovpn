@@ -804,7 +804,7 @@ multi_print_status (struct multi_context *m, struct status_output *so, const int
 	   * Status file version 2 and 3
 	   */
 	  status_printf (so, "TITLE%c%s", sep, title_string);
-	  status_printf (so, "TIME%c%s%c%u", sep, time_string (now, 0, false, &gc_top), sep, (unsigned int)now);
+      status_printf (so, "TIME%c%s%c%u", sep, time_string (now, 0, false, &gc_top), sep, (unsigned int) walltime(now));
 	  status_printf (so, "HEADER%cCLIENT_LIST%cCommon Name%cReal Address%cVirtual Address%cBytes Received%cBytes Sent%cConnected Since%cConnected Since (time_t)%cUsername",
 			 sep, sep, sep, sep, sep, sep, sep, sep, sep);
 	  hash_iterator_init (m->hash, &hi);
@@ -1578,7 +1578,7 @@ multi_client_connect_setenv (struct multi_context *m,
   {
     const char *created_ascii = time_string (mi->created, 0, false, &gc);
     setenv_str (mi->context.c2.es, "time_ascii", created_ascii);
-    setenv_unsigned (mi->context.c2.es, "time_unix", (unsigned int)mi->created);
+    setenv_unsigned (mi->context.c2.es, "time_unix", (unsigned int)walltime(mi->created));
   }
 
   gc_free (&gc);
@@ -2030,7 +2030,7 @@ static void
 multi_schedule_context_wakeup (struct multi_context *m, struct multi_instance *mi)
 {
   /* calculate an absolute wakeup time */
-  struct timeval wakeup = now_tv;
+  struct timeval wakeup = timeref;
   tv_add (&wakeup, &mi->context.c2.timeval);
 
   /* tell scheduler to wake us up at some point in the future */
@@ -2044,7 +2044,7 @@ void
 multi_schedule_context_wakeup_if_sooner (struct multi_context *m, struct multi_instance *mi)
 {
   /* calculate an absolute wakeup time */
-  struct timeval wakeup = now_tv;
+  struct timeval wakeup = timeref;
   tv_add (&wakeup, &mi->context.c2.timeval);
 
   /* tell scheduler to wake us up at some point in the future */

@@ -34,48 +34,7 @@
 
 #include "memdbg.h"
 
-#if TIME_BACKTRACK_PROTECTION
-
-static time_t now_adj = 0; /* GLOBAL */
-
-struct timeval now_tv = {0, 0,}; /* GLOBAL */
-
-/*
- * Try to filter out time instability caused by the system
- * clock backtracking or jumping forward.
- */
-
-void
-update_now (const time_t system_time)
-{
-  const int forward_threshold = 86400; /* threshold at which to dampen forward jumps */
-  const int backward_trigger  = 10;    /* backward jump must be >= this many seconds before we adjust */
-  time_t real_time = system_time + now_adj;
-
-  if (real_time > now)
-    {
-      const time_t overshoot = real_time - now - 1;
-      if (overshoot > forward_threshold && now_adj >= overshoot)
-        {
-          now_adj -= overshoot;
-          real_time -= overshoot;
-        }
-      now = real_time;
-    }
-  else if (real_time < now - backward_trigger)
-    now_adj += (now - real_time);
-}
-
-void
-update_now_usec (struct timeval *tv)
-{
-  const time_t last = now;
-  update_now (tv->tv_sec);
-  if (now > last || (now == last && tv->tv_usec > now_usec))
-    now_usec = tv->tv_usec;
-}
-
-#endif /* TIME_BACKTRACK_PROTECTION */
+struct timeval timeref = {0, 0,}; /* GLOBAL */
 
 /* 
  * Return a numerical string describing a struct timeval.
@@ -90,14 +49,54 @@ tv_string (const struct timeval *tv, struct gc_arena *gc)
   return BSTR (&out);
 }
 
+/*
+ * timeref stores the monotonic time returned since some arbitrary time, per
+ * clock_gettime.
+ * start_time stores the wall-clock at that arbitrary time,
+ * so that timeref and timer values can be converted to an absolute value
+ * and displayed as a wall clock.
+ * 
+ * Eg. Suppose after the program starts, the user changes system time by +/- 1day
+ * The wall-clock will change, and will be reflected in the timestamps printed
+ * by msg() since they use gettimeofday() time, but the timed events will not
+ * be affected. However, when printing expiry time, it should be relative to the
+ * new system time, so the debug messages make sense.
+ */
+struct timeval start_time;
+
+  /* Store in start_time the calculated wall-time when 
+   * clock_gettime(CLOCK_MONOTONIC) was started
+   */
+void
+time_init(void)
+{
+  gettimeofday(&start_time, NULL);
+  update_time();
+  tv_delta(&start_time, &timeref, &start_time);
+}
+
+/**
+ * Given a timestamp obtained from timeref (relative to an arbitrary time)
+ * it calculates what time(NULL) would have returned at timerel.
+ * 
+ */
+time_t walltime(time_t timerel)
+{
+  struct timeval tv;
+  tv_add(&tv, &start_time);
+  return tv.tv_sec;
+}
+
 /* 
- * Return an ascii string describing an absolute
- * date/time in a struct timeval.
+ * Return an ascii string describing a timeref-based absolute
+ * date/time in a struct timeval as wall-clock time.
  * 
  */
 const char *
 tv_string_abs (const struct timeval *tv, struct gc_arena *gc)
 {
+  /* Time
+   */
   return time_string ((time_t) tv->tv_sec,
 		      (int) tv->tv_usec,
 		      true,
@@ -116,6 +115,7 @@ time_string (time_t t, int usec, bool show_usec, struct gc_arena *gc)
     {
       tv.tv_sec = t;
       tv.tv_usec = usec;
+      tv_add(&tv, &start_time);
     }
   else
     {
