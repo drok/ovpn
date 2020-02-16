@@ -41,6 +41,8 @@
 #include "mudp.h"
 #include "mtcp.h"
 #include "perf.h"
+#include "netlink.h"
+#include "balancer.h"
 
 /*
  * Walk (don't run) through the routing table,
@@ -172,14 +174,16 @@ struct multi_context {
 struct multi_route
 {
   struct mroute_addr addr;
-  struct multi_instance *instance;
+  struct multi_balancer balancer;
 
+#ifdef IMPLEMENT_ROUTE_CACHING
 # define MULTI_ROUTE_CACHE   (1<<0)
 # define MULTI_ROUTE_AGEABLE (1<<1)
 # define MULTI_ROUTE_DELETED (1<<2)
   unsigned int flags;
 
   unsigned int cache_generation;
+#endif
   time_t last_reference;
 };
 
@@ -395,14 +399,43 @@ multi_instance_dec_refcount (struct multi_instance *mi)
 }
 
 static inline void
-multi_route_del (struct multi_route *route)
+multi_route_del_dont_use_anywhere (struct multi_route *route)
 {
-  struct multi_instance *mi = route->instance;
+    struct multi_instance *mi;
+
+    struct hash_iterator nexthop_it;
+    struct hash_element *balancer_he;
+    if (route->balancer.instance)
+{
+        mi = route->balancer.instance;
+    }
+    else
+    {
+        hash_iterator_init(route->balancer.vinst, &nexthop_it);
+        balancer_he = hash_iterator_next (&nexthop_it);
+        mi = balancer_he->value;
+    }
+    do
+    {
+
   route_quota_dec (mi);
   multi_instance_dec_refcount (mi);
+        if (route->balancer.instance) break;
+
+    }
+    while ((balancer_he = hash_iterator_next(&nexthop_it)) != NULL && (mi = balancer_he->value) != NULL);
+    if (route->balancer.instance == NULL)
+        hash_iterator_free(&nexthop_it);
+
+    if (route->balancer.vinst) {
+        hash_iterator_free(&route->balancer.selector);
+        hash_free(route->balancer.vinst);
+    }
+
   free (route);
 }
 
+#ifdef IMPLEMENT_ROUTE_CACHING
 static inline bool
 multi_route_defined (const struct multi_context *m,
 		     const struct multi_route *r)
@@ -420,6 +453,7 @@ multi_route_defined (const struct multi_context *m,
   else
     return true;
 }
+#endif
 
 /*
  * Set a msg() function prefix with our current client instance ID.
@@ -591,6 +625,50 @@ void
 multi_add_iroute6 (struct multi_context *m,
 		   struct multi_instance *mi,
 		   const struct iroute_ipv6 *ir6);
+
+
+
+/* Select a peer out of several in the balancer to send traffic to
+ * this should be inline in the header
+ * Only returns still-connected intances
+ */
+static inline struct multi_instance *
+balancer_select(struct multi_balancer *mb)
+{
+  struct multi_instance *ret;
+  struct hash_element *he;
+  if(mb->instance) {
+   if (mb->instance->halt) {
+       return NULL;
+   } else {
+      return mb->instance;
+   }
+  } else if (mb->vinst) {
+   while( (he = hash_iterator_next (&mb->selector)) != NULL) {
+       ret = he->value;
+           if (!ret->halt) return ret;
+   }
+  }
+
+   return NULL;
+}
+
+/* Returns the instance only if it is the only one.
+ * Ie, no balancing is done.
+ * This is done to get the instance responsible for new routes
+ */
+static inline struct multi_instance *
+balancer_get_host_route_instance(struct multi_balancer *mb)
+{
+  struct multi_instance *ret;
+  if(mb->instance)
+   if (mb->instance->halt)
+       return NULL;
+  else
+      return mb->instance;
+
+   return NULL;
+}
 
 #endif /* P2MP_SERVER */
 #endif /* MULTI_H */

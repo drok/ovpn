@@ -40,6 +40,7 @@ sbin_PROGRAMS = openvpn/openvpn
 
 openvpn_openvpn_SOURCES = \
 	openvpn/base64.c openvpn/base64.h \
+	openvpn/balancer.c openvpn/balancer.h \
 	openvpn/basic.h \
 	openvpn/buffer.c openvpn/buffer.h \
 	openvpn/circ_list.h \
