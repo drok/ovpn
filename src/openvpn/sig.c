@@ -45,6 +45,9 @@
 /* Handle signals */
 
 struct signal_info siginfo_static; /* GLOBAL */
+#if P2MP_SERVER
+struct signal_info siginfo_static_deferred; /* GLOBAL */
+#endif
 
 struct signame {
   int value;

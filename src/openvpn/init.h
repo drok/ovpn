@@ -68,6 +68,8 @@ void do_route (const struct options *options,
 	       const struct plugin_list *plugins,
 	       struct env_set *es);
 
+void shutdown_instance (struct context *c);
+
 void close_instance (struct context *c);
 
 bool do_test_crypto (const struct options *o);

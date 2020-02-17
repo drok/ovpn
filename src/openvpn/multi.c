@@ -668,9 +668,9 @@ multi_close_instance (struct multi_context *m,
   dmsg (D_MULTI_DEBUG, "MULTI: multi_close_instance called - %s", mi_prefix(mi));
 
   /* adjust current client connection count */
-  m->n_clients += mi->n_clients_delta;
-  update_mstat_n_clients(m->n_clients);
-  mi->n_clients_delta = 0;
+  if (mi->context.c2.connection_established_flag)
+    m->n_clients--;
+  ASSERT(m->n_clients >= 0 && "Current connection counter is accurate");
 
   /* prevent dangling pointers */
   if (m->pending == mi)
@@ -3144,12 +3144,56 @@ multi_top_free (struct multi_context *m)
   free_context_buffers (m->top.c2.buffers);
 }
 
+/** Send SSL shutdown to all clients
+ * 
+ * @param m        top multi context
+ * @return         true if operation is complete. False if caller should wait
+ *                 for m->iter->n_elements to reach 0
+ */
+static bool
+multi_shutdown_all(struct multi_context *m)
+{
+    struct hash_iterator hi;
+    struct hash_element *he;
+    bool must_wait = false;
+    hash_iterator_init (m->iter, &hi);
+    while ((he = hash_iterator_next (&hi)))
+      {
+        interval_t wakeup = BIG_TIMEOUT;
+        struct context *c;
+        int status;
+        struct multi_instance *mi = (struct multi_instance *) he->value;
+        c = &mi->context;
+        if (c->c2.tls_multi)
+          {
+            set_prefix(mi);
+            c->c2.tls_multi->shutdown = true;
+            status = tls_multi_process
+                  (c->c2.tls_multi, &c->c2.to_link, &c->c2.to_link_addr,
+                      get_link_socket_info (c), &wakeup);
+            if (!(status & TLSMP_KILL) && (status != TLSMP_INACTIVE))
+              {
+                ASSERT (wakeup != BIG_TIMEOUT);
+                event_timeout_init(&c->c2.tls_wakeup, wakeup, now);
+                multi_schedule_context_wakeup(m, mi);
+                must_wait = true;
+              }
+            clear_prefix();
+          }
+      }
+    hash_iterator_free (&hi);
+
+    if (m->iter->n_elements)
+      dmsg (D_TLS_DEBUG_MED, "Must wait for %d clients to shutdown", m->iter->n_elements);
+
+    return (!must_wait);
+}
 /*
  * Return true if event loop should break,
  * false if it should continue.
  */
 bool
-multi_process_signal (struct multi_context *m)
+multi_process_signal (struct multi_context *m, struct context *t)
 {
   if (m->top.sig->signal_received == SIGUSR2)
     {
@@ -3158,6 +3202,28 @@ multi_process_signal (struct multi_context *m)
       status_close (so);
       m->top.sig->signal_received = 0;
       return false;
+    }
+      /**
+       * In case restart is requested, do ssl_shutdown() if connected, but
+       * don't exit right away.
+       * If a second request signal comes in while waiting for shutdown handshake
+       * return true to restart immediately.
+       */
+  if (m->top.sig->signal_received == SIGUSR1 || m->top.sig->signal_received == SIGHUP || m->top.sig->signal_received == SIGTERM)
+    {
+      if (!m->top.shutdown) 
+        {
+          m->top.shutdown = true;
+          shutdown_instance(t);
+          if (!multi_shutdown_all(m))
+          {
+            /* Defer the signal all instances close.
+             */
+            *m->top.deferred_sig = *m->top.sig;
+            m->top.sig->signal_received = 0;
+            return false;
+          }
+        }
     }
   return true;
 }

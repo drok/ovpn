@@ -535,6 +535,13 @@ struct context
   struct env_set *es;           /**< Set of environment variables. */
 
   struct signal_info *sig;      /**< Internal error signaling object. */
+#if P2MP_SERVER
+  /* Server defers SIGUSR1 and SIGHUP until ssl_shutdown handshake is complete
+   * with all clients.
+   */
+  struct signal_info *deferred_sig;      /**< Internal deferred signal */
+  bool shutdown;
+#endif
 
   struct plugin_list *plugins;  /**< List of plug-ins. */
   bool plugins_owned;           /**< Whether the plug-ins should be
@@ -554,7 +561,18 @@ struct context
 /*
  * Check for a signal when inside an event loop
  */
-#define EVENT_LOOP_CHECK_SIGNAL(c, func, arg)   \
+#define EVENT_LOOP_CHECK_SIGNAL(c, func, arg, arg2)   \
+      if (IS_SIG (c))                           \
+	{                                       \
+	  const int brk = func (arg, arg2);     \
+	  perf_pop ();                          \
+	  if (brk)                              \
+	    break;                              \
+	  else                                  \
+	    continue;                           \
+	}
+
+#define P2P_EVENT_LOOP_CHECK_SIGNAL(c, func, arg)   \
       if (IS_SIG (c))                           \
 	{                                       \
 	  const int brk = func (arg);           \

@@ -2820,6 +2820,33 @@ do_close_free_key_schedule (struct context *c, bool free_ssl_ctx)
 }
 
 /*
+ * Close TCP listening socket
+ * FIXME: This only makes sense for TCP.
+ */
+static void
+do_shutdown_link_socket (struct context *c)
+{
+  ASSERT((c->c2.link_socket->info.proto == PROTO_UDPv4 ||
+	 c->c2.link_socket->info.proto == PROTO_UDPv6) && "FIXME: Implement shutdown of listening TCP socket");
+  return;
+
+  if (c->c2.link_socket && c->c2.link_socket_owned)
+    {
+      link_socket_close (c->c2.link_socket);
+      c->c2.link_socket = NULL;
+    }
+
+  if (!(c->sig->signal_received == SIGUSR1 && c->options.persist_remote_ip))
+    {
+      CLEAR (c->c1.link_socket_addr.remote);
+      CLEAR (c->c1.link_socket_addr.actual);
+    }
+
+  if (!(c->sig->signal_received == SIGUSR1 && c->options.persist_local_ip))
+    CLEAR (c->c1.link_socket_addr.local);
+}
+
+/*
  * Close TCP/UDP connection
  */
 static void
@@ -3259,9 +3286,9 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
   gc_init (&c->c2.gc);
 
   /* signals caught here will abort */
-  c->sig->signal_received = 0;
-  c->sig->signal_text = NULL;
-  c->sig->hard = false;
+  c->deferred_sig->signal_received = c->sig->signal_received = 0;
+  c->deferred_sig->signal_text = c->sig->signal_text = NULL;
+  c->deferred_sig->hard = c->sig->hard = false;
 
   if (c->mode == CM_P2P)
     init_management_callback_p2p (c);
@@ -3474,6 +3501,15 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
   return;
 }
 
+/* Shutdown instance. Ie, stop listening for new connections
+ */
+void
+shutdown_instance (struct context *c)
+{
+  /* stop listening on TCP/UDP */
+  do_shutdown_link_socket (c);
+}
+
 /*
  * Close a tunnel instance.
  */
@@ -3562,6 +3598,7 @@ inherit_context_child (struct context *dest,
   dest->gc = gc_new ();
 
   ALLOC_OBJ_CLEAR_GC (dest->sig, struct signal_info, &dest->gc);
+  ALLOC_OBJ_CLEAR_GC (dest->deferred_sig, struct signal_info, &dest->gc);
 
   /* c1 init */
   packet_id_persist_init (&dest->c1.pid_persist);

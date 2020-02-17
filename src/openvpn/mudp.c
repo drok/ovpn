@@ -63,7 +63,7 @@ multi_get_create_instance_udp (struct multi_context *m)
 	{
 	  mi = (struct multi_instance *) he->value;
 	}
-      else
+      else if (!m->top.shutdown)
 	{
 	  if (!m->top.c2.tls_auth_standalone
 	      || tls_pre_decrypt_lite (m->top.c2.tls_auth_standalone, &m->top.c2.from, &m->top.c2.buf))
@@ -252,14 +252,14 @@ tunnel_server_udp_single_threaded (struct context *top)
   initialization_sequence_completed (top, ISC_SERVER); /* --mode server --proto udp */
 
   /* per-packet event loop */
-  while (true)
+  while (!multi.top.shutdown || !!multi.n_clients)
     {
       perf_push (PERF_EVENT_LOOP);
 
       /* set up and do the io_wait() */
       multi_get_timeout (&multi, &multi.top.c2.timeval);
       io_wait (&multi.top, p2mp_iow_flags (&multi));
-      MULTI_CHECK_SIG (&multi);
+      MULTI_CHECK_SIG (&multi, top);
 
       /* check on status of coarse timers */
       multi_process_per_second_timers (&multi);
@@ -279,11 +279,13 @@ tunnel_server_udp_single_threaded (struct context *top)
             }
 	  /* process I/O */
 	  multi_process_io_udp (&multi);
-	  MULTI_CHECK_SIG (&multi);
+	  MULTI_CHECK_SIG (&multi, top);
 	}
       
       perf_pop ();
     }
+  ASSERT(multi.top.shutdown);
+  multi.top.shutdown = false;
 
   /* shut down management interface */
   uninit_management_callback_multi (&multi);
