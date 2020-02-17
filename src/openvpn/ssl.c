@@ -2553,6 +2553,13 @@ tls_process (struct tls_multi *multi,
 		    }
                   else
                     break;
+		}
+          if (ks->state == S_SHUTDOWN)
+            {
+              dmsg (D_TLS_DEBUG_MED, "STATE S_FINAL");
+              ks->state = S_FINAL;
+              state_change = true;
+              ret |= TLSMP_ACTIVE;
             }
 	}
     }
