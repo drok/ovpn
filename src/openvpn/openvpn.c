@@ -39,7 +39,16 @@
 
 #include "forward-inline.h"
 
-#define P2P_CHECK_SIG() EVENT_LOOP_CHECK_SIGNAL (c, process_signal_p2p, c);
+#define P2P_CHECK_SIG() \
+      if (IS_SIG (c))                           \
+	{                                       \
+	  const int brk = process_signal_p2p (c); \
+	  perf_pop ();                          \
+	  if (brk)                              \
+	    break;                              \
+	  else                                  \
+	    continue;                           \
+	}
 
 static bool
 process_signal_p2p (struct context *c)
@@ -175,6 +184,11 @@ openvpn_main (int argc, char *argv[])
 	  CLEAR (siginfo_static);
 	  c.sig = &siginfo_static;
 
+#if P2MP_SERVER
+	  /* static deferred_signal info object */
+	  CLEAR (siginfo_static_deferred);
+	  c.deferred_sig = &siginfo_static_deferred;
+#endif
 	  /* initialize garbage collector scoped to context object */
 	  gc_init (&c.gc);
 

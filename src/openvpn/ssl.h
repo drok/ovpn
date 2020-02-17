@@ -103,6 +103,10 @@
  */
 #define TLS_MULTI_THREAD_SEND_TIMEOUT 5
 
+/* How long to wait for the ssl_shutdown handshake to complete?
+ */
+#define TLS_MULTI_SHUTDOWN_TIMEOUT 3
+
 /* Interval that tls_multi_process should call tls_authentication_status */
 #define TLS_MULTI_AUTH_STATUS_INTERVAL 10
 

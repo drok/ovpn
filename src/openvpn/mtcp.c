@@ -693,14 +693,14 @@ tunnel_server_tcp (struct context *top)
   initialization_sequence_completed (top, ISC_SERVER); /* --mode server --proto tcp-server */
 
   /* per-packet event loop */
-  while (true)
+  while (!multi.top.shutdown || !!multi.n_clients)
     {
       perf_push (PERF_EVENT_LOOP);
 
       /* wait on tun/socket list */
       multi_get_timeout (&multi, &multi.top.c2.timeval);
       status = multi_tcp_wait (&multi.top, multi.mtcp);
-      MULTI_CHECK_SIG (&multi);
+      MULTI_CHECK_SIG (&multi, top);
 
       /* check on status of coarse timers */
       multi_process_per_second_timers (&multi);
@@ -710,7 +710,7 @@ tunnel_server_tcp (struct context *top)
 	{
 	  /* process the I/O which triggered select */
 	  multi_tcp_process_io (&multi);
-	  MULTI_CHECK_SIG (&multi);
+	  MULTI_CHECK_SIG (&multi, top);
 	}
       else if (status == 0)
 	{
@@ -719,6 +719,8 @@ tunnel_server_tcp (struct context *top)
 
       perf_pop ();
     }
+  ASSERT(multi.top.shutdown);
+  multi.top.shutdown = false;
 
   /* shut down management interface */
   uninit_management_callback_multi (&multi);

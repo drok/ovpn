@@ -44,6 +44,7 @@ struct signal_info
 struct context;
 
 extern struct signal_info siginfo_static;
+extern struct signal_info siginfo_static_deferred;
 
 int parse_signal (const char *signame);
 const char *signal_name (const int sig, const bool upper);

@@ -2296,6 +2296,12 @@ tls_process (struct tls_multi *multi,
 	msg (D_TLS_DEBUG_LOW, "TLS: tls_process: killed expiring key");
   }
 
+  if (multi->shutdown && ks->state != S_FINAL)
+    {
+      dmsg (D_TLS_DEBUG_MED, "STATE S_SHUTDOWN");
+      ks->state = S_SHUTDOWN;
+      ks->must_negotiate = now + TLS_MULTI_SHUTDOWN_TIMEOUT;
+    }
   do
     {
 
@@ -2317,6 +2323,11 @@ tls_process (struct tls_multi *multi,
        */
       if (true)
 	{
+          if (ks->state == S_SHUTDOWN)
+            {
+              ssl_shutdown(&ks->ks_ssl);
+            }
+
 	  /* Initial handshake */
 	  if (ks->state == S_INITIAL)
 	    {
@@ -2349,24 +2360,18 @@ tls_process (struct tls_multi *multi,
 		}
 	    }
 
-          if (ks->state == S_SHUTDOWN)
-            {
-              dmsg (D_TLS_DEBUG_MED, "STATE S_FINAL");
-              ks->state = S_FINAL;
-              state_change = true;
-            }
-
 	  /* Are we timed out on receive? */
 	  if (now >= ks->must_negotiate)
 	    {
 	      if (ks->state < S_ACTIVE)
 		{
 		  msg (D_TLS_ERRORS,
-		       "TLS Error: TLS key negotiation failed to occur within %d seconds (check your network connectivity)",
+		       "TLS Error: %s failed to occur within %d seconds (check your network connectivity)",
+                   ks->state == S_FINAL ? "SSL shutdown" : "TLS key negotiation",
 		       session->opt->handshake_window);
 		  goto error;
 		}
-	      else /* assume that ks->state == S_ACTIVE */
+	      else if (ks->state == S_ACTIVE)
 		{
 		  dmsg (D_TLS_DEBUG_MED, "STATE S_NORMAL_OP");
 		  ks->state = S_NORMAL_OP;

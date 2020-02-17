@@ -488,6 +488,10 @@ struct tls_multi
    * Does TLS have data it needs to send asap (to link)?
    */
   bool tls_not_sync;
+  
+  /* Shutdown is requested.
+   */
+  bool shutdown;
 
   /*
    * Our locked common name, username, and cert hashes (cannot change during the life of this tls_multi object)

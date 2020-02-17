@@ -324,7 +324,7 @@ void multi_add_mbuf (struct multi_context *m,
 
 void multi_ifconfig_pool_persist (struct multi_context *m, bool force);
 
-bool multi_process_signal (struct multi_context *m);
+bool multi_process_signal (struct multi_context *m, struct context *t);
 
 void multi_close_instance_on_signal (struct multi_context *m, struct multi_instance *mi);
 
@@ -594,7 +594,7 @@ multi_process_outgoing_link_dowork (struct multi_context *m, struct multi_instan
 /*
  * Check for signals.
  */
-#define MULTI_CHECK_SIG(m) EVENT_LOOP_CHECK_SIGNAL (&(m)->top, multi_process_signal, (m))
+#define MULTI_CHECK_SIG(m,t) EVENT_LOOP_CHECK_SIGNAL (&(m)->top, multi_process_signal, (m), (t))
 
 static inline void
 multi_set_pending (struct multi_context *m, struct multi_instance *mi)
