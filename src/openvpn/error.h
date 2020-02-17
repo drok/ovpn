@@ -211,9 +211,9 @@ const char *msg_flags_string (const unsigned int flags, struct gc_arena *gc);
 FILE *msg_fp(const unsigned int flags);
 
 /* Fatal logic errors */
-#define ASSERT(x) do { if (!(x)) assert_failed(__FILE__, __LINE__); } while (false)
+#define ASSERT(x) do { if (!(x)) assert_failed(__FILE__, __LINE__, #x); } while (false)
 
-void assert_failed (const char *filename, int line);
+void assert_failed (const char *filename, int line, const char *text);
 
 #ifdef ENABLE_DEBUG
 void crash (void); /* force a segfault (debugging only) */
