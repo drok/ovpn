@@ -2613,8 +2613,9 @@ tls_process (struct tls_multi *multi,
   /* When should we wake up again? */
     if (ks->state >= S_INITIAL)
       {
-	compute_earliest_wakeup (wakeup,
-	  reliable_send_timeout (ks->send_reliable));
+	if (!to_link->len)
+          compute_earliest_wakeup (wakeup,
+            reliable_send_timeout (ks->send_reliable));
 	
 	if (ks->must_negotiate)
 	  compute_earliest_wakeup (wakeup, ks->must_negotiate - now);
