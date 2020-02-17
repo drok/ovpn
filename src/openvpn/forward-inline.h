@@ -239,6 +239,17 @@ io_wait (struct context *c, const unsigned int flags)
     }
   else
     {
+#if defined(TEST_HARNESS)
+      /* Intentional scheduling an immediate wakeup should not be done any more
+       * since fix-busy-spinning.
+       * However, it can still happen if an instance's schedule cannot be run at
+       * the requested time and is delayed.
+       * Therefore, this ASSERT is only enabled in the TEST_HARNESS where the
+       * sequencing of external events is controlled.
+       */
+     ASSERT(c->c2.timeval.tv_sec != 0 || c->c2.timeval.tv_usec != 0);
+#endif
+
       /* slow path */
       io_wait_dowork (c, flags);
     }
