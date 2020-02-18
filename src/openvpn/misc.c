@@ -308,6 +308,22 @@ openvpn_execve (const struct argv *a, const struct env_set *es, const unsigned i
           pid = fork ();
           if (pid == (pid_t)0) /* child side */
             {
+              /* Close the link socket descriptor in the child.
+               * Ideally, we should close all the sockets the child won't need.
+               * Otherwise, if the script spawns a long-running process, that
+               * process will inherit the listening socket, and openvpn will not
+               * be able to restart, will will with:
+               * "Socket bind failed on local address: Address already in use"
+               * FIXME: The management listening sockets probably suffer the same
+               * man->connection.sd_top
+               * man->connection.sd_cli
+               * I do not have time to test the management interface.
+               */
+              if (socket_defined (link_socket_sd))
+                {
+                    openvpn_close_socket (link_socket_sd);
+                    link_socket_sd = SOCKET_UNDEFINED;
+                }
               execve (cmd, argv, envp);
               exit (127);
             }

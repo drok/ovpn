@@ -41,6 +41,8 @@
 
 #include "memdbg.h"
 
+socket_descriptor_t link_socket_sd = SOCKET_UNDEFINED; /* global */
+
 const int proto_overhead[] = { /* indexed by PROTO_x */
   0,
   IPv4_UDP_HEADER_SIZE, /* IPv4 */
@@ -698,7 +700,7 @@ create_socket (struct link_socket *sock)
   /* create socket */
   if (sock->info.proto == PROTO_UDPv4)
     {
-      sock->sd = create_socket_udp (sock->sockflags);
+      link_socket_sd = sock->sd = create_socket_udp (sock->sockflags);
       sock->sockflags |= SF_GETADDRINFO_DGRAM;
 
 #ifdef ENABLE_SOCKS
@@ -709,16 +711,16 @@ create_socket (struct link_socket *sock)
   else if (sock->info.proto == PROTO_TCPv4_SERVER
 	   || sock->info.proto == PROTO_TCPv4_CLIENT)
     {
-      sock->sd = create_socket_tcp (AF_INET);
+      link_socket_sd = sock->sd = create_socket_tcp (AF_INET);
     }
   else if (sock->info.proto == PROTO_TCPv6_SERVER
 	   || sock->info.proto == PROTO_TCPv6_CLIENT)
     {
-      sock->sd = create_socket_tcp (AF_INET6);
+      link_socket_sd = sock->sd = create_socket_tcp (AF_INET6);
     }
   else if (sock->info.proto == PROTO_UDPv6)
     {
-      sock->sd = create_socket_udp6 (sock->sockflags);
+      link_socket_sd = sock->sd = create_socket_udp6 (sock->sockflags);
       sock->sockflags |= SF_GETADDRINFO_DGRAM;
     }
   else
@@ -1790,7 +1792,7 @@ link_socket_close (struct link_socket *sock)
 	      if (openvpn_close_socket (sock->sd))
 		msg (M_WARN | M_ERRNO, "TCP/UDP: Close Socket failed");
 	    }
-	  sock->sd = SOCKET_UNDEFINED;
+	  link_socket_sd = sock->sd = SOCKET_UNDEFINED;
 #ifdef WIN32
 	  if (!gremlin)
 	    {
