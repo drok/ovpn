@@ -1657,9 +1657,11 @@ do_up (struct context *c, bool pulled_options, unsigned int option_types_found)
 		  || !md5_digest_equal (&c->c1.pulled_options_digest_save, &c->c2.pulled_options_digest)))
 	    {
 	      /* if so, close tun, delete routes, then reinitialize tun and add routes */
+              /* TODO:
+               * closing/reopening the TUN is not necessary. Only remove old IP and routes and replace with new IP/routes.
+               */
 	      msg (M_INFO, "NOTE: Pulled options changed on restart, will need to close and reopen TUN/TAP device.");
 	      do_close_tun (c, true);
-	      openvpn_sleep (1);
 	      c->c2.did_open_tun = do_open_tun (c);
 	    }
 #endif

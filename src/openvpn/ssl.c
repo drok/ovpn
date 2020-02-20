@@ -2351,7 +2351,7 @@ tls_process (struct tls_multi *multi,
                   multi->tls_not_sync = true;
                 }
             }
-          else if (ks->state == S_FINAL && FULL_SYNC)
+          else if (ks->state == S_FINAL && FULL_SYNC && reliable_ack_empty(ks->rec_ack))
             {
               ks->must_negotiate = 0;
               ret = TLSMP_KILL;
@@ -2409,19 +2409,27 @@ tls_process (struct tls_multi *multi,
 
 	      ASSERT (buf_init (buf, 0));
 	      status = key_state_read_plaintext (&ks->ks_ssl, buf, TLS_CHANNEL_BUF_SIZE);
-	      if (status == -1)
+	      if (status == 1)
+		{
+		  state_change = true;
+		}
+	      else if (status == -1)
 		{
                   dmsg (D_TLS_DEBUG_MED, "TLS Error: TLS object -> incoming plaintext read error");
                   ssl_shutdown(&ks->ks_ssl);
                   state_change = true;
                   dmsg (D_TLS_DEBUG_MED, "STATE S_SHUTDOWN");
+                  ks->must_negotiate = now + TLS_MULTI_SHUTDOWN_TIMEOUT;
                   ks->state = S_SHUTDOWN;
 		}
-	      if (status == 1)
-		{
-		  state_change = true;
-		  dmsg (D_TLS_DEBUG, "TLS -> Incoming Plaintext");
-		}
+              else if (ssl_is_shutdown(&ks->ks_ssl))
+                {
+                  state_change = true;
+                  dmsg (D_TLS_DEBUG_MED, "STATE S_FINAL");
+                  ks->must_negotiate = now + TLS_MULTI_SHUTDOWN_TIMEOUT;
+                  ks->state = S_FINAL;
+                  multi->tls_not_sync = true;
+                }
 #if 0 /* show null plaintext reads */
 	      if (!status)
 		msg (M_INFO, "TLS plaintext read -> NULL return");

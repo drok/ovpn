@@ -3168,9 +3168,12 @@ multi_shutdown_all(struct multi_context *m)
           {
             set_prefix(mi);
             c->c2.tls_multi->shutdown = true;
+            bool was_pending = !!c->c2.to_link.len;
             status = tls_multi_process
                   (c->c2.tls_multi, &c->c2.to_link, &c->c2.to_link_addr,
                       get_link_socket_info (c), &wakeup);
+            if (c->c2.to_link.len && !was_pending)
+              multi_set_pending(&m->pending_link, mi);
             if (!(status & TLSMP_KILL) && (status != TLSMP_INACTIVE))
               {
                 ASSERT (wakeup != BIG_TIMEOUT);

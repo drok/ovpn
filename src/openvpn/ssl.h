@@ -255,6 +255,7 @@ int tls_multi_process (struct tls_multi *multi,
 		       struct link_socket_info *to_link_socket_info,
 		       interval_t *wakeup);
 
+int tls_multi_process_dowork(struct context *c);
 
 /**************************************************************************/
 /**
