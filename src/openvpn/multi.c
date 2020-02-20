@@ -269,21 +269,36 @@ multi_reap_instance (struct multi_context *m,
 
   struct mroute_addr addr;
 
-  mroute_get_in_addr_t(&addr, 
-    htonl(ifconfig_pool_handle_to_ip_base (m->ifconfig_pool, mi->vaddr_handle)), 0);
-  route = (struct multi_route *) hash_lookup (m->vhash, &addr);
-  if (route)
+  if (mi->context.c2.push_ifconfig_defined)
     {
-      multi_unlearn_addr (m, mi, &route->addr);
-      if (m->ifconfig_pool->ipv6)
+      mroute_get_in_addr_t(&addr,htonl(mi->context.c2.push_ifconfig_local), 0);
+      multi_unlearn_addr(m, mi, &addr);
+    }
+  else
+    {
+      // Assume ipv4 pool was used
+      mroute_get_in_addr_t(&addr,
+        htonl(ifconfig_pool_handle_to_ip_base (m->ifconfig_pool, mi->vaddr_handle)), 0);
+      route = (struct multi_route *) hash_lookup (m->vhash, &addr);
+      if (route)
         {
-          mroute_get_in6_addr(&addr, 
-            ifconfig_pool_handle_to_ipv6_base (m->ifconfig_pool, mi->vaddr_handle), 0);
-          route = (struct multi_route *) hash_lookup (m->vhash, &addr);
-          ASSERT(route);
           multi_unlearn_addr (m, mi, &route->addr);
+          if (m->ifconfig_pool->ipv6)
+            {
+              mroute_get_in6_addr(&addr, 
+                ifconfig_pool_handle_to_ipv6_base (m->ifconfig_pool, mi->vaddr_handle), 0);
+              route = (struct multi_route *) hash_lookup (m->vhash, &addr);
+              ASSERT(route);
+              multi_unlearn_addr (m, mi, &route->addr);
+            }
         }
     }
+  if (mi->context.c2.push_ifconfig_ipv6_defined)
+    {
+      mroute_get_in6_addr(&addr, mi->context.c2.push_ifconfig_ipv6_local, 0);
+      multi_unlearn_addr(m, mi, &addr);
+    }
+  
   ASSERT(mi->route_count == 0);
 #if defined(ASSERT_ON_WORKAROUNDS)
   ASSERT(mi->route_count == 0);
