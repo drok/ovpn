@@ -881,24 +881,7 @@ process_incoming_link (struct context *c)
       if (!tuntap_defined (c->c1.tuntap))
 	c->c2.to_tun.len = 0;
       if (is_control_msg)
-        {
-          interval_t wakeup = BIG_TIMEOUT;
-
-          /* reset packet received timer if TLS packet */
-          if (c->options.ping_rec_timeout)
-            event_timeout_reset (&c->c2.ping_rec_interval);
-
-          ret = tls_multi_process
-            (c->c2.tls_multi, &c->c2.to_link, &c->c2.to_link_addr,
-             get_link_socket_info (c), &wakeup);
-          if (wakeup == BIG_TIMEOUT)
-            event_timeout_clear(&c->c2.tls_wakeup);
-          else
-            {
-              event_timeout_init(&c->c2.tls_wakeup, wakeup, now);
-              ret |= TLSMP_ACTIVE;
-            }
-        }
+        ret = tls_multi_process_dowork(c);
     }
   else
     {
@@ -1302,9 +1285,13 @@ process_outgoing_link (struct context *c)
        */
       interval_t wakeup = BIG_TIMEOUT;
 
-      tls_multi_process
+      int status = tls_multi_process
         (c->c2.tls_multi, &c->c2.to_link, &c->c2.to_link_addr,
          get_link_socket_info (c), &wakeup);
+      if (unlikely(status == TLSMP_KILL))
+      {
+        register_signal (c, c->c2.tls_exit_signal, "auth-control-exit");
+      }
     }
 
   perf_pop ();
@@ -1695,7 +1682,16 @@ process_io (struct context *c)
                         c->persist.restart_sleep_seconds += 15;
 
                     }
-                    register_signal (c, c->c2.tls_exit_signal, "auth-control-exit");
+                  if (c->c2.tls_multi->shutdown)
+                    {
+                      /* Ie, requested by SIGTERM */
+                      register_signal (c, SIGTERM, "shutdown");
+                    }
+                  else
+                    {
+                      /* Ie, due to other timeout or remote alert */
+                      register_signal (c, c->c2.tls_exit_signal, "auth-control-exit");
+                    }
                 }
              }
 
@@ -1713,4 +1709,30 @@ process_io (struct context *c)
       ASSERT (netlink);
       netlink_io (netlink);
     }
+}
+
+/* Call tls_multi_process on the context and set up the wakeup timer as needed
+ */
+int
+tls_multi_process_dowork(struct context *c)
+{
+  int ret = 0;
+
+  interval_t wakeup = BIG_TIMEOUT;
+
+  /* reset packet received timer if TLS packet */
+  if (c->options.ping_rec_timeout)
+    event_timeout_reset (&c->c2.ping_rec_interval);
+
+  ret = tls_multi_process
+    (c->c2.tls_multi, &c->c2.to_link, &c->c2.to_link_addr,
+     get_link_socket_info (c), &wakeup);
+  if (wakeup == BIG_TIMEOUT)
+    event_timeout_clear(&c->c2.tls_wakeup);
+  else
+    {
+      event_timeout_init(&c->c2.tls_wakeup, wakeup, now);
+      ret |= TLSMP_ACTIVE;
+    }
+  return ret;
 }

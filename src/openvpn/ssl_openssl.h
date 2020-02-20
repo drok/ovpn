@@ -67,4 +67,15 @@ extern int mydata_index; /* GLOBAL */
 
 void openssl_set_mydata_index (void);
 
+/** Checks whether the peer has closed the session
+ * 
+ * @param        TLS context
+ * @return       true if peer sent shutdown, false otherwise
+ */
+inline static bool
+ssl_is_shutdown(struct key_state_ssl *ks_ssl)
+{
+  return (SSL_get_shutdown(ks_ssl->ssl) == SSL_RECEIVED_SHUTDOWN);
+}
+
 #endif /* SSL_OPENSSL_H_ */

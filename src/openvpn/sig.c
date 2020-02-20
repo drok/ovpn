@@ -360,6 +360,15 @@ process_sigterm (struct context *c)
       ret = false;
     }
 #endif
+  if (c->c2.connection_established_flag && !c->c2.tls_multi->shutdown)
+    {
+      c->sig->signal_received = 0;
+      c->c2.tls_multi->shutdown = true;
+      int status = tls_multi_process_dowork(c);
+      if (!(status & TLSMP_KILL) && (status != TLSMP_INACTIVE))
+        ret = false;
+    }
+
   return ret;
 }
 
