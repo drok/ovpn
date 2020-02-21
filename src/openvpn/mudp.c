@@ -111,17 +111,6 @@ multi_get_create_instance_udp (struct multi_context *m)
 }
 
 /*
- * Send a packet to TCP/UDP socket.
- */
-static inline void
-multi_process_outgoing_link (struct multi_context *m, const unsigned int mpp_flags)
-{
-  struct multi_instance *mi = multi_process_outgoing_link_pre (m);
-  if (mi)
-    multi_process_outgoing_link_dowork (m, mi, mpp_flags);
-}
-
-/*
  * Process an I/O event.
  */
 static void
@@ -198,18 +187,15 @@ multi_process_io_udp (struct multi_context *m)
 static inline unsigned int
 p2mp_iow_flags (const struct multi_context *m)
 {
-  unsigned int flags = IOW_WAIT_SIGNAL;
-  if (m->pending)
+  unsigned int flags = IOW_WAIT_SIGNAL | IOW_READ;
+  if (!LIST_EMPTY(&m->pending_tun))
     {
-      if (TUN_OUT (&m->pending->context))
-	flags |= IOW_TO_TUN;
-      if (LINK_OUT (&m->pending->context))
-	flags |= IOW_TO_LINK;
+      flags |= IOW_TO_TUN;
     }
-  else if (mbuf_defined (m->mbuf))
-    flags |= IOW_MBUF;
-  else
-    flags |= IOW_READ;
+  if (!LIST_EMPTY(&m->pending_link))
+    {
+      flags |= IOW_TO_LINK;
+    }
 
   return flags;
 }

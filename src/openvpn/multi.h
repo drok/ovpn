@@ -56,6 +56,15 @@ struct multi_reap
   time_t last_call;
 };
 
+/* A queue of instances is used to keep track of which have packets to send
+ */
+/*
+ * struct multi_instance;
+struct multi_instance_queue_item {
+    LIST_ENTRY(multi_instance_queue_item) instances;
+    struct multi_instance *ptr;
+};
+*/
 
 /**
  * Server-mode state structure for one single VPN tunnel.
@@ -84,6 +93,7 @@ struct multi_instance {
   const char *msg_prefix;
 
   /* queued outgoing data in Server/TCP mode */
+  LIST_ENTRY(multi_instance) pending_queue;
   unsigned int tcp_rwflags;
   struct mbuf_set *tcp_link_out_deferred;
   bool socket_set_called;
@@ -155,7 +165,7 @@ struct multi_context {
   unsigned long cid_counter;
 #endif
 
-  struct multi_instance *pending;
+  LIST_HEAD(multi_instance_queue, multi_instance) pending_tun, pending_link;
   struct multi_instance *earliest_wakeup;
   struct multi_instance **mpp_touched;
   struct context_buffers *context_buffers;
@@ -344,6 +354,65 @@ multi_output_queue_ready (const struct multi_context *m,
     return true;
 }
 
+static inline bool
+multi_is_pending (struct multi_instance *mi)
+{
+    return (mi->pending_queue.le_prev != NULL);
+}
+
+static inline void
+multi_set_pending (struct multi_instance_queue *queue, struct multi_instance *mi)
+{
+#if defined(TEST_HARNESS)
+  /* In the test harness, link writes cannot block, so there is no reason
+   * to queue writes.
+   */
+//  ASSERT(mi == NULL && "Writes in the test harness never block");
+#endif
+  ASSERT(mi != NULL && "Only add to queue, removal is automatic on get");
+  /* FIXME: Need a way to mark items so they don't get enqueued twice
+   * ie, use (elm)->field.le_prev = NULL to mark unused item.
+   * set_pending should return a boolean to indicate failed add (ie, drop the
+   * packet instead of enqueueing) intead of the ASSERT
+   */
+  ASSERT(mi->pending_queue.le_prev == NULL && "Already pending");
+  LIST_INSERT_HEAD(queue, mi, pending_queue);
+}
+/* Get the next pending multi_instance, and remove it from the pending_queue
+ */
+    
+static inline struct multi_instance *
+multi_get_pending (struct multi_instance_queue *queue)
+{
+  struct multi_instance *mi = LIST_FIRST(queue);
+  
+  if (mi)
+    {
+      LIST_REMOVE(mi, pending_queue);
+      LIST_FIRST(queue) = LIST_NEXT(mi, pending_queue);
+      mi->pending_queue.le_prev = NULL;
+    }
+  return mi;
+}
+
+/* Remove a multi_instance from a pending queue
+ */
+static inline void
+multi_remove_pending (struct multi_instance_queue *queue, struct multi_instance *mi)
+{
+    struct multi_instance *i;
+    LIST_FOREACH(i, queue, pending_queue)
+    {
+      if (i == mi)
+        {
+          if (LIST_FIRST(queue) == i)
+            LIST_FIRST(queue) = LIST_NEXT(i, pending_queue);
+          LIST_REMOVE(i, pending_queue);
+          break;
+        }
+    }
+}
+
 /*
  * Determine which instance has pending output
  * and prepare the output for sending in
@@ -352,13 +421,7 @@ multi_output_queue_ready (const struct multi_context *m,
 static inline struct multi_instance *
 multi_process_outgoing_link_pre (struct multi_context *m)
 {
-  struct multi_instance *mi = NULL;
-
-  if (m->pending)
-    mi = m->pending;
-  else if (mbuf_defined (m->mbuf))
-    mi = multi_get_queue (m->mbuf);
-  return mi;
+  return multi_get_pending(&m->pending_link);
 }
 
 /*
@@ -559,34 +622,51 @@ multi_get_timeout (struct multi_context *m, struct timeval *dest)
  *    not closed due to a signal during processing.
  *  - Falls, if the \c multi_instance was closed.
  */
+/* TODO: remove mpp_flags argument and make it return void */
 static inline bool
 multi_process_outgoing_tun (struct multi_context *m, const unsigned int mpp_flags)
 {
-  struct multi_instance *mi = m->pending;
+  struct multi_instance *mi;
   bool ret = true;
-
-  ASSERT (mi);
-#ifdef MULTI_DEBUG_EVENT_LOOP
-  printf ("%s -> TUN len=%d\n",
-	  id(mi),
-	  mi->context.c2.to_tun.len);
-#endif
-  set_prefix (mi);
-  process_outgoing_tun (&mi->context);
-  ret = multi_process_post (m, mi, mpp_flags);
+ 
+  ASSERT(!LIST_EMPTY(&m->pending_tun));
+  while ((mi = multi_get_pending(&m->pending_tun)) != NULL)
+  {
+    set_prefix (mi);
+    ret = process_outgoing_tun (&mi->context);
+    if (!ret)
+      {
+        /* If fail to complete all the sending, add it back to the queue */
+        multi_set_pending(&m->pending_tun, mi);
+        break;
+      }
+  }
   clear_prefix ();
   return ret;
 }
+ 
 
-
-
+/* TODO: remove mpp_flags argument and make it return void */
 static inline bool
-multi_process_outgoing_link_dowork (struct multi_context *m, struct multi_instance *mi, const unsigned int mpp_flags)
+multi_process_outgoing_link (struct multi_context *m, const unsigned int mpp_flags)
 {
+  struct multi_instance *mi;
   bool ret = true;
-  set_prefix (mi);
-  process_outgoing_link (&mi->context);
-  ret = multi_process_post (m, mi, mpp_flags);
+
+  ASSERT(!LIST_EMPTY(&m->pending_link));
+  while ((mi = multi_get_pending(&m->pending_link)) != NULL)
+  {
+    set_prefix (mi);
+    ret = process_outgoing_link (&mi->context);
+    if (!ret)
+      {
+        /* If fail to complete all the sending, add it back to the queue */
+        multi_set_pending(&m->pending_link, mi);
+        break;
+      }
+    else
+      ret = multi_process_post (m, mi, mpp_flags);
+  }
   clear_prefix ();
   return ret;
 }
@@ -595,12 +675,6 @@ multi_process_outgoing_link_dowork (struct multi_context *m, struct multi_instan
  * Check for signals.
  */
 #define MULTI_CHECK_SIG(m,t) EVENT_LOOP_CHECK_SIGNAL (&(m)->top, multi_process_signal, (m), (t))
-
-static inline void
-multi_set_pending (struct multi_context *m, struct multi_instance *mi)
-{
-  m->pending = mi;
-}
 
 static inline void
 multi_release_io_lock (struct multi_context *m)
