@@ -33,10 +33,17 @@
 #include "interval.h"
 
 #include "memdbg.h"
+#if defined(DEBUG_INTERVALS)
+bool
+event_timeout_trigger_fn (struct event_timeout *et,
+		       struct timeval *tv,
+		       const int et_const_retry)
+#else
 bool
 event_timeout_trigger (struct event_timeout *et,
 		       struct timeval *tv,
 		       const int et_const_retry)
+#endif
 {
   bool ret = false;
   const time_t local_now = now;
