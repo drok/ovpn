@@ -2599,25 +2599,18 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
   struct multi_instance *mi;
   bool ret = true;
 
+  mi = instance ? instance : multi_get_create_instance_udp (m);
   if (m->pending)
     return true;
 
-  if (!instance)
-    {
-#ifdef MULTI_DEBUG_EVENT_LOOP
-      printf ("TCP/UDP -> TUN [%d]\n", BLEN (&m->top.c2.buf));
-#endif
-      multi_set_pending (m, multi_get_create_instance_udp (m));
-    }
-  else
-    multi_set_pending (m, instance);
+  multi_set_pending(m, mi);
 
-  if (m->pending)
+  if (mi)
     {
-      set_prefix (m->pending);
+      set_prefix (mi);
 
       /* get instance context */
-      c = &m->pending->context;
+      c = &mi->context;
 
       if (!instance)
 	{
@@ -2650,7 +2643,7 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
              * multi_post_process will schedule it after the current timeout.
              */
             event_timeout_trigger (&c->c2.tls_wakeup, &c->c2.timeval, ETT_DEFAULT);
-            multi_schedule_context_wakeup_if_sooner(m, m->pending);
+            multi_schedule_context_wakeup_if_sooner(m, mi);
          }
         if (r & TLS_NEGOTIATED)
          {
@@ -2658,7 +2651,7 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
              ASSERT(CONNECTION_ESTABLISHED (c));
              // TODO: remove CONNECTION_ESTABLISHED (c) from if condition.
              if (!c->c2.connection_established_flag && CONNECTION_ESTABLISHED (c))
-               multi_connection_established (m, m->pending);
+               multi_connection_established (m, mi);
          }
         if (r & TLS_DISCONNECTED)
          {
@@ -2697,7 +2690,7 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
                * asymmetric routing, and if not, it's the kernel's job to
                * reject it based on iptables or routing/interface rules.
                */
-	      else if (!multi_check_virtual_source_addr (m, &src, m->pending))
+	      else if (!multi_check_virtual_source_addr (m, &src, mi))
 		{
 		  msg (D_MULTI_DROPPED, "MULTI: bad source address from client [%s], packet dropped",
 		       mroute_addr_print (&src, &gc));
@@ -2710,15 +2703,16 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
 		  if (mroute_flags & MROUTE_EXTRACT_MCAST)
 		    {
 		      /* for now, treat multicast as broadcast */
-		      multi_bcast (m, &c->c2.to_tun, m->pending, NULL);
+		      multi_bcast (m, &c->c2.to_tun, mi, NULL);
 		    }
 		  else /* possible client to client routing */
 		    {
+                      struct multi_instance *omi;
 		      ASSERT (!(mroute_flags & MROUTE_EXTRACT_BCAST));
-		      mi = multi_get_instance_by_virtual_addr (m, &dest, true);
+		      omi = multi_get_instance_by_virtual_addr (m, &dest, true);
 		  
 		      /* if dest addr is a known client, route to it */
-		      if (mi)
+		      if (omi)
 			{
 #ifdef ENABLE_PF
 			  if (!pf_c2c_test (c, &mi->context, "tun_c2c"))
@@ -2729,7 +2723,7 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
 			  else
 #endif
 			    {
-			      multi_unicast (m, &c->c2.to_tun, mi);
+			      multi_unicast (m, &c->c2.to_tun, omi);
 			      register_activity (c, BLEN(&c->c2.to_tun));
 			    }
 			  c->c2.to_tun.len = 0;
@@ -2765,21 +2759,22 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
 
 	      if (mroute_flags & MROUTE_EXTRACT_SUCCEEDED)
 		{
-		  if (multi_learn_addr (m, m->pending, &src, 0) == m->pending)
+		  if (multi_learn_addr (m, mi, &src, 0) == mi)
 		    {
 		      /* check for broadcast */
 		      if (m->enable_c2c)
 			{
 			  if (mroute_flags & (MROUTE_EXTRACT_BCAST|MROUTE_EXTRACT_MCAST))
 			    {
-			      multi_bcast (m, &c->c2.to_tun, m->pending, NULL);
+			      multi_bcast (m, &c->c2.to_tun, mi, NULL);
 			    }
 			  else /* try client-to-client routing */
 			    {
-			      mi = multi_get_instance_by_virtual_addr (m, &dest, false);
+                              struct multi_instance *omi;
+			      omi = multi_get_instance_by_virtual_addr (m, &dest, false);
 
 			      /* if dest addr is a known client, route to it */
-			      if (mi)
+			      if (omi)
 				{
 #ifdef ENABLE_PF
 				  if (!pf_c2c_test (c, &mi->context, "tap_c2c"))
@@ -2790,7 +2785,7 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
 				  else
 #endif
 				    {
-				      multi_unicast (m, &c->c2.to_tun, mi);
+				      multi_unicast (m, &c->c2.to_tun, omi);
 				      register_activity (c, BLEN(&c->c2.to_tun));
 				    }
 				  c->c2.to_tun.len = 0;
@@ -2824,11 +2819,11 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
        * Data plane traffic can schedule expired fragment cleanup.
        */
      if (c->c2.fragment)
-       multi_schedule_context_wakeup(m, m->pending);
+       multi_schedule_context_wakeup(m, mi);
 #endif
 
       /* postprocess and set wakeup */
-      ret = multi_process_post (m, m->pending, mpp_flags);
+      ret = multi_process_post (m, mi, mpp_flags);
 
       clear_prefix ();
     }
@@ -2845,7 +2840,6 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
 bool
 multi_process_incoming_tun (struct multi_context *m, const unsigned int mpp_flags)
 {
-  struct gc_arena gc = gc_new ();
   bool ret = true;
 
   if (BLEN (&m->top.c2.buf) > 0)
@@ -2914,26 +2908,29 @@ multi_process_incoming_tun (struct multi_context *m, const unsigned int mpp_flag
 	    }
 	  else
 	    {
-	      multi_set_pending (m, multi_get_instance_by_virtual_addr (m, &dest, dev_type == DEV_TYPE_TUN));
+              struct multi_instance *mi;
+              mi = multi_get_instance_by_virtual_addr (m, &dest, dev_type == DEV_TYPE_TUN);
 
-	      if (m->pending)
+	      if (mi)
 		{
 		  /* get instance context */
-		  c = &m->pending->context;
+		  c = &mi->context;
 		  
-		  set_prefix (m->pending);
+		  set_prefix (mi);
 
 #ifdef ENABLE_PF
 		  if (!pf_addr_test (c, e2, "tun_tap_src_addr"))
 		    {
+                      struct gc_arena gc = gc_new ();
 		      msg (D_PF_DROPPED, "PF: addr[%s] -> client packet dropped by packet filter",
 			   mroute_addr_print_ex (&src, MAPF_SHOW_ARP, &gc));
 		      buf_reset_len (&c->c2.buf);
+                      gc_free (&gc);
 		    }
 		  else
 #endif
 		  {
-		    if (multi_output_queue_ready (m, m->pending))
+		    if (multi_output_queue_ready (m, mi))
 		      {
 			/* transfer packet pointer from top-level context buffer to instance */
 			c->c2.buf = m->top.c2.buf;
@@ -2950,14 +2947,13 @@ multi_process_incoming_tun (struct multi_context *m, const unsigned int mpp_flag
 		  process_incoming_tun (c);
 
 		  /* postprocess and set wakeup */
-		  ret = multi_process_post (m, m->pending, mpp_flags);
+		  ret = multi_process_post (m, mi, mpp_flags);
 
 		  clear_prefix ();
 		}
 	    }
 	}
     }
-  gc_free (&gc);
   return ret;
 }
 
