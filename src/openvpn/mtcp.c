@@ -264,6 +264,7 @@ multi_tcp_context (struct multi_context *m, struct multi_instance *mi)
     return &m->top;
 }
 
+#if 0
 static bool
 multi_tcp_process_outgoing_link_ready (struct multi_context *m, struct multi_instance *mi, const unsigned int mpp_flags)
 {
@@ -325,6 +326,7 @@ multi_tcp_process_outgoing_link (struct multi_context *m, bool defer, const unsi
     }
   return ret;
 }
+#endif
 
 static int
 multi_tcp_wait_lite (struct multi_context *m, struct multi_instance *mi, const int action, bool *tun_input_pending)
@@ -429,17 +431,19 @@ multi_tcp_dispatch (struct multi_context *m, struct multi_instance *mi, const in
       multi_process_outgoing_tun (m, mpp_flags);
       break;
     case TA_TUN_WRITE_TIMEOUT:
-      multi_process_drop_outgoing_tun (m, mpp_flags);      
+      ASSERT(0 && "multi_process_drop_outgoing_tun not implemented");
+      /* multi_process_drop_outgoing_tun (m, mpp_flags); */
       break;
     case TA_SOCKET_WRITE_READY:
       ASSERT (mi);
-      multi_tcp_process_outgoing_link_ready (m, mi, mpp_flags);
+      ASSERT(0 && "multi_tcp_process_outgoing_link_ready not implemented");
+      /* multi_process_outgoing_link (m, mi, mpp_flags); */
       break;
     case TA_SOCKET_WRITE:
-      multi_tcp_process_outgoing_link (m, false, mpp_flags);
+      multi_process_outgoing_link (m, mpp_flags);
       break;
     case TA_SOCKET_WRITE_DEFERRED:
-      multi_tcp_process_outgoing_link (m, true, mpp_flags);
+      multi_process_outgoing_link (m, mpp_flags);
       break;
     case TA_INITIAL:
       ASSERT (mi);
@@ -503,6 +507,7 @@ multi_tcp_post (struct multi_context *m, struct multi_instance *mi, const int ac
   return newaction;
 }
 
+#if 0
 static void
 multi_tcp_action (struct multi_context *m, struct multi_instance *mi, int action, bool poll)
 {
@@ -582,6 +587,13 @@ multi_tcp_action (struct multi_context *m, struct multi_instance *mi, int action
 
   } while (action != TA_UNDEF);
 }
+#else
+static void
+multi_tcp_action (struct multi_context *m, struct multi_instance *mi, int action, bool poll)
+{
+}
+
+#endif
 
 static void
 multi_tcp_process_io (struct multi_context *m)

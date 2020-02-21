@@ -678,8 +678,9 @@ multi_close_instance (struct multi_context *m,
   ASSERT(m->n_clients >= 0 && "Current connection counter is accurate");
 
   /* prevent dangling pointers */
-  if (m->pending == mi)
-    multi_set_pending (m, NULL);
+  multi_remove_pending(&m->pending_link, mi);
+  multi_remove_pending(&m->pending_tun, mi);
+
   if (m->earliest_wakeup == mi)
     m->earliest_wakeup = NULL;
 
@@ -2410,6 +2411,7 @@ multi_add_mbuf (struct multi_context *m,
       item.buffer = mb;
       item.instance = mi;
       mbuf_add_item (m->mbuf, &item);
+      multi_set_pending(&m->pending_link, mi);
     }
   else
     {
@@ -2568,15 +2570,31 @@ multi_process_post (struct multi_context *m, struct multi_instance *mi, const un
 
   if (!IS_SIG (&mi->context) && ((flags & MPP_PRE_SELECT) || ((flags & MPP_CONDITIONAL_PRE_SELECT) && !ANY_OUT (&mi->context))))
     {
+      // ASSERT(mi->context.c2.to_link.len == 0);
+      // ASSERT(mi->context.c2.to_tun.len == 0);
+
       /* figure timeouts and fetch possible outgoing
 	 to_link packets (such as ping or TLS control) */
       pre_select (&mi->context);
+
+      // ASSERT(mi->context.c2.to_link.len == 0);
+      // ASSERT(mi->context.c2.to_tun.len == 0);
 
       if (!IS_SIG (&mi->context))
 	{
 	  /* tell scheduler to wake us up at some point in the future */
 	  multi_schedule_context_wakeup(m, mi);
 	}
+
+      /* continue to pend on output? */
+      if (mi->context.c2.to_link.len && !multi_is_pending(mi))
+        multi_set_pending (&m->pending_link, mi);
+      
+      /* pre-select should not generate any traffic to tun, but may generate
+       link traffic (pings or timed-out connections being shutdown)*/
+      ASSERT(mi->context.c2.to_tun.len == 0);
+      if (mi->context.c2.to_tun.len && !multi_is_pending(mi))
+        multi_set_pending (&m->pending_tun, mi);
     }
 
   if (IS_SIG (&mi->context))
@@ -2589,8 +2607,6 @@ multi_process_post (struct multi_context *m, struct multi_instance *mi, const un
     }
   else
     {
-      /* continue to pend on output? */
-      multi_set_pending (m, ANY_OUT (&mi->context) ? mi : NULL);
 
 #ifdef MULTI_DEBUG_EVENT_LOOP
       printf ("POST %s[%d] to=%d lo=%d/%d w=%d/%d\n",
@@ -2626,10 +2642,6 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
   bool ret = true;
 
   mi = instance ? instance : multi_get_create_instance_udp (m);
-  if (m->pending)
-    return true;
-
-  multi_set_pending(m, mi);
 
   if (mi)
     {
@@ -2649,8 +2661,14 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
 
       if (BLEN (&c->c2.buf) > 0)
 	{
+          /* TODO: Remove this when multi_set_pending is moved inside 
+           * process_incoming_link (ie, into tls_process, where it belongs)
+           */
+          bool was_already_pending = c->c2.to_link.len;
 	  /* decrypt in instance context */
      int r = process_incoming_link (c);
+     if (c->c2.to_link.len && !was_already_pending)
+       multi_set_pending(&m->pending_link, mi);
      if (r) /* was it a control packet ? */
       {
         /* CONTROL PATH STARTS HERE */
@@ -2848,6 +2866,9 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
 		  c->c2.to_tun.len = 0;
 		}
 	    }
+            if (c->c2.to_tun.len)
+              multi_set_pending(&m->pending_tun, mi);
+
 	}
 #ifdef ENABLE_FRAGMENT
       /*
@@ -2899,16 +2920,6 @@ multi_process_incoming_tun (struct multi_context *m, const unsigned int mpp_flag
 
 #ifdef MULTI_DEBUG_EVENT_LOOP
       printf ("TUN -> TCP/UDP [%d]\n", BLEN (&m->top.c2.buf));
-#endif
-
-#if defined(ASSERT_ON_WORKAROUNDS)
-      ASSERT(!m->pending);
-#else
-      /* Drop packet read from tun because another LINK packet is pending
-       * disposition????
-       */
-      if (m->pending)
-	return true;
 #endif
 
       /* 
@@ -2980,6 +2991,9 @@ multi_process_incoming_tun (struct multi_context *m, const unsigned int mpp_flag
 	      
 		  /* encrypt in instance context */
 		  process_incoming_tun (c);
+                  ASSERT(c->c2.to_link.len);
+                  // if (c->c2.to_link.len)
+                  multi_set_pending(&m->pending_link, mi);
 
 		  /* postprocess and set wakeup */
 		  ret = multi_process_post (m, mi, mpp_flags);
@@ -3048,6 +3062,7 @@ multi_process_timeout (struct multi_context *m, const unsigned int mpp_flags)
   return ret;
 }
 
+#if 0
 /*
  * Drop a TUN/TAP outgoing packet..
  */
@@ -3068,6 +3083,7 @@ multi_process_drop_outgoing_tun (struct multi_context *m, const unsigned int mpp
   multi_process_post (m, mi, mpp_flags);
   clear_prefix ();
 }
+#endif
 
 /*
  * Per-client route quota management

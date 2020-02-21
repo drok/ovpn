@@ -1140,14 +1140,15 @@ process_ip_header (struct context *c, unsigned int flags, struct buffer *buf)
  * Input: c->c2.to_link
  */
 
-void
+bool
 process_outgoing_link (struct context *c)
 {
   struct gc_arena gc = gc_new ();
+  bool ret = true;
 
   perf_push (PERF_PROC_OUT_LINK);
 
-  while (c->c2.to_link.len)
+  while (c->c2.to_link.len && ret)
     {
   if (c->c2.to_link.len > 0 && c->c2.to_link.len <= EXPANDED_SIZE (&c->c2.frame))
     {
@@ -1239,11 +1240,12 @@ process_outgoing_link (struct context *c)
 
       /* Check return status */
       check_status (size, "write", c->c2.link_socket, NULL);
+      ret = (size == BLEN (&c->c2.to_link));
 
       if (size > 0)
 	{
 	  /* Did we write a different size packet than we intended? */
-	  if (size != BLEN (&c->c2.to_link))
+	  if (!ret)
 	    msg (D_LINK_ERRORS,
 		 "TCP/UDP packet was truncated/expanded on write to %s (tried=%d,actual=%d)",
 		 print_link_socket_actual (c->c2.to_link_addr, &gc),
@@ -1278,6 +1280,7 @@ process_outgoing_link (struct context *c)
    */
   send_next_fragment (c);
     }
+  /* FIXME: DELETE THIS*/
   if (c->c2.tls_multi->tls_not_sync)
     {
       /*
@@ -1292,26 +1295,34 @@ process_outgoing_link (struct context *c)
       {
         register_signal (c, c->c2.tls_exit_signal, "auth-control-exit");
       }
+      /* Have more to send ? Return false. */
+      ret = !c->c2.to_link.len;
     }
 
   perf_pop ();
   gc_free (&gc);
+  return ret;
 }
 
 /*
  * Input: c->c2.to_tun
  */
 
-void
+bool
 process_outgoing_tun (struct context *c)
 {
+  bool ret = true;
 
   /*
    * Set up for write() call to TUN/TAP
    * device.
    */
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT(c->c2.to_tun.len > 0);
+#else
   if (c->c2.to_tun.len <= 0)
-    return;
+    return ret;
+#endif
 
   perf_push (PERF_PROC_OUT_TUN);
 
@@ -1348,16 +1359,18 @@ process_outgoing_tun (struct context *c)
       size = write_tun (c->c1.tuntap, BPTR (&c->c2.to_tun), BLEN (&c->c2.to_tun));
 #endif
 
-      if (size > 0)
-	c->c2.tun_write_bytes += size;
+      ret = (size == BLEN (&c->c2.to_tun));
+
       check_status (size, "write to TUN/TAP", NULL, c->c1.tuntap);
 
-      /* check written packet size */
       if (size > 0)
-	{
-	  /* Did we write a different size packet than we intended? */
+        {
+	  c->c2.tun_write_bytes += size;
+
+          /* check written packet size */
+          /* Did we write a different size packet than we intended? */
 	  if (size != BLEN (&c->c2.to_tun))
-	    msg (D_LINK_ERRORS,
+              msg (D_LINK_ERRORS,
 		 "TUN/TAP packet was destructively fragmented on write to %s (tried=%d,actual=%d)",
 		 c->c1.tuntap->actual_name,
 		 BLEN (&c->c2.to_tun),
@@ -1381,6 +1394,8 @@ process_outgoing_tun (struct context *c)
   buf_reset (&c->c2.to_tun);
 
   perf_pop ();
+  
+  return ret;
 }
 
 void

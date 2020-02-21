@@ -176,8 +176,9 @@ int process_incoming_link (struct context *c);
  *
  * @param c - The context structure of the VPN tunnel associated with the
  *     packet.
+ * @return    - true if all queued packets were sent. false to call again.
  */
-void process_outgoing_link (struct context *c);
+bool process_outgoing_link (struct context *c);
 
 
 /**************************************************************************/
@@ -222,8 +223,9 @@ void process_incoming_tun (struct context *c);
  *
  * @param c - The context structure of the VPN tunnel associated with
  *     the packet.
+ * @return       - success if successful in sending all packets in the context.
  */
-void process_outgoing_tun (struct context *c);
+bool process_outgoing_tun (struct context *c);
 
 
 /**************************************************************************/
