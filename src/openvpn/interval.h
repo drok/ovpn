@@ -50,8 +50,17 @@ event_timeout_defined (const struct event_timeout* et)
   return et->defined;
 }
 
+#if defined(DEBUG_INTERVALS)
+#define event_timeout_clear(et) do {\
+    dmsg(D_INTERVAL, "%s > event_timeout_clear %s", __FUNCTION__, #et); \
+    event_timeout_clear_fn(et); \
+} while(0)
+static inline void
+event_timeout_clear_fn (struct event_timeout* et)
+#else
 static inline void
 event_timeout_clear (struct event_timeout* et)
+#endif
 {
   et->defined = false;
   et->n = 0;
@@ -66,16 +75,34 @@ event_timeout_clear_ret ()
   return ret;
 }
 
+#if defined(DEBUG_INTERVALS)
+#define event_timeout_init(et, n, now) do {\
+    dmsg(D_INTERVAL, "%s > event_timeout_init %s at %s+%s (+%ds)", __FUNCTION__, #et, #now, #n, n); \
+    event_timeout_init_fn(et, n, now); \
+} while(0)
+static inline void
+event_timeout_init_fn (struct event_timeout* et, interval_t n, const time_t local_now)
+#else
 static inline void
 event_timeout_init (struct event_timeout* et, interval_t n, const time_t local_now)
+#endif
 {
   et->defined = true;
   et->n = (n >= 0) ? n : 0;
   et->last = local_now;
 }
 
+#if defined(DEBUG_INTERVALS)
+#define event_timeout_reset(et) do {\
+    dmsg(D_INTERVAL, "%s > event_timeout_reset %s", __FUNCTION__, #et); \
+    event_timeout_reset_fn(et); \
+} while(0)
+static inline void
+event_timeout_reset_fn (struct event_timeout* et)
+#else
 static inline void
 event_timeout_reset (struct event_timeout* et)
+#endif
 {
   if (et->defined)
     et->last = now;
@@ -102,8 +129,35 @@ event_timeout_modify_wakeup (struct event_timeout* et, interval_t n)
 
 #define ETT_DEFAULT (-1)
 
+#if defined(DEBUG_INTERVALS)
+#define event_timeout_trigger(et, tv, retry) \
+     dmsg_event_timeout_trigger(__FUNCTION__, #et, et, #tv, tv, retry)
+
+bool event_timeout_trigger_fn (struct event_timeout *et,
+			    struct timeval *tv,
+			    const int et_const_retry);
+
+inline static bool
+dmsg_event_timeout_trigger(const char*f, const char*ets, struct event_timeout *et, const char*tvs, struct timeval *tv, const int retry)
+{
+  struct timeval oldtv = *tv;
+  bool trig = event_timeout_trigger_fn(et, tv, retry);
+
+  dmsg(D_INTERVAL, "%s > event_timeout_trigger %s %s=%ld.%06lds -> %s %ld.%06lds retry=%d%s", 
+        f, ets, tvs, 
+         oldtv.tv_sec, oldtv.tv_usec, 
+         oldtv.tv_sec != tv->tv_sec ? " WANTS WAKEUP in " : "",
+         tv->tv_sec, tv->tv_usec, 
+         retry,
+         trig ? " NOW" : ""
+         );
+  return trig;
+}
+#else
 bool event_timeout_trigger (struct event_timeout *et,
 			    struct timeval *tv,
 			    const int et_const_retry);
+#endif
+
 
 #endif /* INTERVAL_H */

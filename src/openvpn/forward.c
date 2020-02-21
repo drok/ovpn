@@ -1639,7 +1639,7 @@ pre_select (struct context *c)
    */
   c->c2.timeval.tv_sec = BIG_TIMEOUT;
   c->c2.timeval.tv_usec = 0;
-
+  
 #if defined(WIN32)
   if (check_debug_level (D_TAP_WIN_DEBUG))
     {

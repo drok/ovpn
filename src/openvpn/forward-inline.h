@@ -175,8 +175,17 @@ check_packet_id_persist_flush (struct context *c)
 }
 #endif
 
+#if defined(DEBUG_INTERVALS)
+#define context_reschedule_sec(c,sec) do {\
+    dmsg(D_INTERVAL, "%s > context_reschedule_sec %s,%s", __FUNCTION__, #c,#sec); \
+    context_reschedule_sec_fn(c,sec); \
+} while(0)
+static inline void
+context_reschedule_sec_fn (struct context *c, int sec)
+#else
 static inline void
 context_reschedule_sec (struct context *c, int sec)
+#endif
 {
   if (sec < 0)
     sec = 0;
