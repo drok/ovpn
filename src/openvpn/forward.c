@@ -1568,6 +1568,7 @@ process_io (struct context *c)
       if (!IS_SIG (c))
         {
             bool link_was_already_pending = !!c->c2.to_link.len;
+            bool tun_was_already_pending = !!c->c2.to_tun.len;
             int r = process_incoming_link (c);
             if (r) /* was it a control packet ? */
              {
@@ -1627,6 +1628,12 @@ process_io (struct context *c)
                       register_signal (c, c->c2.tls_exit_signal, "auth-control-exit");
                     }
                 }
+             } 
+            else /* DATA PATH STARTS HERE */ 
+             {
+               if (!tun_was_already_pending)
+                 process_outgoing_tun (c);
+                
              }
 
         }
