@@ -360,17 +360,20 @@ multi_is_pending (struct multi_instance *mi)
     return (mi->pending_queue.le_prev != NULL);
 }
 
-#if defined(DEBUG_PENDING)
+/*
+ * Calls to multi_set_pending are unusual, they indicate the system's buffers
+ * are not well setup for the workload, and that some packets may be dropped
+ * within openvpn as a result. These drops won't be counted as "errored packets"
+ * by the OS, so the (send) buffers should be adjusted to avoid pending.
+ * TODO: This function can be used to automatically increase send buffers and/or
+ * txqueuelen to its optimal value for the workload.
+ */
 #define multi_set_pending(q,mi) do {\
-    dmsg(D_MULTI_LOW, "%s > multi_set_pending %s", __FUNCTION__, #q); \
+    msg(D_MULTI_LOW, "%s > multi_set_pending %s", __FUNCTION__, #q); \
     multi_set_pending_fn(q,mi); \
 } while(0)
 static inline void
 multi_set_pending_fn (struct multi_instance_queue *queue, struct multi_instance *mi)
-#else
-static inline void
-multi_set_pending (struct multi_instance_queue *queue, struct multi_instance *mi)
-#endif
 {
 #if defined(TEST_HARNESS)
   /* In the test harness, link writes cannot block, so there is no reason
