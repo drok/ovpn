@@ -2638,11 +2638,10 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
           /* TODO: Remove this when multi_set_pending is moved inside 
            * process_incoming_link (ie, into tls_process, where it belongs)
            */
-          bool was_already_pending = c->c2.to_link.len;
+          bool was_already_pending = !!c->c2.to_link.len;
 	  /* decrypt in instance context */
      int r = process_incoming_link (c);
-     if (c->c2.to_link.len && !was_already_pending)
-       multi_set_pending(&m->pending_link, mi);
+     
      if (r) /* was it a control packet ? */
       {
         /* CONTROL PATH STARTS HERE */
@@ -2653,6 +2652,19 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
             check_incoming_control_channel_dowork(c);
          }
 #endif
+        /* This block must come after all the cases where further link traffic
+         * can be generated, and before the KILL case, where the instance is
+         * closed
+         */
+        if ((c->c2.to_link.len || c->c2.tls_multi->tls_not_sync) && !was_already_pending)
+          {
+            /* FIXME: Move the multi_set_pending call inside proces_incoming_link when the pending queue is moved to the socket struct */
+            if (!process_outgoing_link (c))
+              {
+                /* If fail to complete all the sending, add it back to the queue */
+                multi_set_pending(&m->pending_link, mi);
+              }
+          }
         if (r & TLSMP_ACTIVE)
          {
             /*
@@ -2681,7 +2693,7 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
       }
      /* DATA PATH STARTS HERE */
      else
-      { 
+      {
 	  if (TUNNEL_TYPE (m->top.c1.tuntap) == DEV_TYPE_TUN)
 	    {
 	      /* extract packet source and dest addresses */
@@ -2954,11 +2966,18 @@ multi_process_incoming_tun (struct multi_context *m, const unsigned int mpp_flag
 		      }
 		  }
 	      
+                  bool link_was_already_pending = !!c->c2.to_link.len;
+
 		  /* encrypt in instance context */
 		  process_incoming_tun (c);
                   ASSERT(c->c2.to_link.len);
-                  // if (c->c2.to_link.len)
-                  multi_set_pending(&m->pending_link, mi);
+
+                  /* FIXME: Move the multi_set_pending call inside proces_incoming_link when the pending queue is moved to the socket struct */
+                  if (!link_was_already_pending && !process_outgoing_link (c))
+                    {
+                      /* If fail to complete all the sending, add it back to the queue */
+                      multi_set_pending(&m->pending_link, mi);
+                    }
 
 		  /* postprocess and set wakeup */
 		  ret = multi_process_post (m, mi, mpp_flags);
