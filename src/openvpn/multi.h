@@ -360,8 +360,17 @@ multi_is_pending (struct multi_instance *mi)
     return (mi->pending_queue.le_prev != NULL);
 }
 
+#if defined(DEBUG_PENDING)
+#define multi_set_pending(q,mi) do {\
+    dmsg(D_MULTI_LOW, "%s > multi_set_pending %s", __FUNCTION__, #q); \
+    multi_set_pending_fn(q,mi); \
+} while(0)
+static inline void
+multi_set_pending_fn (struct multi_instance_queue *queue, struct multi_instance *mi)
+#else
 static inline void
 multi_set_pending (struct multi_instance_queue *queue, struct multi_instance *mi)
+#endif
 {
 #if defined(TEST_HARNESS)
   /* In the test harness, link writes cannot block, so there is no reason

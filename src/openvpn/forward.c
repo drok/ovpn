@@ -1148,7 +1148,7 @@ process_outgoing_link (struct context *c)
 
   perf_push (PERF_PROC_OUT_LINK);
 
-  while (c->c2.to_link.len && ret)
+  while (c->c2.to_link.len || c->c2.tls_multi->tls_not_sync)
     {
   if (c->c2.to_link.len > 0 && c->c2.to_link.len <= EXPANDED_SIZE (&c->c2.frame))
     {
@@ -1252,6 +1252,8 @@ process_outgoing_link (struct context *c)
 		 BLEN (&c->c2.to_link),
 		 size);
 	}
+      if (!ret) /* OS is not accepting any more writes. Wait. */
+        break;
 
       /* if not a ping/control message, indicate activity regarding --inactive parameter */
       if (c->c2.buf.len > 0 )
@@ -1279,7 +1281,7 @@ process_outgoing_link (struct context *c)
    * This would happen with or without this stream of fragments.
    */
   send_next_fragment (c);
-    }
+
   /* FIXME: DELETE THIS*/
   if (c->c2.tls_multi->tls_not_sync)
     {
@@ -1295,13 +1297,12 @@ process_outgoing_link (struct context *c)
       {
         register_signal (c, c->c2.tls_exit_signal, "auth-control-exit");
       }
-      /* Have more to send ? Return false. */
-      ret = !c->c2.to_link.len;
     }
+  }
 
   perf_pop ();
   gc_free (&gc);
-  return ret;
+  return !c->c2.to_link.len;
 }
 
 /*
@@ -1649,6 +1650,7 @@ process_io (struct context *c)
       read_incoming_link (c);
       if (!IS_SIG (c))
         {
+            bool link_was_already_pending = !!c->c2.to_link.len;
             int r = process_incoming_link (c);
             if (r) /* was it a control packet ? */
              {
@@ -1680,6 +1682,8 @@ process_io (struct context *c)
                    check_incoming_control_channel_dowork(c);
                 }
        #endif
+               if (!link_was_already_pending)
+                 process_outgoing_link (c);
                if (r & TLSMP_KILL)
                 {
                   if (c->c2.tls_multi->session[TM_ACTIVE].verification_result 
