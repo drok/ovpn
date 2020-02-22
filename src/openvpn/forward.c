@@ -1726,7 +1726,14 @@ process_io (struct context *c)
     {
       read_incoming_tun (c);
       if (!IS_SIG (c))
-	process_incoming_tun (c);
+        {
+	  process_incoming_tun (c);
+          ASSERT(c->c2.to_link.len);
+          /* FIXME: Move the multi_set_pending call inside proces_incoming_tun when the pending queue is moved to the socket struct */
+          // if (c->c2.to_link.len)
+          process_outgoing_link (c);
+        }
+
     }
   else if (status & (NETLINK_READ|NETLINK_WRITE))
     {
