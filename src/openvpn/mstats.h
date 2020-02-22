@@ -35,7 +35,6 @@
 struct mmap_stats {
   counter_type link_read_bytes;   /* counter_type can be assumed to be a uint64_t */
   counter_type link_write_bytes;
-  int n_clients;
 
 # define MSTATS_UNDEF   0
 # define MSTATS_ACTIVE  1

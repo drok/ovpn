@@ -108,7 +108,6 @@ struct multi_instance {
   struct buffer_list *cc_config;
 #endif
   bool did_iroutes;
-  int n_clients_delta; /* added to multi_context.n_clients when instance is closed */
 
   struct context context;       /**< The context structure storing state
                                  *   for this VPN tunnel. */

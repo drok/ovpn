@@ -67,15 +67,6 @@ set_cc_config (struct multi_instance *mi, struct buffer_list *cc_config)
 }
 #endif
 
-static inline void
-update_mstat_n_clients(const int n_clients)
-{
-#ifdef ENABLE_MEMSTATS
-  if (mmap_stats)
-    mmap_stats->n_clients = n_clients;
-#endif
-}
-
 static bool
 learn_address_script (const struct multi_context *m,
 		      const struct multi_instance *mi,
@@ -668,9 +659,12 @@ multi_close_instance (struct multi_context *m,
   dmsg (D_MULTI_DEBUG, "MULTI: multi_close_instance called - %s", mi_prefix(mi));
 
   /* adjust current client connection count */
+<<<<<<< HEAD
   if (mi->context.c2.connection_established_flag)
     m->n_clients--;
   ASSERT(m->n_clients >= 0 && "Current connection counter is accurate");
+=======
+>>>>>>> 67911f1... Cleanup - remove mstats.n_clients, not used anywhere.
 
   /* prevent dangling pointers */
   multi_remove_pending(&m->pending_link, mi);
@@ -2359,8 +2353,6 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
 
       /* increment number of current authenticated clients */
       ++m->n_clients;
-      update_mstat_n_clients(m->n_clients);
-      --mi->n_clients_delta;
 
 #ifdef MANAGEMENT_DEF_AUTH
       if (management)

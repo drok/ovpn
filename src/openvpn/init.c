@@ -781,7 +781,6 @@ init_static (void)
     mstats_open("/dev/shm/mstats.dat");
     for (i = 0; i < 30; ++i)
       {
-	mmap_stats->n_clients += 1;
 	mmap_stats->link_write_bytes += 8;
 	mmap_stats->link_read_bytes += 16;
 	sleep(1);
