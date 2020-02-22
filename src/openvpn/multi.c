@@ -2844,8 +2844,13 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
 		}
 	    }
             if (c->c2.to_tun.len)
-              multi_set_pending(&m->pending_tun, mi);
-
+              {
+                if (!process_outgoing_tun (c))
+                  {
+                    /* If fail to complete all the sending, add it back to the queue */
+                    multi_set_pending(&m->pending_tun, mi);
+                  }
+              }
 	}
 #ifdef ENABLE_FRAGMENT
       /*
