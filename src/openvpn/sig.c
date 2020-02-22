@@ -364,7 +364,11 @@ process_sigterm (struct context *c)
     {
       c->sig->signal_received = 0;
       c->c2.tls_multi->shutdown = true;
+      bool link_was_already_pending = !!c->c2.to_link.len;
       int status = tls_multi_process_dowork(c);
+      if (!link_was_already_pending)
+         process_outgoing_link (c);
+
       if (!(status & TLSMP_KILL) && (status != TLSMP_INACTIVE))
         ret = false;
     }

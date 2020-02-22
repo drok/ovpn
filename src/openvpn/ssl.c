@@ -2211,6 +2211,7 @@ tls_process (struct tls_multi *multi,
       ks->state = S_SHUTDOWN;
       ks->must_negotiate = now + TLS_MULTI_SHUTDOWN_TIMEOUT;
     }
+  multi->tls_not_sync = false;
   do
     {
 
@@ -2353,10 +2354,15 @@ tls_process (struct tls_multi *multi,
                   multi->tls_not_sync = true;
                 }
             }
-          else if (ks->state == S_FINAL && FULL_SYNC && reliable_ack_empty(ks->rec_ack))
+          else 
             {
-              ks->must_negotiate = 0;
-              ret = TLSMP_KILL;
+              if (ks->state == S_FINAL && FULL_SYNC)
+                {
+                  if (!to_link->len)
+                    {
+                        ret = TLSMP_KILL;
+                    }
+                }
             }
 
 #ifndef TLS_AGGREGATE_ACK
@@ -2413,7 +2419,6 @@ tls_process (struct tls_multi *multi,
 	      status = key_state_read_plaintext (&ks->ks_ssl, buf, TLS_CHANNEL_BUF_SIZE);
 	      if (status == 1)
 		{
-		  state_change = true;
 		}
 	      else if (status == -1)
 		{
@@ -2491,6 +2496,7 @@ tls_process (struct tls_multi *multi,
           else if (buf->len
 	      && (ks->state >= S_ACTIVE))
 	    {
+              multi->tls_not_sync = true;
               ret |= TLS_CONTROLMSG;
 	    }
 
@@ -2541,7 +2547,6 @@ tls_process (struct tls_multi *multi,
                   else if (status == 1 || ks->state == S_GOT_KEY)
 		    {
 		      reliable_mark_active_outgoing (ks->send_reliable, buf, P_CONTROL_V1);
-                      multi->tls_not_sync = true;
 		      INCR_GENERATED;
 		      state_change = true; /* do Reliable > Link before returning */
 		      dmsg (D_TLS_DEBUG, "Outgoing Ciphertext -> Reliable");
@@ -2568,7 +2573,7 @@ tls_process (struct tls_multi *multi,
 
 #ifdef TLS_AGGREGATE_ACK
   /* Send 1 or more ACKs (each received control packet gets one ACK) */
-  if (!to_link->len && !reliable_ack_empty (ks->rec_ack))
+  if (!multi->tls_not_sync && !to_link->len && !reliable_ack_empty (ks->rec_ack))
     {
       buf = &ks->ack_write_buf;
       ASSERT (buf_init (buf, FRAME_HEADROOM (&multi->opt.frame)));
@@ -2576,7 +2581,6 @@ tls_process (struct tls_multi *multi,
 			  RELIABLE_ACK_SIZE, false);
       *to_link = *buf;
       ret |= TLSMP_ACTIVE;
-      state_change = true;
       dmsg (D_TLS_DEBUG, "Dedicated ACK -> TCP/UDP");
     }
 #endif
@@ -3457,7 +3461,10 @@ tls_send_payload (struct tls_multi *multi,
   if (ks->state >= S_ACTIVE)
     {
       if (key_state_write_plaintext_const (&ks->ks_ssl, data, size) == 1)
-	ret = true;
+        {
+          multi->tls_not_sync = true;
+	  ret = true;
+        }
     }
   else
     {
@@ -3467,10 +3474,6 @@ tls_send_payload (struct tls_multi *multi,
       ret = true;
     }
 
-  if (ret)
-    {
-      multi->tls_not_sync = true;
-    }
   tls_clear_error();
 
   return ret;
