@@ -927,6 +927,7 @@ tls_session_init (struct tls_multi *multi, struct tls_session *session, const st
   dmsg (D_TLS_DEBUG, "TLS: tls_session_init: new session object, sid=%s",
        session_id_print (&session->session_id, &gc));
 
+  ASSERT(session->opt != NULL);
   gc_free (&gc);
 }
 

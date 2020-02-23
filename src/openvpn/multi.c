@@ -845,6 +845,7 @@ multi_create_instance (struct multi_context *m, const struct mroute_addr *real)
 
   mi->did_open_context = true;
   inherit_context_child (&mi->context, &m->top);
+ASSERT(mi->context.c2.tls_multi != NULL);
   if (IS_SIG (&mi->context))
     goto err;
 
@@ -863,6 +864,7 @@ multi_create_instance (struct multi_context *m, const struct mroute_addr *real)
       generate_prefix (mi);
     }
 
+ASSERT(mi->context.c2.tls_multi != NULL);
   if (!hash_add (m->iter, &mi->real, mi, false))
     {
       msg (D_MULTI_LOW, "MULTI: unable to add real address [%s] to iterator hash table",
@@ -878,6 +880,7 @@ multi_create_instance (struct multi_context *m, const struct mroute_addr *real)
   mi->did_cid_hash = true;
 #endif
 
+ASSERT(mi->context.c2.tls_multi->session[0].opt != NULL);
   perf_pop ();
   gc_free (&gc);
   return mi;
@@ -2615,6 +2618,10 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
   bool ret = true;
 
   mi = instance ? instance : multi_get_create_instance_udp (m);
+
+  struct tls_options *opt = mi->context.c2.tls_multi->session[0].opt;
+  struct key_ctx_bi *tkey = opt->tls_auth.key_ctx_bi;
+  
 
   if (mi)
     {

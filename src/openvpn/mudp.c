@@ -65,6 +65,8 @@ multi_get_create_instance_udp (struct multi_context *m)
 	}
       else if (!m->top.shutdown)
 	{
+ASSERT(m->top.c2.tls_auth_standalone != NULL);
+ASSERT(m->top.c2.tls_auth_standalone->tls_auth_options.key_ctx_bi != NULL);
 	  if (!m->top.c2.tls_auth_standalone
 	      || tls_pre_decrypt_lite (m->top.c2.tls_auth_standalone,
                                        &m->top.c2.from,
@@ -73,6 +75,8 @@ multi_get_create_instance_udp (struct multi_context *m)
 	      if (frequency_limit_event_allowed (m->new_connection_limiter))
 		{
 		  mi = multi_create_instance (m, &real);
+ASSERT(mi->context.c2.tls_multi != NULL);
+ASSERT(mi->context.c2.tls_multi->session[0].opt != NULL);
 		  if (mi)
 		    {
 		      hash_add_fast (hash, bucket, &mi->real, hv, mi);
@@ -107,6 +111,7 @@ multi_get_create_instance_udp (struct multi_context *m)
 #endif
     }
 
+ASSERT(mi->context.c2.tls_multi->session[0].opt != NULL);
   gc_free (&gc);
   ASSERT (!(mi && mi->halt));
   return mi;

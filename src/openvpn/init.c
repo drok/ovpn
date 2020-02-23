@@ -2275,6 +2275,7 @@ do_init_crypto_tls (struct context *c, const unsigned int flags)
 
   if (flags & CF_INIT_TLS_AUTH_STANDALONE)
     c->c2.tls_auth_standalone = tls_auth_standalone_init (&to, &c->c2.gc);
+ASSERT(!(flags & CF_INIT_TLS_MULTI) || c->c2.tls_multi != NULL);
 }
 
 static void
@@ -3659,7 +3660,9 @@ inherit_context_child (struct context *dest,
   init_instance (dest, src->c2.es, CC_NO_CLOSE | CC_USR1_TO_HUP);
   if (IS_SIG (dest))
     return;
+ASSERT(dest->c2.tls_multi->session[0].opt != NULL);
 
+ASSERT(dest->c2.tls_multi != NULL);
   /* inherit tun/tap interface object */
   dest->c1.tuntap = src->c1.tuntap;
 
