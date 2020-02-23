@@ -3206,6 +3206,9 @@ multi_shutdown_all(struct multi_context *m)
             bool was_pending = !!c->c2.to_link.len;
             status = tls_multi_process
                   (c->c2.tls_multi, &c->c2.to_link, &c->c2.to_link_addr,
+#if !defined(DONT_PACK_CONTROL_FRAMES)
+                      &c->c2.frame,
+#endif
                       get_link_socket_info (c), &wakeup);
             if (c->c2.to_link.len && !was_pending)
               multi_set_pending(&m->pending_link, mi);
