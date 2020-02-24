@@ -76,7 +76,6 @@ ASSERT(m->top.c2.tls_auth_standalone->tls_auth_options.key_ctx_bi != NULL);
 		{
 		  mi = multi_create_instance (m, &real);
 ASSERT(mi->context.c2.tls_multi != NULL);
-ASSERT(mi->context.c2.tls_multi->session[0].opt != NULL);
 		  if (mi)
 		    {
 		      hash_add_fast (hash, bucket, &mi->real, hv, mi);
@@ -111,7 +110,6 @@ ASSERT(mi->context.c2.tls_multi->session[0].opt != NULL);
 #endif
     }
 
-ASSERT(mi->context.c2.tls_multi->session[0].opt != NULL);
   gc_free (&gc);
   ASSERT (!(mi && mi->halt));
   return mi;

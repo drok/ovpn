@@ -880,7 +880,6 @@ ASSERT(mi->context.c2.tls_multi != NULL);
   mi->did_cid_hash = true;
 #endif
 
-ASSERT(mi->context.c2.tls_multi->session[0].opt != NULL);
   perf_pop ();
   gc_free (&gc);
   return mi;
@@ -2618,10 +2617,6 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
   bool ret = true;
 
   mi = instance ? instance : multi_get_create_instance_udp (m);
-
-  struct tls_options *opt = mi->context.c2.tls_multi->session[0].opt;
-  struct key_ctx_bi *tkey = opt->tls_auth.key_ctx_bi;
-  
 
   if (mi)
     {

@@ -3660,7 +3660,6 @@ inherit_context_child (struct context *dest,
   init_instance (dest, src->c2.es, CC_NO_CLOSE | CC_USR1_TO_HUP);
   if (IS_SIG (dest))
     return;
-ASSERT(dest->c2.tls_multi->session[0].opt != NULL);
 
 ASSERT(dest->c2.tls_multi != NULL);
   /* inherit tun/tap interface object */
