@@ -2350,18 +2350,21 @@ do_init_frame (struct context *c)
        * LZO usage affects buffer alignment.
        */
       if (CIPHER_ENABLED (c))
-	{
-	  frame_add_to_align_adjust (&c->c2.frame, LZO_PREFIX_LEN);
-	  frame_or_align_flags (&c->c2.frame,
-				FRAME_HEADROOM_MARKER_FRAGMENT
-				|FRAME_HEADROOM_MARKER_DECRYPT);
-	}
+       {
+         frame_add_to_align_adjust (&c->c2.frame, LZO_PREFIX_LEN);
+       }
 
 #ifdef ENABLE_FRAGMENT
       lzo_adjust_frame_parameters (&c->c2.frame_fragment_omit);	/* omit LZO frame delta from final frame_fragment */
 #endif
     }
 #endif /* ENABLE_LZO */
+    if (CIPHER_ENABLED (c))
+      {
+        frame_or_align_flags (&c->c2.frame,
+                              FRAME_HEADROOM_MARKER_FRAGMENT
+                              |FRAME_HEADROOM_MARKER_DECRYPT);
+      }
 
 #ifdef ENABLE_SOCKS
   /*
