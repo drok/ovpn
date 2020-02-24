@@ -400,6 +400,11 @@ crypto_adjust_frame_parameters(struct frame *frame,
 			       bool packet_id,
 			       bool packet_id_long_form)
 {
+  /* Don't attempt to calculate extra_frame without knowing the tun mtu size.
+   * The cipher block-size alignment will be wrong.
+   */
+  ASSERT(frame->link_mtu < EXPANDED_SIZE_MIN(frame));
+  
   frame_add_to_extra_frame (frame,
 			    (packet_id ? packet_id_size (packet_id_long_form) : 0) +
 			    ((cipher_defined && use_iv) ? cipher_kt_iv_size (kt->cipher) : 0) +
