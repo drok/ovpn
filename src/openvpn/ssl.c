@@ -728,6 +728,14 @@ key_state_init (struct tls_session *session,
   if (!session->key_id)
     session->key_id = 1;
 
+  msg (D_MTU_DEBUG, "%s : ===================== Allocate reliable for link-mtu=%d",
+                  __FUNCTION__,
+#if defined(DONT_PACK_CONTROL_FRAMES)
+                  EXPANDED_SIZE_DYNAMIC (&session->opt->frame));
+#else
+                  EXPANDED_SIZE_DYNAMIC (frame));
+#endif
+
   /* allocate key source material object */
   ALLOC_OBJ_CLEAR (ks->key_src, struct key_source2);
 

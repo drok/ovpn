@@ -3437,6 +3437,7 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
 #endif
 
   /* initialize MTU variables */
+  dmsg(D_MTU_DEBUG, "------------------ CIPHER_ENABLED (c) = %d", CIPHER_ENABLED (c));
   do_init_frame (c);
 
   /* Init server top tls context and client tls contexts here.
