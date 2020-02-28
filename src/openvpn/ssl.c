@@ -3239,6 +3239,15 @@ tls_pre_decrypt (struct tls_multi *multi,
                           }
                         ks->rec_reliable->packet_id = params;
                       }
+                    else
+                      {
+                        /* Old client, did not give it's buffer size in HARD_RESET
+                         */
+                        if (multi->opt.server)
+                          {
+                            init_instance_mtu_related (c);
+                          }
+                      }
                   }
 		  msg (D_TLS_DEBUG_LOW,
 		       "TLS: Initial packet from %s, sid=%s %s=%d",
