@@ -3680,6 +3680,14 @@ tls_send_payload (struct tls_multi *multi,
   session = &multi->session[TM_ACTIVE];
   ks = &session->key[KS_PRIMARY];
 
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT (ks->state >= S_ACTIVE);
+  if (key_state_write_plaintext_const (&ks->ks_ssl, data, size) == 1)
+    {
+      multi->tls_not_sync = true;
+      ret = true;
+    }
+#else
   if (ks->state >= S_ACTIVE)
     {
       if (key_state_write_plaintext_const (&ks->ks_ssl, data, size) == 1)
@@ -3692,6 +3700,7 @@ tls_send_payload (struct tls_multi *multi,
       buffer_list_push_data (ks->paybuf, data, (size_t)size);
       ret = true;
     }
+#endif
 
 
   tls_clear_error();
