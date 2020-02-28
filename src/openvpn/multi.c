@@ -2671,6 +2671,14 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
      if (r) /* was it a control packet ? */
       {
         /* CONTROL PATH STARTS HERE */
+        if (r & TLS_NEGOTIATED)
+         {
+             /* Call back for connection established */
+             ASSERT(CONNECTION_ESTABLISHED (c));
+             // TODO: remove CONNECTION_ESTABLISHED (c) from if condition.
+             if (!c->c2.connection_established_flag && CONNECTION_ESTABLISHED (c))
+               multi_connection_established (m, mi);
+         }
 #if P2MP
         if (r & TLS_CONTROLMSG)
          {
@@ -2700,14 +2708,6 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
              */
             event_timeout_trigger (&c->c2.tls_wakeup, &c->c2.timeval, ETT_DEFAULT);
             multi_schedule_context_wakeup_if_sooner(m, mi);
-         }
-        if (r & TLS_NEGOTIATED)
-         {
-             /* Call back for connection established */
-             ASSERT(CONNECTION_ESTABLISHED (c));
-             // TODO: remove CONNECTION_ESTABLISHED (c) from if condition.
-             if (!c->c2.connection_established_flag && CONNECTION_ESTABLISHED (c))
-               multi_connection_established (m, mi);
          }
         if (r & TLS_DISCONNECTED)
          {

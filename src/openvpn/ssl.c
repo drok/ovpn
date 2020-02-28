@@ -2400,6 +2400,14 @@ tls_process (struct tls_multi *multi,
 		  state_change = true;
 		  ks->state = S_ACTIVE;
 		  ks->must_negotiate = 0;
+                  /* Check if the client is ready to send PUSH_REQUEST, so it 
+                   * can be aggregated with the ACK. This avoids Bug3 (race in 
+                   * server where it can send 1st data packet before receiving
+                   * and responding to client's PUSH_REQUEST.
+                   */
+                  if (!session->opt->server)
+                    multi->tls_not_sync = true;
+
                   ret |= TLS_NEGOTIATED;
 		  INCR_SUCCESS;
 
