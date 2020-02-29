@@ -38,7 +38,7 @@ check_tls (struct context *c)
 #if defined(ENABLE_CRYPTO) && defined(ENABLE_SSL)
   void check_tls_dowork (struct context *c);
   struct timeval tmp = c->c2.timeval;
-  if (event_timeout_trigger (&c->c2.tls_wakeup, &tmp, ETT_DEFAULT))
+  if (event_timeout_trigger (&c->c2.tls_wakeup, &tmp, ETT_DEFAULT) || c->c2.tls_multi->tls_not_sync)
     check_tls_dowork (c);
   else
     c->c2.timeval = tmp;

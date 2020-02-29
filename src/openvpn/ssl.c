@@ -1031,6 +1031,10 @@ tls_multi_init (struct tls_options *tls_options)
   ret->key_scan[1] = &ret->session[TM_ACTIVE].key[KS_LAME_DUCK];
   ret->key_scan[2] = &ret->session[TM_LAME_DUCK].key[KS_LAME_DUCK];
 
+  /* Clients start up unsynced (they initiate the TLS state machine),
+   * while servers have no move to make until a client connects
+   */
+  ret->tls_not_sync = !tls_options->server;
   return ret;
 }
 
