@@ -1094,6 +1094,10 @@ tls_multi_init (struct tls_options *tls_options)
   /* By default not use P_DATA_V2 */
   ret->use_peer_id = false;
 
+  /* Clients start up unsynced (they initiate the TLS state machine),
+   * while servers have no move to make until a client connects
+   */
+  ret->tls_not_sync = !tls_options->server;
   return ret;
 }
 

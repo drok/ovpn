@@ -71,16 +71,6 @@ tunnel_point_to_point (struct context *c)
   if (IS_SIG (c))
     return;
 
-
-#if defined(ENABLE_CRYPTO) && defined(ENABLE_SSL)
-  if (c->c2.tls_multi)
-    {
-    /*
-     * Shedule tls_multi_process.
-     */
-    event_timeout_init(&c->c2.tls_wakeup, 0, now);
-    }
-#endif
   /*
    * get pre_select() to be run before the first io_wait()
    */
