@@ -300,19 +300,18 @@ reliable_send_init (struct send_reliable *rel, int buf_size, int offset, int arr
 }
 
 void
-reliable_rec_init (struct rec_reliable *rel, int buf_size, int offset, int array_size)
+reliable_rec_init (struct rec_reliable *rel, int buf_size, int array_size)
 {
   int i;
 
   CLEAR (*rel);
   ASSERT (array_size > 0 && array_size <= RELIABLE_CAPACITY);
   rel->size = array_size;
-  rel->offset = offset;
   for (i = 0; i < rel->size; ++i)
     {
       struct rec_reliable_entry *e = &rel->array[i];
       e->buf = alloc_buf (buf_size);
-      ASSERT (buf_init (&e->buf, offset));
+      ASSERT (buf_init (&e->buf, 0));
     }
 }
 
@@ -498,7 +497,7 @@ reliable_get_rec_buf (struct rec_reliable *rel)
       struct rec_reliable_entry *e = &rel->array[i];
       if (!e->active)
 	{
-	  ASSERT (buf_init (&e->buf, rel->offset));
+	  ASSERT (buf_init (&e->buf, 0));
 	  return &e->buf;
 	}
     }

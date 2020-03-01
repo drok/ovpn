@@ -104,10 +104,6 @@ struct rec_reliable
 {
   int size;
   packet_id_type packet_id;
-  /* TODO: Remove offset member, initialize with 0 instead of headroom(frame),
-   * offset doesn't seem to serve a purpose in a receive struct
-   */
-  int offset;
   struct rec_reliable_entry array[RELIABLE_CAPACITY];
 };
 
@@ -221,7 +217,7 @@ void reliable_send_init (struct send_reliable *rel, int buf_size, int offset, in
  * @param array_size The number of packets that this reliable
  *     structure can store simultaneously.
  */
-void reliable_rec_init (struct rec_reliable *rel, int buf_size, int offset, int array_size);
+void reliable_rec_init (struct rec_reliable *rel, int buf_size, int array_size);
 
 /**
  * Free allocated memory associated with a send_reliable structure.

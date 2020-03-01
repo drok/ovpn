@@ -750,7 +750,7 @@ key_state_init (struct tls_session *session,
 #if defined(DONT_PACK_CONTROL_FRAMES)
   ks->ack_write_buf = alloc_buf (BUF_SIZE (&session->opt->frame));
   reliable_send_init (ks->send_reliable, BUF_SIZE (&session->opt->frame),
-		 FRAME_HEADROOM (&session->opt->frame), TLS_RELIABLE_N_SEND_BUFFERS);
+		 TLS_RELIABLE_N_SEND_BUFFERS);
   reliable_rec_init (ks->rec_reliable, BUF_SIZE (&session->opt->frame),
 		 FRAME_HEADROOM (&session->opt->frame), TLS_RELIABLE_N_REC_BUFFERS);
 #else
@@ -758,7 +758,7 @@ key_state_init (struct tls_session *session,
   reliable_send_init (ks->send_reliable, BUF_SIZE (frame),
 		 FRAME_HEADROOM (frame), TLS_RELIABLE_N_SEND_BUFFERS);
   reliable_rec_init (ks->rec_reliable, BUF_SIZE (frame),
-		 FRAME_HEADROOM (frame), TLS_RELIABLE_N_REC_BUFFERS);
+		 TLS_RELIABLE_N_REC_BUFFERS);
 
   /* Tell server what link-mtu I am using
    * Bottom 16-bits of initial (HARD_RESET) packet_id = peer's link-mtu
