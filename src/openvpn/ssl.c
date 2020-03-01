@@ -740,8 +740,8 @@ key_state_init (struct tls_session *session,
   ALLOC_OBJ_CLEAR (ks->key_src, struct key_source2);
 
   /* allocate reliability objects */
-  ALLOC_OBJ_CLEAR (ks->send_reliable, struct reliable);
-  ALLOC_OBJ_CLEAR (ks->rec_reliable, struct reliable);
+  ALLOC_OBJ_CLEAR (ks->send_reliable, struct send_reliable);
+  ALLOC_OBJ_CLEAR (ks->rec_reliable, struct rec_reliable);
   ALLOC_OBJ_CLEAR (ks->rec_ack, struct reliable_ack);
 
   /* allocate buffers */
@@ -749,15 +749,15 @@ key_state_init (struct tls_session *session,
   ks->plaintext_write_buf = alloc_buf (TLS_CHANNEL_BUF_SIZE);
 #if defined(DONT_PACK_CONTROL_FRAMES)
   ks->ack_write_buf = alloc_buf (BUF_SIZE (&session->opt->frame));
-  reliable_init (ks->send_reliable, BUF_SIZE (&session->opt->frame),
+  reliable_send_init (ks->send_reliable, BUF_SIZE (&session->opt->frame),
 		 FRAME_HEADROOM (&session->opt->frame), TLS_RELIABLE_N_SEND_BUFFERS);
-  reliable_init (ks->rec_reliable, BUF_SIZE (&session->opt->frame),
+  reliable_rec_init (ks->rec_reliable, BUF_SIZE (&session->opt->frame),
 		 FRAME_HEADROOM (&session->opt->frame), TLS_RELIABLE_N_REC_BUFFERS);
 #else
   ks->ack_write_buf = alloc_buf (BUF_SIZE (frame));
-  reliable_init (ks->send_reliable, BUF_SIZE (frame),
+  reliable_send_init (ks->send_reliable, BUF_SIZE (frame),
 		 FRAME_HEADROOM (frame), TLS_RELIABLE_N_SEND_BUFFERS);
-  reliable_init (ks->rec_reliable, BUF_SIZE (frame),
+  reliable_rec_init (ks->rec_reliable, BUF_SIZE (frame),
 		 FRAME_HEADROOM (frame), TLS_RELIABLE_N_REC_BUFFERS);
 
   /* Tell server what link-mtu I am using
@@ -811,13 +811,13 @@ key_state_free (struct key_state *ks, bool clear)
 
   if (ks->send_reliable)
     {
-      reliable_free (ks->send_reliable);
+      reliable_send_free (ks->send_reliable);
       free (ks->send_reliable);
     }
 
   if (ks->rec_reliable)
     {
-      reliable_free (ks->rec_reliable);
+      reliable_rec_free (ks->rec_reliable);
       free (ks->rec_reliable);
     }
 
@@ -3229,7 +3229,6 @@ tls_pre_decrypt (struct tls_multi *multi,
                                         orig_mtu, mtu);
                                 realloc_buf(&ks->ack_write_buf, BUF_SIZE (frame));
                                 reliable_realloc(ks->send_reliable, BUF_SIZE (frame));
-                                reliable_realloc(ks->rec_reliable, BUF_SIZE (frame));
                               }
                           }
                         ks->rec_reliable->packet_id = params;
@@ -3448,10 +3447,10 @@ tls_pre_decrypt (struct tls_multi *multi,
 			if (reliable_not_replay (ks->rec_reliable, id))
 			  {
 			    /* Save incoming ciphertext packet to reliable buffer */
-			    struct buffer *in = reliable_get_buf (ks->rec_reliable);
+			    struct buffer *in = reliable_get_rec_buf (ks->rec_reliable);
 			    ASSERT (in);
 			    ASSERT (buf_copy (in, buf));
-			    reliable_mark_active_incoming (ks->rec_reliable, in, id, op);
+			    reliable_mark_active_incoming (ks->rec_reliable, in, id);
 			  }
 
 			/* Process outgoing acknowledgment for packet just received, even if it's a replay */
