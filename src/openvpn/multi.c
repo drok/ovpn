@@ -2575,7 +2575,10 @@ multi_process_post (struct multi_context *m, struct multi_instance *mi, const un
 
       /* figure timeouts and fetch possible outgoing
 	 to_link packets (such as ping or TLS control) */
-      pre_select (&mi->context);
+      if (!pre_select (&mi->context))
+        /* If fail to complete all the sending, add it back to the queue */
+        multi_set_pending(&m->pending_link, mi);
+
 
       // ASSERT(mi->context.c2.to_link.len == 0);
       // ASSERT(mi->context.c2.to_tun.len == 0);
@@ -2586,10 +2589,6 @@ multi_process_post (struct multi_context *m, struct multi_instance *mi, const un
 	  multi_schedule_context_wakeup(m, mi);
 	}
 
-      /* continue to pend on output? */
-      if (mi->context.c2.to_link.len && !multi_is_pending(mi))
-        multi_set_pending (&m->pending_link, mi);
-      
       /* pre-select should not generate any traffic to tun, but may generate
        link traffic (pings or timed-out connections being shutdown)*/
       ASSERT(mi->context.c2.to_tun.len == 0);

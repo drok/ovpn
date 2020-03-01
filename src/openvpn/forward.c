@@ -1138,6 +1138,8 @@ process_ip_header (struct context *c, unsigned int flags, struct buffer *buf)
 
 /*
  * Input: c->c2.to_link
+ * Returns true if all data was sent to link. False if io_wait is needed
+ * to write more.
  */
 
 bool
@@ -1399,9 +1401,10 @@ process_outgoing_tun (struct context *c)
   return ret;
 }
 
-void
+bool
 pre_select (struct context *c)
 {
+  bool link_was_already_pending = !!c->c2.to_link.len;
   /* make sure current time (now) is updated on function entry */
 
   /*
@@ -1423,16 +1426,12 @@ pre_select (struct context *c)
 
   /* check coarse timers? */
   check_coarse_timers (c);
-  if (c->sig->signal_received)
-    return;
 
   /* Does TLS need service? */
   check_tls (c);
 
   /* In certain cases, TLS errors will require a restart */
   check_tls_errors (c);
-  if (c->sig->signal_received)
-    return;
 
 #ifdef ENABLE_OCC
   /* Should we send an OCC message? */
@@ -1443,6 +1442,10 @@ pre_select (struct context *c)
       /* Should expire old fragments? */
       check_fragment (c);
 #endif
+    if (!link_was_already_pending && c->c2.to_link.len)
+      process_outgoing_link (c);
+
+  return !c->c2.to_link.len;
 }
 
 /*
