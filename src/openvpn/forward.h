@@ -62,7 +62,8 @@
 #define IOW_READ            (IOW_READ_TUN|IOW_READ_LINK)
 
 
-void pre_select (struct context *c);
+/* Return true if pre_select generated any data to be output to link. */
+bool pre_select (struct context *c);
 void process_io (struct context *c);
 
 const char *wait_status_string (struct context *c, struct gc_arena *gc);
