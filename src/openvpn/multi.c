@@ -1802,7 +1802,10 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
 	   */
 	  do_deferred_options (&mi->context, option_types_found);
 
-	  /*
+          if (option_types_found & OPT_P_TIMER)
+            multi_schedule_context_wakeup_if_sooner(m, mi);
+
+          /*
 	   * make sure we got ifconfig settings from somewhere
 	   */
 	  if (!mi->context.c2.push_ifconfig_defined)

@@ -1084,15 +1084,27 @@ do_init_timers (struct context *c, bool deferred)
 
   /* initialize inactivity timeout */
   if (c->options.inactivity_timeout)
-    event_timeout_init (&c->c2.inactivity_interval, c->options.inactivity_timeout, now);
+    {
+      event_timeout_init (&c->c2.inactivity_interval, c->options.inactivity_timeout, now);
+        if (deferred)
+          event_timeout_trigger (&c->c2.inactivity_interval, &c->c2.timeval, ETT_DEFAULT);
+    }
 
   /* initialize pings */
 
   if (c->options.ping_send_timeout)
-    event_timeout_init (&c->c2.ping_send_interval, c->options.ping_send_timeout, 0);
+    {
+      event_timeout_init (&c->c2.ping_send_interval, c->options.ping_send_timeout, 0);
+      if (deferred)
+        event_timeout_trigger (&c->c2.ping_send_interval, &c->c2.timeval, ETT_DEFAULT);
+    }
 
   if (c->options.ping_rec_timeout)
-    event_timeout_init (&c->c2.ping_rec_interval, c->options.ping_rec_timeout, now);
+    {
+      event_timeout_init (&c->c2.ping_rec_interval, c->options.ping_rec_timeout, now);
+        if (deferred)
+          event_timeout_trigger (&c->c2.ping_rec_interval, &c->c2.timeval, ETT_DEFAULT);
+    }
 
 #if P2MP
   if (c->options.server_poll_timeout)
