@@ -3247,6 +3247,17 @@ tls_pre_decrypt (struct tls_multi *multi,
                           {
                             init_instance_mtu_related (c);
                           }
+                        else
+                          {
+                             /* Server thinks our initial HARD_RESET "breaks 
+                              * sequentiality" and won't ACK it. We must
+                              * renumber it with a pid=0 and resend it.
+                              */
+                            /* My configured MTU size is the ceiling */
+                            int my_mtu = EXPANDED_SIZE (frame);
+
+                            reliable_renumber(ks->send_reliable, -my_mtu);
+                          }
                       }
                   }
 		  msg (D_TLS_DEBUG_LOW,

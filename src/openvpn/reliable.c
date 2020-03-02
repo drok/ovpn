@@ -508,6 +508,27 @@ reliable_get_buf_sequenced (struct reliable *rel)
   return NULL;
 }
 
+void reliable_renumber (struct send_reliable *rel, int offset)
+{
+  int i;
+  packet_id_type net_pid;
+
+  for (i = 0; i < rel->size; ++i)
+    {
+      struct send_reliable_entry *e = &rel->array[i];
+      if (e->active)
+	{
+          e->packet_id += offset;
+          e->next_try = now;
+          
+	  net_pid = htonpid (e->packet_id);
+          buf_advance(&e->buf, sizeof (net_pid));
+          buf_write_prepend (&e->buf, &net_pid, sizeof (net_pid));
+	}
+    }
+  rel->packet_id += offset;
+}
+
 /* return true if reliable_send would return a non-NULL result */
 bool
 reliable_can_send (const struct reliable *rel)
