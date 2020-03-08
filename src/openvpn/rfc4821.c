@@ -96,9 +96,6 @@ unsigned int
 plpmtud_ack (struct plpmtud *state, packet_id_type pid, unsigned int size)
 {
   ASSERT (state != NULL);
-  ASSERT (state->is_init);
-  ASSERT (state->active == PMTUD_INFLIGHT);
-  ASSERT (pid == state->pid);
   ASSERT (IS_INITIALIZED(state));
   ASSERT (state->active == PMTUD_INFLIGHT);
 #if !defined(NDEBUG)
@@ -151,8 +148,6 @@ plpmtud_lostprobe (struct plpmtud *state,
                    unsigned int size)
 {
   ASSERT (state != NULL);
-  ASSERT (state->is_init);
-  ASSERT (pid == state->pid);
   ASSERT (IS_INITIALIZED(state));
 #if !defined(NDEBUG)
   ASSERT (pid == state->pid);
