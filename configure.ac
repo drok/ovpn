@@ -243,6 +243,9 @@ dnl Checks for programs.
 AC_PROG_CC
 AC_PROG_INSTALL
 AC_PROG_GCC_TRADITIONAL
+AM_PROG_CC_C_O
+AC_PATH_PROG([VALGRIND], [valgrind], [echo Failing test because Valgrind is not installed && false])
+AC_PROG_SED
 
 dnl Checks for header files.
 AC_HEADER_STDC
@@ -632,5 +635,73 @@ dnl enable password save
 if test "$PASSWORD_SAVE" = "yes"; then
    AC_DEFINE(ENABLE_PASSWORD_SAVE, 1, [Allow --askpass and --auth-user-pass passwords to be read from a file])
 fi
+
+# ######################## Feature Implementations ############################
+# 1. When work a new feature starts, add both an IMPLEMENTED_{FEATURE}
+#    conditional here, and a UNIT_TESTED_{FEATURE} further below, both set to
+#    [false].
+# 2. Commit the two conditionals to both the source repo and the test repo.
+# 3. Implement the unit test. Toggle UNIT_TESTED_{FEATURE} to [true]
+# 4. Commit the unit test and the UNIT_TESTED_{FEATURE} conditional to the
+#    test repo.
+# 5. Implement the feature. Toggle IMPLEMENTED_{FEATURE} to [true]
+# 6. Commit the implementation and the IMPLEMENTED_{FEATURE} conditional *ONLY*
+#    to the source repo.
+# 7. Test, debug, improve the unit test until coverage is good enough.
+# 8. Commit implementation fixes to the source tree.
+# 9. Commit unit test fixes to the test tree.
+# 10. Merge unit tree into implementation tree.
+# 11. When features are obsolete/removed, toggle only IMPLEMENTED_{FEATURE} to
+#     false, remove the integration, and commit. Do not remove the unit test,
+#     it is still useful to test and maintain the obsolete feature in old
+#     releases. The test will no longer run on new releases, where the FEATURE
+#     is no longer IMPLEMENTED_{}.
+#
+# Adding tests for pre-existing features. The implementations must be detected,
+# cannot be assumed either false nor true. Then, the unit-test will be
+# automatically disabled when merged into source trees pre-dating the feature's
+# introduction.
+# eg, check that the implementation source file exists in the same directory as
+# the AC_CONFIG_SRCDIR() item above:
+# AM_CONDITIONAL([IMPLEMENTED_base64], [test -f $(dirname "$srcdir/$ac_unique_file")/base64.c])
+#
+# IMPORTANT: If you are changing an older branch, such that the "grep-ed"
+# match signature will no longer match, do not update the signature.
+# Instead, replace it with "AM_CONDITIONAL([IMPLEMENTED_xxx_Y_Z], [true])",
+# and commit it to the source tree, in the same commit as your source changes,
+# but *not* the tests repo.
+# This way, if your bug fix gets merged into another branch, the detection
+# will be updated as well, and the test suite will continue working in that
+# destination branch.
+#
+# At the end of this process, the source repo/branch (eg, "master") will contain
+# a tested implementation and the unit tests, and the test repo ("tests") will
+# contain only the unit tests, in a form that can be merged to any branch of the
+# source tree, including old releases, to backtest old code with the newest
+# tests.
+# In the unit test tree, add the following to test a feature in a backwards
+# compatible way (ie, skipping test where the feature is not implemented);
+# in tests/Makefile.am:
+#
+# if UNIT_TESTED_feature
+# SUBDIRS += unit/feature
+# endif
+
+# #################### End Feature Implementations ############################
+
+# ####################### Feature Unit Tests ##################################
+# Once a test is implemented for a feature, toggle UNIT_TESTED_{feature} to true
+# Never remove or turn UNIT_TESTED_{feature} to false after it's turned true.
+# Removing it would break old builds ("Makefile.am:xxx: UNIT_TESTED_{feature}
+# does not appear in AM_CONDITIONAL") when the test branch is merged there,
+# as would turning it false (unresolved symbols at link time).
+# In the source tree, add the following to include a feature:
+# In src/openvpn/Makefile.am
+#
+#   if UNIT_TESTED_feature
+#    openvpn_SOURCES += feature.c feature.h
+#   endif
+
+# ################### End Feature Unit Tests ##################################
 
 AC_OUTPUT(Makefile openvpn.spec config-win32.h install-win32/openvpn.nsi)
