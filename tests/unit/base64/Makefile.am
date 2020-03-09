@@ -9,7 +9,23 @@ XFAIL_TESTS =
 
 # Force base64 to be built and tested even if the build configuration don't
 # use it. If it's implemented, it gets tested.
-activation_CPPFLAGS = -DSYSHEAD_H -DNTLM
+activation_CPPFLAGS = -DSYSHEAD_H
+
+if IMPLEMENTED_base64_2_0
+activation_CPPFLAGS += -DNTLM -DENABLE_HTTP_PROXY -DIMPLEMENTATION_2_0
+else
+
+if IMPLEMENTED_base64_2_2
+activation_CPPFLAGS += -DENABLE_HTTP_PROXY -DIMPLEMENTATION_2_2
+else
+
+if IMPLEMENTED_base64_2_3
+activation_CPPFLAGS += -DENABLE_HTTP_PROXY -DIMPLEMENTATION_2_3
+else
+
+endif
+endif
+endif
 
 # TEST_SUITE_LOG=blah.log
 
