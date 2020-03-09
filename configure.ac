@@ -780,18 +780,9 @@ AS_IF([test "${enable_unit_tests}" != "no"], [
             [CMOCKA], [cmocka],,
             [AC_MSG_ERROR([cmocka (required for unit testing) not found. Install it or --disable-unit-tests])]
     )
-
-    TEST_LDFLAGS="${OPTIONAL_CRYPTO_LIBS} ${OPTIONAL_PKCS11_HELPER_LIBS}"
-    TEST_LDFLAGS="${TEST_LDFLAGS} ${OPTIONAL_LZO_LIBS} ${CMOCKA_LIBS}"
-    TEST_CFLAGS="${OPTIONAL_CRYPTO_CFLAGS} ${OPTIONAL_PKCS11_HELPER_CFLAGS}"
-    TEST_CFLAGS="${TEST_CFLAGS} ${OPTIONAL_LZO_CFLAGS}"
-    TEST_CFLAGS="${TEST_CFLAGS} -I\$(top_srcdir)/include ${CMOCKA_CFLAGS}"
 ])
 
 AC_SUBST([ENABLE_UNITTESTS])
-
-AC_SUBST([TEST_LDFLAGS])
-AC_SUBST([TEST_CFLAGS])
 
 AC_CONFIG_FILES([
 	tests/Makefile
