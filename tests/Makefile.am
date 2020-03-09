@@ -8,6 +8,7 @@
 #  Copyright (C) 2002-2010 OpenVPN Technologies, Inc. <sales@openvpn.net>
 #  Copyright (C) 2006-2012 Alon Bar-Lev <alon.barlev@gmail.com>
 #
+AUTOMAKE_OPTIONS = parallel-tests
 
 MAINTAINERCLEANFILES = \
 	$(srcdir)/Makefile.in
