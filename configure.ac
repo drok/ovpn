@@ -115,7 +115,7 @@ AC_ARG_ENABLE(password-save,
 
 AC_ARG_ENABLE(iproute2,
    [  --enable-iproute2       Enable support for iproute2],
-   AC_DEFINE(CONFIG_FEATURE_IPROUTE, 1, [enable iproute2 support])   
+   AC_DEFINE(CONFIG_FEATURE_IPROUTE, 1, [enable iproute2 support])
 )
 
 AC_ARG_ENABLE(strict,
@@ -145,23 +145,23 @@ AC_ARG_ENABLE(strict-options,
 AC_ARG_WITH(ssl-headers,
    [  --with-ssl-headers=DIR  Crypto/SSL Include files location],
    [CS_HDR_DIR="$withval"]
-   [CPPFLAGS="$CPPFLAGS -I$withval"] 
+   [CPPFLAGS="$CPPFLAGS -I$withval"]
 )
 
 AC_ARG_WITH(ssl-lib,
    [  --with-ssl-lib=DIR      Crypto/SSL Library location],
-   [LDFLAGS="$LDFLAGS -L$withval"] 
+   [LDFLAGS="$LDFLAGS -L$withval"]
 )
 
 AC_ARG_WITH(lzo-headers,
    [  --with-lzo-headers=DIR  LZO Include files location],
    [LZO_HDR_DIR="$withval"]
-   [CPPFLAGS="$CPPFLAGS -I$withval"] 
+   [CPPFLAGS="$CPPFLAGS -I$withval"]
 )
 
 AC_ARG_WITH(lzo-lib,
    [  --with-lzo-lib=DIR      LZO Library location],
-   [LDFLAGS="$LDFLAGS -L$withval"] 
+   [LDFLAGS="$LDFLAGS -L$withval"]
 )
 
 AC_ARG_WITH(ifconfig-path,
@@ -236,7 +236,7 @@ case "$target" in
 	OPENVPN_ADD_LIBS(-lgdi32)
 	OPENVPN_ADD_LIBS(-lwsock32)
 	;;
-	
+
 esac
 
 dnl Checks for programs.
@@ -392,7 +392,7 @@ dnl
 
 if test "$MEMCHECK" = "valgrind"; then
    AC_CHECKING([for valgrind tool and Header files])
-   AC_CHECK_HEADER(valgrind/memcheck.h, 
+   AC_CHECK_HEADER(valgrind/memcheck.h,
         [
 	    AC_DEFINE(USE_VALGRIND, 1, [Use valgrind memory debugging library])
 	    CFLAGS="-g -fno-inline"
@@ -433,7 +433,7 @@ dnl
 
 if test "$MEMCHECK" = "dmalloc"; then
    AC_CHECKING([for dmalloc Library and Header files])
-   AC_CHECK_HEADER(dmalloc.h, 
+   AC_CHECK_HEADER(dmalloc.h,
         [AC_CHECK_LIB(dmalloc, malloc,
 	    [
                if test "$PTHREAD" = "yes"; then
@@ -586,7 +586,7 @@ if test "$MANAGEMENT" = "yes"; then
    AC_DEFINE(ENABLE_MANAGEMENT, 1, [Enable management server capability])
 fi
 
-dnl enable socks 
+dnl enable socks
 if test "$SOCKS" = "yes"; then
    AC_DEFINE(ENABLE_SOCKS, 1, [Enable Socks proxy support])
 fi
@@ -718,6 +718,7 @@ AM_CONDITIONAL([TREE_VERSION_FUTURE_EXAMPLE], [test "$tree_structure_version" = 
 # SUBDIRS += unit/feature
 # endif
 
+AM_CONDITIONAL([IMPLEMENTED_base64], [test -f $(dirname "$srcdir/$ac_unique_file")/base64.c])
 # #################### End Feature Implementations ############################
 
 # ####################### Feature Unit Tests ##################################
@@ -733,6 +734,10 @@ AM_CONDITIONAL([TREE_VERSION_FUTURE_EXAMPLE], [test "$tree_structure_version" = 
 #    openvpn_SOURCES += feature.c feature.h
 #   endif
 
+AM_COND_IF([IMPLEMENTED_base64],
+    [AC_CONFIG_FILES(tests/unit/base64/Makefile) implemented=yes])
+AM_CONDITIONAL([UNIT_TESTED_base64], [test "$implemented" = "yes" && unset implemented])
+
 # ################### End Feature Unit Tests ##################################
 
 AC_ARG_ENABLE(
@@ -740,7 +745,7 @@ AC_ARG_ENABLE(
      [AS_HELP_STRING([--disable-unit-tests],
                      [Disables building and running the unit tests suite. By default, the code enabled by configuration is tested.])
 AS_HELP_STRING([--enable-unit-tests=all],
-                     [Enables the full-test suite. 
+                     [Enables the full-test suite.
                       Requires all possible dependencies to be installed
                       (even unused libraries), and tests all implemented code.
                       Mainly useful to the maintainers.])

@@ -13,3 +13,12 @@ AUTOMAKE_OPTIONS = parallel-tests
 MAINTAINERCLEANFILES = \
 	$(srcdir)/Makefile.in
 
+SUBDIRS =
+
+if ENABLE_UNITTESTS
+
+if UNIT_TESTED_base64
+SUBDIRS += unit/base64
+endif
+
+endif
