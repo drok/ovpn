@@ -735,13 +735,6 @@ AM_CONDITIONAL([TREE_VERSION_FUTURE_EXAMPLE], [test "$tree_structure_version" = 
 
 # ################### End Feature Unit Tests ##################################
 
-VENDOR_SRC_ROOT="\$(abs_top_srcdir)/vendor/"
-VENDOR_DIST_ROOT="\$(abs_top_builddir)/vendor/dist"
-VENDOR_BUILD_ROOT="\$(abs_top_builddir)/vendor/.build"
-AC_SUBST([VENDOR_SRC_ROOT])
-AC_SUBST([VENDOR_BUILD_ROOT])
-AC_SUBST([VENDOR_DIST_ROOT])
-
 AC_ARG_ENABLE(
      [unit-tests],
      [AS_HELP_STRING([--disable-unit-tests],
@@ -767,7 +760,6 @@ AS_IF([test "${enable_unit_tests}" != "no"], [
     )
 ])
 
-AC_SUBST([ENABLE_UNITTESTS])
 
 AC_CONFIG_FILES([
 	tests/Makefile
