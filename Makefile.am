@@ -92,6 +92,7 @@ openvpn_SOURCES = \
 	tun.c tun.h
 
 LDADD = @LIBOBJS@
+SUBDIRS = vendor tests
 
 man_MANS = openvpn.8
 
