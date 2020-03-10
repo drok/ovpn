@@ -55,8 +55,6 @@ AM_CONDITIONAL([GIT_CHECKOUT], [test "${GIT_CHECKOUT}" = "yes"])
 AC_CONFIG_FILES([
     Makefile 
     tests/Makefile
-        tests/unit_tests/Makefile
-        tests/unit_tests/example_test/Makefile
 ])
 
 # ######################## Tree-Structure Versioning ###########################
