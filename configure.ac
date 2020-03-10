@@ -763,8 +763,6 @@ AS_IF([test "${enable_unit_tests}" != "no"], [
 
 AC_CONFIG_FILES([
 	tests/Makefile
-        tests/unit_tests/Makefile
-        tests/unit_tests/example_test/Makefile
 ])
 
 AC_OUTPUT
