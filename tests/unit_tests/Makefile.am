@@ -1,3 +1,5 @@
 AUTOMAKE_OPTIONS = foreign
 
-SUBDIRS = example_test plugins
+if CMOCKA_INITIALIZED
+SUBDIRS = example_test plugins openvpn
+endif
