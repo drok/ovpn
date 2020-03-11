@@ -759,9 +759,20 @@ AC_SUBST([VENDOR_DIST_ROOT])
 AC_ARG_ENABLE(
      [unit-tests],
      [AS_HELP_STRING([--disable-unit-tests],
-                     [Disables building and running the unit tests suite])]
+                     [Disables building and running the unit tests suite. By default, only
+                     the package configuration is tested.])
+AS_HELP_STRING([--enable-unit-tests=all],
+                     [Enables the full-test suite. 
+                      Requires all possible dependencies to be installed
+                      (even unused libraries), and tests all implemented code.
+                      Mainly useful to the maintainers.])]
 )
+
 AM_CONDITIONAL([ENABLE_UNITTESTS], [test "${enable_unit_tests}" != "no"])
+AM_CONDITIONAL([ENABLE_UNITTESTS_ALL], [test "${enable_unit_tests}" = "all"])
+# Influential variables: preprocessor and compile flags for all tests.
+AC_ARG_VAR([TEST_CPPFLAGS], [Preprocessor flags applied to all C unit tests])
+AC_ARG_VAR([TEST_CFLAGS], [Compiler flags applied to all C unit tests])
 
 AS_IF([test "${enable_unit_tests}" != "no"], [
     # Check if cmocka is available - needed for unit testing
