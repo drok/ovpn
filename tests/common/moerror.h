@@ -135,9 +135,16 @@ nonfatal(const unsigned int err)
     return err & M_FATAL ? (err ^ M_FATAL) | M_NONFATAL : err;
 }
 
-#if !defined(NO_CMOCKA_MEMCHECK)
+#if false && !defined(NO_CMOCKA_MEMCHECK)
 /** Memory leak and buffer over/underflow checking with cmocka */
-/*
+
+/* It is disabled because both 1.1.0 and 1.1.1 have buggy test_realloc()
+ * implementations.
+ * TODO: Find out what's the minimum cmocka version that works with realloc.
+ * Alternately, find another lightweight memory checking to use instead of
+ * cmocka for package-builder use.
+ */
+/* 
  * WARNING: cmocka may flag red-herrings.
  *
  * This naive implementation of memory checking triggers false positives, where
@@ -158,9 +165,10 @@ nonfatal(const unsigned int err)
  * libraries. They may provide a workaround, or a bug report to the broken lib
  * maintainers. Disabling this MEMCHECK will help keep that bug hidden.
  */
-#define malloc test_malloc
-#define calloc test_calloc
-#define free   test_free
+#define malloc  test_malloc
+#define calloc  test_calloc
+#define realloc test_realloc
+#define free	test_free
 #endif
 
 #define out_of_memory() assert_true (0)
