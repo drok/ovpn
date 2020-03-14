@@ -399,7 +399,7 @@ dont_mute (unsigned int flags)
 void
 assert_failed (const char *filename, int line, const char *text)
 {
-  msg (M_FATAL, "Assertion failed at %s:%d (%s)", filename, line, text);
+  msg (M_NONFATAL, "Assertion failed at %s:%d (%s)", filename, line, text);
 }
 
 /*

@@ -210,9 +210,30 @@ const char *msg_flags_string (const unsigned int flags, struct gc_arena *gc);
  */
 FILE *msg_fp(const unsigned int flags);
 
-/* Fatal logic errors */
-#define ASSERT(x) do { if (!(x)) assert_failed(__FILE__, __LINE__, #x); } while (false)
+/* Fatal logic errors, ie bug detection */
+#if !defined (NDEBUG)
+#if defined(_MSC_VER)
+#include <intrin.h>
+#define ASSERT(x) do { \
+        if (!(x)) { \
+            assert_failed(__FILE__, __LINE__, #x); \
+            __debugbreak(); \
+        } \
+} while (false)
+#else
+#include <stdlib.h> /* for abort */
+#define ASSERT(x) do { \
+        if (!(x)) { \
+            assert_failed(__FILE__, __LINE__, #x); \
+            abort(); \
+        } \
+    } while (false)
+#endif
+#else
+#define ASSERT(x) do { (void)sizeof(x); } while(0) 
+#endif
 
+#define HARNESS_ASSERT(x) ASSERT(x)
 void assert_failed (const char *filename, int line, const char *text);
 
 #ifdef ENABLE_DEBUG
