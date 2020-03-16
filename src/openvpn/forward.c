@@ -29,6 +29,7 @@
 #endif
 
 #include "syshead.h"
+#include "quirks.h"
 
 #include "forward.h"
 #include "init.h"
@@ -801,7 +802,12 @@ process_incoming_link (struct context *c)
       if (!link_socket_verify_incoming_addr (&c->c2.buf, lsi, &c->c2.from))
 	link_socket_bad_incoming_addr (&c->c2.buf, lsi, &c->c2.from);
 
+#if defined (UNRELIABLE_RELIABLE_V2)
+WORKAROUND(c, UNRELIABLE_RELIABLE)
+  {
       c->c2.max_recv_size_local = max_int (c->c2.original_recv_size, c->c2.max_recv_size_local);
+  }
+#endif
 
 #ifdef ENABLE_CRYPTO
 #ifdef ENABLE_SSL
