@@ -3230,6 +3230,9 @@ tls_pre_decrypt (struct tls_multi *multi,
                               }
                           }
                         ks->rec_reliable->packet_id = params;
+
+                        /* Start PMTU discovery */
+                        plpmtud_start(&multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state);
                       }
                     else
                       {
@@ -3257,8 +3260,6 @@ tls_pre_decrypt (struct tls_multi *multi,
 		       print_link_socket_actual (from, &gc),
 		       session_id_print (&sid, &gc),
                        got_mtu ? "link-mtu" : "pid", LINK_PARAM_MTU(params));
-                  /* should be reliable_pmtud_start */
-                  plpmtud_start(&multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state);
 
 		  new_link = true;
 		  i = TM_ACTIVE;
@@ -3437,13 +3438,13 @@ tls_pre_decrypt (struct tls_multi *multi,
                 {
                   /* Previous Path MTU size */
                   int orig_mtu = EXPANDED_SIZE (frame) +
-                                 DATA_ENCAPSULATION(frame);
+                                 DATA_ENCAPSULATION_FIXME(frame);
 
 
                   if (mtu != orig_mtu)
                     {
                       frame_set_mtu_dynamic (frame,
-                             mtu - DATA_ENCAPSULATION(frame), 0);
+                             mtu - DATA_ENCAPSULATION_FIXME(frame), 0);
 
                       msg (D_MTU_DEBUG, "Realloc send buffers for new MTU %d -> %d",
                               orig_mtu, mtu);
