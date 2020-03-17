@@ -51,9 +51,11 @@
                                  *   be stored in one \c reliable_ack
                                  *   structure. */
 
-#define RELIABLE_CAPACITY 8	/**< The maximum number of packets that
-                                 *   the reliability layer for one VPN
-                                 *   tunnel in one direction can store. */
+/*
+ * Define number of buffers for send and receive in the reliability layer.
+ */
+#define RELIABLE_N_SEND_BUFFERS  4
+#define RELIABLE_N_REC_BUFFERS   8
 
 /**
  * The acknowledgment structure in which packet IDs are stored for later
@@ -93,18 +95,16 @@ struct send_reliable_entry
 
 struct send_reliable
 {
-  int size;
   interval_t initial_timeout;
   packet_id_type packet_id;
   int offset;
-  struct send_reliable_entry array[RELIABLE_CAPACITY];
+  struct send_reliable_entry array[RELIABLE_N_SEND_BUFFERS];
 };
 
 struct rec_reliable
 {
-  int size;
   packet_id_type packet_id;
-  struct rec_reliable_entry array[RELIABLE_CAPACITY];
+  struct rec_reliable_entry array[RELIABLE_N_REC_BUFFERS];
 };
 
 /**************************************************************************/
@@ -201,10 +201,8 @@ bool reliable_ack_write (struct reliable_ack *ack,
  *     stored.
  * @param offset The size of reserved space at the beginning of the
  *     buffers to allow efficient header prepending.
- * @param array_size The number of packets that this reliable
- *     structure can store simultaneously.
  */
-void reliable_send_init (struct send_reliable *rel, int buf_size, int offset, int array_size);
+void reliable_send_init (struct send_reliable *rel, int buf_size, int offset);
 
 /**
  * Initialize a rec_reliable structure.
@@ -212,12 +210,8 @@ void reliable_send_init (struct send_reliable *rel, int buf_size, int offset, in
  * @param rel The rec_reliable structure to initialize.
  * @param buf_size The size of the buffers in which packets will be
  *     stored.
- * @param offset The size of reserved space at the beginning of the
- *     buffers to allow efficient header prepending.
- * @param array_size The number of packets that this reliable
- *     structure can store simultaneously.
  */
-void reliable_rec_init (struct rec_reliable *rel, int buf_size, int array_size);
+void reliable_rec_init (struct rec_reliable *rel, int buf_size);
 
 /**
  * Free allocated memory associated with a send_reliable structure.

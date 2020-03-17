@@ -283,15 +283,14 @@ reliable_ack_get_frame_extra(int n_acks)
  */
 
 void
-reliable_send_init (struct send_reliable *rel, int buf_size, int offset, int array_size)
+reliable_send_init (struct send_reliable *rel, int buf_size, int offset)
 {
   int i;
 
   CLEAR (*rel);
-  ASSERT (array_size > 0 && array_size <= RELIABLE_CAPACITY);
-  rel->size = array_size;
+
   rel->offset = offset;
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       struct send_reliable_entry *e = &rel->array[i];
       e->buf = alloc_buf (buf_size);
@@ -300,14 +299,13 @@ reliable_send_init (struct send_reliable *rel, int buf_size, int offset, int arr
 }
 
 void
-reliable_rec_init (struct rec_reliable *rel, int buf_size, int array_size)
+reliable_rec_init (struct rec_reliable *rel, int buf_size)
 {
   int i;
 
   CLEAR (*rel);
-  ASSERT (array_size > 0 && array_size <= RELIABLE_CAPACITY);
-  rel->size = array_size;
-  for (i = 0; i < rel->size; ++i)
+
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       struct rec_reliable_entry *e = &rel->array[i];
       e->buf = alloc_buf (buf_size);
@@ -319,7 +317,7 @@ void
 reliable_send_free (struct send_reliable *rel)
 {
   int i;
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       struct send_reliable_entry *e = &rel->array[i];
       free_buf (&e->buf);
@@ -330,7 +328,7 @@ void
 reliable_rec_free (struct rec_reliable *rel)
 {
   int i;
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       struct rec_reliable_entry *e = &rel->array[i];
       free_buf (&e->buf);
@@ -341,7 +339,7 @@ void
 reliable_realloc (struct send_reliable *rel, int buf_size)
 {
   int i;
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       realloc_buf(&rel->array[i].buf, buf_size);
     }
@@ -352,7 +350,7 @@ bool
 reliable_empty (const struct send_reliable *rel)
 {
   int i;
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       const struct send_reliable_entry *e = &rel->array[i];
       if (e->active)
@@ -369,7 +367,7 @@ reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack)
   for (i = 0; i < ack->len; ++i)
     {
       packet_id_type pid = ack->packet_id[i];
-      for (j = 0; j < rel->size; ++j)
+      for (j = 0; j < SIZE(rel->array); ++j)
 	{
 	  struct send_reliable_entry *e = &rel->array[j];
 	  if (e->active && e->packet_id == pid)
@@ -402,7 +400,7 @@ reliable_print_send_ids (const struct send_reliable *rel, struct gc_arena *gc)
   int i;
 
   buf_printf (&out, "[" packet_id_format "]", (packet_id_print_type)rel->packet_id);
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       const struct send_reliable_entry *e = &rel->array[i];
       if (e->active)
@@ -418,7 +416,7 @@ reliable_print_rec_ids (const struct rec_reliable *rel, struct gc_arena *gc)
   int i;
 
   buf_printf (&out, "[" packet_id_format "]", (packet_id_print_type)rel->packet_id);
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       const struct rec_reliable_entry *e = &rel->array[i];
       if (e->active)
@@ -433,7 +431,7 @@ reliable_can_get (const struct rec_reliable *rel)
 {
   struct gc_arena gc = gc_new ();
   int i;
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       const struct rec_reliable_entry *e = &rel->array[i];
       if (!e->active)
@@ -452,7 +450,7 @@ reliable_not_replay (const struct rec_reliable *rel, packet_id_type id)
   int i;
   if (reliable_pid_min (id, rel->packet_id))
     goto bad;
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       const struct rec_reliable_entry *e = &rel->array[i];
       if (e->active && e->packet_id == id)
@@ -473,7 +471,7 @@ reliable_wont_break_sequentiality (const struct rec_reliable *rel, packet_id_typ
 {
   struct gc_arena gc = gc_new ();
 
-  const int ret = reliable_pid_in_range2 (id, rel->packet_id, rel->size);
+  const int ret = reliable_pid_in_range2 (id, rel->packet_id, SIZE(rel->array));
 
   if (!ret)
     {
@@ -481,7 +479,7 @@ reliable_wont_break_sequentiality (const struct rec_reliable *rel, packet_id_typ
 	   (packet_id_print_type)id, reliable_print_rec_ids (rel, &gc));
     }
 
-  dmsg (D_REL_DEBUG, "ACK RWBS rel->size=%d rel->packet_id=%08x id=%08x ret=%d\n", rel->size, rel->packet_id, id, ret);
+  dmsg (D_REL_DEBUG, "ACK RWBS rel->size=%d rel->packet_id=%08x id=%08x ret=%d\n", SIZE(rel->array), rel->packet_id, id, ret);
 
   gc_free (&gc);
   return ret;
@@ -492,7 +490,7 @@ struct buffer *
 reliable_get_rec_buf (struct rec_reliable *rel)
 {
   int i;
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       struct rec_reliable_entry *e = &rel->array[i];
       if (!e->active)
@@ -508,7 +506,7 @@ struct buffer *
 reliable_get_send_buf (struct send_reliable *rel)
 {
   int i;
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       struct send_reliable_entry *e = &rel->array[i];
       if (!e->active)
@@ -530,7 +528,7 @@ reliable_get_buf_output_sequenced (struct send_reliable *rel)
   struct buffer *ret = NULL;
 
   /* find minimum active packet_id */
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       const struct send_reliable_entry *e = &rel->array[i];
       if (e->active)
@@ -555,7 +553,7 @@ struct buffer *
 reliable_get_buf_sequenced (struct rec_reliable *rel)
 {
   int i;
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       struct rec_reliable_entry *e = &rel->array[i];
       if (e->active && e->packet_id == rel->packet_id)
@@ -571,7 +569,7 @@ void reliable_renumber (struct send_reliable *rel, int offset)
   int i;
   packet_id_type net_pid;
 
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       struct send_reliable_entry *e = &rel->array[i];
       if (e->active)
@@ -594,7 +592,7 @@ reliable_can_send (const struct send_reliable *rel)
   struct gc_arena gc = gc_new ();
   int i;
   int n_active = 0, n_current = 0;
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       const struct send_reliable_entry *e = &rel->array[i];
       if (e->active)
@@ -621,7 +619,7 @@ reliable_unique_retry (struct send_reliable *rel, time_t retry)
   int i;
   while (true)
     {
-      for (i = 0; i < rel->size; ++i)
+      for (i = 0; i < SIZE(rel->array); ++i)
 	{
 	  struct send_reliable_entry *e = &rel->array[i];
 	  if (e->active && e->next_try == retry)
@@ -643,7 +641,7 @@ reliable_send (struct send_reliable *rel, int *opcode)
   struct send_reliable_entry *best = NULL;
   const time_t local_now = now;
 
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       struct send_reliable_entry *e = &rel->array[i];
       if (e->active && local_now >= e->next_try)
@@ -681,7 +679,7 @@ reliable_send_timeout (const struct send_reliable *rel)
   int i;
   const time_t local_now = now;
 
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       const struct send_reliable_entry *e = &rel->array[i];
       if (e->active)
@@ -715,7 +713,7 @@ reliable_mark_active_incoming (struct rec_reliable *rel, struct buffer *buf,
 			       packet_id_type pid)
 {
   int i;
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       struct rec_reliable_entry *e = &rel->array[i];
       if (buf == &e->buf)
@@ -743,7 +741,7 @@ void
 reliable_mark_active_outgoing (struct send_reliable *rel, struct buffer *buf, int opcode)
 {
   int i;
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       struct send_reliable_entry *e = &rel->array[i];
       if (buf == &e->buf)
@@ -770,7 +768,7 @@ void
 reliable_mark_deleted (struct rec_reliable *rel, struct buffer *buf, bool inc_pid)
 {
   int i;
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       struct rec_reliable_entry *e = &rel->array[i];
       if (buf == &e->buf)
@@ -807,7 +805,7 @@ reliable_debug_print (const struct send_reliable *rel, char *desc)
   printf ("  initial_timeout=%d\n", (int)rel->initial_timeout);
   printf ("  packet_id=" packet_id_format "\n", rel->packet_id);
   printf ("  now=" time_format "\n", now);
-  for (i = 0; i < rel->size; ++i)
+  for (i = 0; i < SIZE(rel->array); ++i)
     {
       const struct send_reliable_entry *e = &rel->array[i];
       if (e->active)
