@@ -803,7 +803,7 @@ process_incoming_link (struct context *c)
 	link_socket_bad_incoming_addr (&c->c2.buf, lsi, &c->c2.from);
 
 #if defined (UNRELIABLE_RELIABLE_V2)
-WORKAROUND(c, UNRELIABLE_RELIABLE)
+WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
   {
       c->c2.max_recv_size_local = max_int (c->c2.original_recv_size, c->c2.max_recv_size_local);
   }
