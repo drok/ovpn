@@ -18,27 +18,22 @@ activation_CPPFLAGS = -DVERIFY_ALIGNMENT
 
 if IMPLEMENTED_buffer_2_0
 activation_CPPFLAGS += -DIMPLEMENTATION_2_0
-else
+endif
 
 if IMPLEMENTED_buffer_2_2
 activation_CPPFLAGS += -DIMPLEMENTATION_2_2
-else
+endif
 
 if IMPLEMENTED_buffer_2_3
 activation_CPPFLAGS += -DIMPLEMENTATION_2_3
-else
+endif
 
 if IMPLEMENTED_buffer_2_4
 activation_CPPFLAGS += -DIMPLEMENTATION_2_4
-else
+endif
 
 if IMPLEMENTED_buffer_2_5
 activation_CPPFLAGS += -DIMPLEMENTATION_2_5
-
-endif
-endif
-endif
-endif
 endif
 
 # TEST_SUITE_LOG=blah.log

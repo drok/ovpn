@@ -13,18 +13,14 @@ activation_CPPFLAGS = -DSYSHEAD_H
 
 if IMPLEMENTED_base64_2_0
 activation_CPPFLAGS += -DNTLM -DENABLE_HTTP_PROXY -DIMPLEMENTATION_2_0
-else
+endif
 
 if IMPLEMENTED_base64_2_2
 activation_CPPFLAGS += -DENABLE_HTTP_PROXY -DIMPLEMENTATION_2_2
-else
+endif
 
 if IMPLEMENTED_base64_2_3
 activation_CPPFLAGS += -DENABLE_HTTP_PROXY -DIMPLEMENTATION_2_3
-else
-
-endif
-endif
 endif
 
 # TEST_SUITE_LOG=blah.log

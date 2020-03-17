@@ -22,13 +22,10 @@ activation_CPPFLAGS =
 
 if IMPLEMENTED_tls_crypt_2_4
 activation_CPPFLAGS += -DIMPLEMENTATION_2_4
-else
+endif
 
 if IMPLEMENTED_tls_crypt_2_5
 activation_CPPFLAGS += -DIMPLEMENTATION_2_5
-else
-
-endif
 endif
 
 # TEST_SUITE_LOG=blah.log
