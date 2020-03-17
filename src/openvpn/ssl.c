@@ -3429,7 +3429,24 @@ tls_pre_decrypt (struct tls_multi *multi,
 		       "TLS Error: reading acknowledgement record from packet");
 		  goto error;
 		}
-	      reliable_send_purge (ks->send_reliable, &send_ack);
+
+              int mtu = reliable_send_purge (ks->send_reliable, &send_ack);
+	      if (mtu)
+                {
+                  /* Previous Path MTU size */
+                  int orig_mtu = EXPANDED_SIZE (frame);
+
+
+                  if (mtu != orig_mtu)
+                    {
+                      frame_set_mtu_dynamic (frame, mtu, 0);
+
+                      msg (D_MTU_DEBUG, "Realloc send buffers for new MTU %d -> %d",
+                              orig_mtu, mtu);
+                      realloc_buf(&ks->ack_write_buf, BUF_SIZE (frame));
+                      reliable_realloc(ks->send_reliable, BUF_SIZE (frame));
+                    }
+                }
 	    }
 
 	    if (op != P_ACK_V1 && reliable_can_get (ks->rec_reliable))
