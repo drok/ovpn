@@ -1219,6 +1219,7 @@ process_outgoing_link (struct context *c)
                    c->c2.tls_multi->tls_not_sync = true;
                 }
               /* lost probe is expected and handled, return write complete */
+              buf_reset (&c->c2.to_link);
               size = BLEN(&c->c2.to_link);
             }
 

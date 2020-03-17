@@ -174,7 +174,7 @@ bool reliable_ack_read (struct reliable_ack *ack,
  * @li False, if Path MTU discovery is still active.
  */
 int reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack,
-                         const struct frame *frame);
+                         struct frame *frame);
 
 /**
  * Remove lost packets from a reliable structure. Used for PMTU discovery.

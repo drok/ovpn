@@ -384,7 +384,6 @@ reliable_send_lost (struct send_reliable *rel, struct buffer *buf,
           ASSERT (e->active == REL_PMTUD_PROBE);
           done = plpmtud_lostprobe (&rel->pmtud_state, e->packet_id,
                  buf->len + LINK_ENCAPSULATION_OVERHEAD_FIXME(frame));
-          buf_init (buf, TUN_LINK_DELTA(frame));
           /* only ACKED buffers can be used as PROBE, revert to ack
            when lost, so they can be reused for another probe */
           e->active = REL_ACKED;
@@ -397,7 +396,7 @@ reliable_send_lost (struct send_reliable *rel, struct buffer *buf,
 /* del acknowledged items from send buf */
 int
 reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack,
-                     const struct frame *frame)
+                     struct frame *frame)
 {
   int i, j;
   int ret = 0;
@@ -412,6 +411,7 @@ reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack,
               reliable_update_rtt(rel, e);
               if (e->active == REL_PMTUD_PROBE)
                 {
+                  unsigned int pmtu;
 //                  ASSERT (e->buf.offset == 0 && "Frame headroom calculation is exact");
                   /* e->buf does not contain the auth data added by the auth layer in
                    * write_control_auth(), but contains the packet_id added by
@@ -419,8 +419,10 @@ reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack,
                    * compensate by adding to the acked size the IP, UDP and AUTH
                    * layer bytes, but not the packet_id
                    */
-                  ret = plpmtud_ack(&rel->pmtud_state, e->packet_id,
+                  pmtu = plpmtud_ack(&rel->pmtud_state, e->packet_id,
                                     e->buf.len + RELIABLE_ENCAPSULATION_FIXME(f,0));
+                  frame_set_mtu_dynamic (frame, pmtu, 0);
+                  reliable_realloc(rel, BUF_SIZE (frame));
                 }
 	      dmsg (D_REL_DEBUG,
 		   "ACK received for pid %s" packet_id_format ", deleting from send buffer",
@@ -572,7 +574,7 @@ reliable_get_buf_output_sequenced (struct send_reliable *rel)
 
       if (e->active >= REL_ACTIVE)
 	{
-          ASSERT (rel->packet_id - e->packet_id >= SIZE(rel->array) &&
+          ASSERT (rel->packet_id - e->packet_id <= SIZE(rel->array) &&
               "No packets older than RELIABLE_N_SEND_BUFFERS can linger in the resend queue");
           if (rel->packet_id - e->packet_id == SIZE(rel->array))
             return NULL;
@@ -585,7 +587,7 @@ reliable_get_buf_output_sequenced (struct send_reliable *rel)
            * This leaves the other, older ACKED buffers available for reliable
            * traffic.
            */
-          if (rel->packet_id - e->packet_id < freshest_ack_age)
+          if (rel->packet_id - e->packet_id <= freshest_ack_age)
             {
               ret = &e->buf;
               freshest_ack_age = rel->packet_id - e->packet_id;
