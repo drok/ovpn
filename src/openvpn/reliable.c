@@ -371,6 +371,31 @@ reliable_update_rtt(struct send_reliable *rel, const struct send_reliable_entry 
   rel->rtt = rtt.tv_sec + (rtt.tv_usec ? 1 : 0);
 }
 
+bool
+reliable_send_lost (struct send_reliable *rel, struct buffer *buf,
+                    const struct frame *frame)
+{
+  int i;
+  bool done = false;
+  for (i = 0; i < SIZE(rel->array); ++i)
+    {
+      struct send_reliable_entry *e = &rel->array[i];
+      if (buf->data == e->buf.data)
+	{
+          /* In this version of openvpn, only probes can be lost. */
+          ASSERT (e->active == REL_PMTUD_PROBE);
+          done = plpmtud_lostprobe (&rel->pmtud_state, e->packet_id,
+                            buf->len + buf->offset + CONTROL_FRAME_OVERHEAD(frame));
+          buf_init (buf, TUN_LINK_DELTA(frame));
+          /* only ACKED buffers can be used as PROBE, revert to ack
+           when lost, so they can be reused for another probe */
+          e->active = REL_ACKED;
+          return done;
+	}
+    }
+  ASSERT (0 && "Cannot lose an unknown buffer");
+}
+
 /* del acknowledged items from send buf */
 int
 reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack)
