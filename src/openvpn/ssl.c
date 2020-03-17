@@ -3436,12 +3436,14 @@ tls_pre_decrypt (struct tls_multi *multi,
 	      if (mtu)
                 {
                   /* Previous Path MTU size */
-                  int orig_mtu = EXPANDED_SIZE (frame);
+                  int orig_mtu = EXPANDED_SIZE (frame) +
+                                 DATA_ENCAPSULATION(frame);
 
 
                   if (mtu != orig_mtu)
                     {
-                      frame_set_mtu_dynamic (frame, mtu, 0);
+                      frame_set_mtu_dynamic (frame,
+                             mtu - DATA_ENCAPSULATION(frame), 0);
 
                       msg (D_MTU_DEBUG, "Realloc send buffers for new MTU %d -> %d",
                               orig_mtu, mtu);
