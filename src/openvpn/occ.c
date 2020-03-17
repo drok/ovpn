@@ -220,6 +220,9 @@ check_send_occ_msg_dowork (struct context *c)
   size_t payload;
 
   c->c2.buf = c->c2.buffers->aux_buf;
+  ASSERT (buf_init (&c->c2.buf, frame_get_data_headroom (&c->c2.frame)));
+  ASSERT (buf_safe (&c->c2.buf, MAX_RW_SIZE_TUN (&c->c2.frame)));
+  ASSERT (buf_write (&c->c2.buf, occ_magic, OCC_STRING_SIZE));
 
   bool success = buf_init (&c->c2.buf, frame_get_data_comp_headroom (&c->c2.frame));
   ASSERT (success && "Initialized OCC buffer successfully");

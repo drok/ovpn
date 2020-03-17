@@ -119,6 +119,12 @@ openvpn_openvpn_SOURCES = \
 	openvpn/win32.h openvpn/win32.c \
 	openvpn/cryptoapi.h openvpn/cryptoapi.c
 
+if UNIT_TESTED_rfc4821
+# Do not include the RFC 4821 implementation unless it's unit-tested.
+openvpn_openvpn_SOURCES += \
+	openvpn/rfc4821.c openvpn/rfc4821.h
+endif
+
 if GIT_CHECKOUT
 openvpn_openvpn_SOURCES += \
 	../config-version.h

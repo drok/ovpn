@@ -2360,6 +2360,7 @@ tls_process (struct tls_multi *multi,
 	     struct tls_session *session,
 	     struct buffer *to_link,
 	     struct link_socket_actual **to_link_addr,
+             struct frame *frame,
 	     struct link_socket_info *to_link_socket_info,
 	     interval_t *wakeup)
 {
@@ -2562,7 +2563,7 @@ tls_process (struct tls_multi *multi,
                   // send in loop or break/return;
                   // multi_set_pending(queue, this);
 
-                  multi->tls_not_sync = reliable_can_send (ks->send_reliable);
+                  multi->tls_not_sync = reliable_can_send (ks->send_reliable, frame);
                   dmsg (D_TLS_DEBUG, "Reliable -> TCP/UDP");
                   break;
                 }
@@ -2775,10 +2776,23 @@ tls_process (struct tls_multi *multi,
                    */
                   buf_init(buf, frame_get_control_headroom(multi->opt.frame, acks_to_be_sent));
 
- 
+  
+                  /* As client in S_GOT_KEY, we must send a turnaround barrier
+                   * for the server to process our key-exchange ACK before our
+                   * PUSH_REQUEST. Processing our ACK means the server will
+                   * fetch our PUSH_REPLY data from its client-connect script,
+                   * Otherwise, if the PUSH_REQUEST arrives before our 
+                   * key exchange ACK, the server drops it, because the
+                   * connection is not considered established yet.
+                   * A turnaround barrier is anything that delivers our key
+                   * exchange ACK and is not a PUSH_REQUEST, but is guaranteed
+                   * to be seen before the PUSH_REQUEST. Ie, a P_CONTROL with
+                   * the exchange ACK as aggregate. If we have nothing to send,
+                   * a P_CONTROL with no data will do.
+                   */
 		  int status = key_state_read_ciphertext (
                     &ks->ks_ssl, buf,
-                    frame_get_control_payload_room(multi->opt.frame, acks_to_be_sent));
+                    frame_get_control_payload_room(&multi->opt.frame, acks_to_be_sent));
 
 		  if (status == -1)
 		    {
@@ -3052,7 +3066,11 @@ bool
 tls_pre_decrypt (struct tls_multi *multi,
 		 const struct link_socket_actual *from,
 		 struct buffer *buf,
+<<<<<<< HEAD
          struct quirks *bugfixes,
+=======
+                 struct quirks *bugfixes,
+>>>>>>> 377dd2f... Fixup Hard reset nego; implements quirks instead of link-mtu
 		 struct crypto_options *opt)
 {
   struct gc_arena gc = gc_new ();

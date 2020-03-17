@@ -29,7 +29,6 @@
 #endif
 
 #include "syshead.h"
-#include "quirks.h"
 
 #include "win32.h"
 #include "init.h"
@@ -608,7 +607,7 @@ init_static (void)
   }
 #endif
 
-  update_time ();
+  time_init ();
   srand (now); /* pseudorandom data used to fill MTU probe packets */
 
 #ifdef ENABLE_CRYPTO
@@ -3354,9 +3353,6 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
   const bool child = (c->mode == CM_CHILD_TCP || c->mode == CM_CHILD_UDP);
   int link_socket_mode = LS_MODE_DEFAULT;
 
-  /* Bug Maintenance */
-  c->c2.has_bugfixes_v2 = 0 BUGFIXES_V2(DEFINE_BITMAP);
-
   /* init garbage collection level */
   gc_init (&c->c2.gc);
 
@@ -3484,9 +3480,6 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
 
   /* initialize MTU variables */
   do_init_frame (c);
-
-  /* initialize TLS MTU variables */
-  do_init_frame_tls (c);
 
   /* init workspace buffers whose size is derived from frame size */
   if (c->mode == CM_P2P || c->mode == CM_CHILD_TCP)

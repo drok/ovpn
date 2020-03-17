@@ -209,9 +209,6 @@ connection_established_dowork (struct context *c)
 	      do_up (c, false, 0);
 	    }
 
-  /* set flag so we don't get called again */
-  c->c2.connection_established_flag = true;
-
 #if defined(WORKAROUND_UNRELIABLE_RELIABLE)
   /* Initialize Path MTU Discovery timer */
   event_timeout_init (&c->c2.pmtud_interval, PMTUD_INTERVAL, 0);
@@ -223,6 +220,9 @@ connection_established_dowork (struct context *c)
    */
   check_pmtud (c);
 #endif
+
+  /* set flag so we don't get called again */
+  c->c2.connection_established_flag = true;
 }
 
 /*
@@ -574,7 +574,11 @@ process_coarse_timers (struct context *c)
 
   /* Should we ping the remote? */
   check_ping_send (c);
+<<<<<<< HEAD
 
+=======
+  
+>>>>>>> 377dd2f... Fixup Hard reset nego; implements quirks instead of link-mtu
   /* Should we do Path MTU Discovery? */
   check_pmtud (c);
 }
@@ -825,7 +829,9 @@ WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
 	   * and return false.
 	   */
           is_control_msg = tls_pre_decrypt (c->c2.tls_multi, &c->c2.from,
-                                            &c->c2.buf, &c->c2.crypto_options);
+                                            &c->c2.buf, 
+                                            &c->c2.bugfixes,
+                                            &c->c2.crypto_options);
 	}
 #if P2MP_SERVER
       /*
@@ -1272,8 +1278,13 @@ process_outgoing_link (struct context *c)
 	  }
 
           /* Check return status */
+<<<<<<< HEAD
           check_status (size,
             c->c2.to_link.ip_pmtudisc == BUF_PMTUDISC_DO ? "pmtu-probe" : "write",
+=======
+          check_status (size, 
+            c->c2.to_link.ip_pmtudisc == BUF_PMTUDISC_DO ? "pmtu-probe" : "write", 
+>>>>>>> 377dd2f... Fixup Hard reset nego; implements quirks instead of link-mtu
             c->c2.link_socket, NULL);
 
 	  if (size > 0)
@@ -1311,6 +1322,10 @@ process_outgoing_link (struct context *c)
                                   &c->c2.to_link, &c->c2.frame))
 #endif
 #endif
+                {
+                  /* if not done PMTUD, send another probe. */
+                   c->c2.tls_multi->tls_not_sync = true;
+                }
               /* lost probe is expected and handled, return write complete */
               buf_reset (&c->c2.to_link);
               size = BLEN(&c->c2.to_link);
@@ -1318,7 +1333,7 @@ process_outgoing_link (struct context *c)
 
 	}
 
-      bool ret = (size == BLEN (&c->c2.to_link));
+      ret = (size == BLEN (&c->c2.to_link));
 
       if (size > 0)
 	{
