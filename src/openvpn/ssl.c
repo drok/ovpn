@@ -1387,6 +1387,19 @@ do_new_link_startup(struct tls_multi *multi,
          reliable_renumber(ks->send_reliable, - (0 BUGFIXES_V2(DEFINE_BITMAP)));
       }
 
+    WORKAROUND(bugfixes, UNRELIABLE_RELIABLE)
+      {
+        /* Do not start PMTU discovery now, but after TLS
+         * handshake.
+         */
+      }
+    else
+      {
+        /* Start PMTU discovery */
+        plpmtud_start(&ks->send_reliable->pmtud_state);
+      }
+}
+
 #undef SWAP_BUF_SIZE
 
 /*
