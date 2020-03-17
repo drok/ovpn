@@ -70,6 +70,8 @@
 
 #include "memdbg.h"
 
+#include "quirks.h"
+
 #ifndef ENABLE_OCC
 static const char ssl_default_options_string[] = "V0 UNDEF";
 #endif
@@ -758,12 +760,11 @@ key_state_init (struct tls_session *session,
 		 FRAME_HEADROOM (frame));
   reliable_rec_init (ks->rec_reliable, BUF_SIZE (frame));
 
-  /* Tell server what link-mtu I am using
-   * Bottom 16-bits of initial (HARD_RESET) packet_id = peer's link-mtu
-   * Other 16-bits are unassigned.
+  /* Tell peer what bugfixes I have implemented
+   * The packet_id in the initial HARD_RESET = peer's bugfix_map 
+   * (c->c2.has_bugfixes_v2)
    */
-  if (!session->opt->server)
-    ks->send_reliable->packet_id = (EXPANDED_SIZE_DYNAMIC (frame) & (0xffff << 0));
+  ks->send_reliable->packet_id = 0 BUGFIXES_V2(DEFINE_BITMAP);
 
 #endif
   reliable_set_timeout (ks->send_reliable, session->opt->packet_timeout);
@@ -1281,34 +1282,110 @@ swap_hmac (struct buffer *buf, const struct crypto_options *co, bool incoming)
  *    when this number is not zero.
  *
  */
-typedef packet_id_type link_params_type;
 
 #define link_params_format "%u"
 typedef unsigned int link_params_print_type;
 
 #define LINK_PARAM_MTU(x) ( (x) & 0xffff )
 
-static bool
-read_peer_link_parameters (struct buffer *buf, link_params_type *pparams)
+static const char *
+quirk_name_str(quirks_v2_type bug)
 {
-  link_params_type net_params;
-  bool ret = false;
-  int advance = BLEN(buf) - sizeof (net_params);
-  if (buf_advance(buf, advance))
+  switch (bug)
     {
-      if (buf_read (buf, &net_params, sizeof (net_params)))
-        {
-          *pparams = ntohpid (net_params);
-          dmsg (D_MTU_DEBUG, "Link Params: MTU=" link_params_format,
-               (link_params_print_type) LINK_PARAM_MTU(*pparams));
-          ret = true;
-        }
-      buf_prepend(buf, advance + sizeof (net_params));
+      BUGFIXES_V2(DEFINE_QUIRKNAMES)
     }
-
-  return ret;
+  ASSERT (0 && "All quirk names are known");
+  return NULL;
 }
 
+static void
+read_peer_bugfixes_v2 (struct buffer *buf, quirks_v2_type *peer_bugfixes)
+{
+  quirks_v2_type known_bugs = 0 BUGFIXES_V2(DEFINE_BITMAP);
+  quirks_v2_type net_bugfixes;
+
+  int advance = BLEN(buf) - sizeof (net_bugfixes);
+
+  if (buf_advance(buf, advance))
+    {
+      if (buf_read (buf, &net_bugfixes, sizeof (net_bugfixes)))
+        {
+          *peer_bugfixes = ntohpid (net_bugfixes);
+          
+          quirks_v2_type peer_bugs = known_bugs & ~*peer_bugfixes;
+          quirks_v2_type my_bugs = *peer_bugfixes & ~known_bugs;
+          if (my_bugs != 0)
+            {
+              msg (D_HANDSHAKE, "Peer knows of new bugs: 0x%08x - please update.",
+                        my_bugs);
+            }
+          if (peer_bugs)
+            {
+              char buf[1024];
+              size_t bufspace;
+              int bit;
+              quirks_v2_type bug = 1;
+              for ( bug = 1, bufspace = sizeof(buf); bug ; bug <<= 1)
+                {
+                  if (peer_bugs & bug)
+                    {
+                      bufspace += snprintf(
+                        &buf[sizeof(buf) - bufspace], bufspace, "%s%s", 
+                        bufspace != sizeof(buf) ? ", " : "",
+                        quirk_name_str(bug));
+                    }
+                }
+              msg (D_SHOW_QUIRKS, "Peer quirks (will workaround): %s", buf);
+            }
+        }
+      buf_prepend(buf, advance + sizeof (net_bugfixes));
+    }
+}
+
+static void
+do_new_link_startup(struct tls_multi *multi,
+                    struct tls_session *session,
+                    struct quirks *bugfixes,
+                    bool reset_is_acked)
+{
+    struct key_state *ks = &session->key[KS_PRIMARY];
+
+    /* packet sequence starts from the same value as the bugfix 
+     * word
+     */
+    ks->rec_reliable->packet_id = bugfixes->v2;
+
+    if (!multi->opt.server && !reset_is_acked)
+      {
+
+        /* Client talking to old server, which does not give its 
+         * bugfixes in HARD_RESET
+         * 
+         * Server thinks our initial HARD_RESET "breaks 
+         * sequentiality" because of our bugfixes and won't ACK
+         * it. We must renumber already queued buffers to start
+         * from pid=0 and resend it
+         * 
+         * The fact the old server responded to a HARD_RESET
+         * with an unexpected non-zero packet_id is itself a
+         * quirk that we exploit to _quickly_ learn it does not
+         * support the quirk/bugfix negotiation.
+         * 
+         * If there should be a future version that fixes that
+         * quirk, such that it neither implements the quirk/
+         * bugfix negotiation, nor responds to odd HARD_STARTS,
+         * *that* will be a MISSING_QUIRK_BUGFIX_NEGOTIATION,
+         * and would require a WORKAROUND, to renumber and
+         * retransmit on the first the HARD_RESET time out.
+         * 
+         * A future version that implements this negotiation
+         * implicitly fixes the HARD_RESET response quirk, by
+         * standardizing the behaviour of always responding to
+         * HARD_RESET, regardless of the bugfix word.
+         */
+         reliable_renumber(ks->send_reliable, - (0 BUGFIXES_V2(DEFINE_BITMAP)));
+      }
 
 #undef SWAP_BUF_SIZE
 
@@ -2968,7 +3045,7 @@ tls_pre_decrypt (struct tls_multi *multi,
 		 struct buffer *buf,
 #if !defined(DONT_PACK_CONTROL_FRAMES)
                  struct frame *frame,
-                 struct context *c,
+                 struct quirks *bugfixes,
 #endif
 		 struct crypto_options *opt)
 {
@@ -3057,7 +3134,6 @@ tls_pre_decrypt (struct tls_multi *multi,
       else			  /* control channel packet */
 	{
 	  bool new_link = false;
-          bool got_mtu = false;
 	  struct session_id sid;  /* remote session ID */
 
 	  /* verify legal opcode */
@@ -3178,88 +3254,10 @@ tls_pre_decrypt (struct tls_multi *multi,
 		    }
 #endif
 
-                  link_params_type params;
-
-                  /* Extract the packet ID from the hard reset packet
-                   * If non-zero, it is the client's link-mtu. Calculate our
-                   * own link-mtu (MIN(client-mtu, server-mtu)), and tell
-                   * the client.
-                   * Then, after seeing each other's HARD_RESETs, including
-                   * the MTU's, both client and servers can size their reliable
-                   * buffers identically, before they start negotiating TLS
-                   * 
-                   * If it is an old client, it's first PID=0 so this MTU
-                   * negotiation is skipped, and both client and server will
-                   * use their respective configured MTU's (hopefully they
-                   * agree).
-                   */
-                  got_mtu = (read_peer_link_parameters (buf, &params) && params != 0);
-                  {
-                    if (got_mtu)
-                      {
-                        /* My configured MTU size is the ceiling */
-                        int orig_mtu = EXPANDED_SIZE (frame);
-
-                        /* Peer's requested link-mtu */
-                        int peer_mtu = MAX(EXPANDED_SIZE_MIN(frame),
-                                           LINK_PARAM_MTU(params));
-                        int mtu = MIN(peer_mtu, orig_mtu);
-                        msg (D_MTU_DEBUG, "============== Peer's link-mtu=%d. My response=%d",
-                                LINK_PARAM_MTU(params), mtu);
-                        frame_set_mtu_dynamic (frame, mtu, 0);
-
-                        if (multi->opt.server)
-                          {
-                            init_instance_mtu_related (c);
-                            ks->send_reliable->packet_id = mtu;
-                          }
-                        else
-                          { /* Client's reliable buffers may need to be downsized
-                             * if the server responded with a lower MTU than the
-                             * client suggested.
-                             * A malicious server responding with higher MTU is
-                             * ignored by the MIN(server-mtu,my-mtu) logic above.
-                             * A tiny link-MTU is ignored by the MAX() logic above.
-                             */
-                            if (mtu != orig_mtu)
-                              {
-                                msg (D_MTU_DEBUG, "Realloc reliable buffers %d -> %d",
-                                        orig_mtu, mtu);
-                                realloc_buf(&ks->ack_write_buf, BUF_SIZE (frame));
-                                reliable_realloc(ks->send_reliable, BUF_SIZE (frame));
-                              }
-                          }
-                        ks->rec_reliable->packet_id = params;
-
-                        /* Start PMTU discovery */
-                        plpmtud_start(&multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state);
-                      }
-                    else
-                      {
-                        /* Old client, did not give it's buffer size in HARD_RESET
-                         */
-                        if (multi->opt.server)
-                          {
-                            init_instance_mtu_related (c);
-                          }
-                        else
-                          {
-                             /* Server thinks our initial HARD_RESET "breaks 
-                              * sequentiality" and won't ACK it. We must
-                              * renumber it with a pid=0 and resend it.
-                              */
-                            /* My configured MTU size is the ceiling */
-                            int my_mtu = EXPANDED_SIZE (frame);
-
-                            reliable_renumber(ks->send_reliable, -my_mtu);
-                          }
-                      }
-                  }
 		  msg (D_TLS_DEBUG_LOW,
-		       "TLS: Initial packet from %s, sid=%s %s=%d",
+		       "TLS: Initial packet from %s, sid=%s",
 		       print_link_socket_actual (from, &gc),
-		       session_id_print (&sid, &gc),
-                       got_mtu ? "link-mtu" : "pid", LINK_PARAM_MTU(params));
+		       session_id_print (&sid, &gc));
 
 		  new_link = true;
 		  i = TM_ACTIVE;
@@ -3399,6 +3397,33 @@ tls_pre_decrypt (struct tls_multi *multi,
 		ks->session_id_remote = sid;
 		ks->remote_addr = *from;
 		++multi->n_sessions;
+
+                /* Extract the packet ID from the hard reset packet
+                 * If non-zero, it is the client's link-mtu. Calculate our
+                 * own link-mtu (MIN(client-mtu, server-mtu)), and tell
+                 * the client.
+                 * Then, after seeing each other's HARD_RESETs, including
+                 * the MTU's, both client and servers can size their reliable
+                 * buffers identically, before they start negotiating TLS
+                 * 
+                 * If it is an old client, it's first PID=0 so this MTU
+                 * negotiation is skipped, and both client and server will
+                 * use their respective configured MTU's (hopefully they
+                 * agree).
+                 * 
+                 * FIXME? If this is a new session, but from a different sw
+                 * version, the new bugfixes bitmap from the (TM_UNTRUSTED)
+                 * session would overwrite the old bitmap from the (TM_ACTIVE)
+                 * session. This would change our behaviour in the old session.
+                 * I don't know under what scenario this is even possible,
+                 * and how to test that scenario. Maybe MITM wants to change
+                 * behaviour by overwriting bugfixes, perhaps to exploit a bug?
+                 * 
+                 * So, avoiding overwriting
+                 * the bugfixed, by only doing for the primary session.
+                 */
+                if (i == TM_ACTIVE)
+                    read_peer_bugfixes_v2 (buf, &bugfixes->v2);
 	      }
 	    else if (!link_socket_actual_match (&ks->remote_addr, from))
 	      {
@@ -3452,6 +3477,11 @@ tls_pre_decrypt (struct tls_multi *multi,
                       reliable_realloc(ks->send_reliable, BUF_SIZE (frame));
                     }
                 }
+              if (new_link)
+                {
+                  do_new_link_startup(multi, session, bugfixes, !!send_ack.len);
+                }
+
 	    }
 
 	    if (op != P_ACK_V1 && reliable_can_get (ks->rec_reliable))

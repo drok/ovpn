@@ -29,7 +29,6 @@
 #endif
 
 #include "syshead.h"
-#include "quirks.h"
 
 #include "win32.h"
 #include "init.h"
@@ -3307,9 +3306,6 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
   const bool child = (c->mode == CM_CHILD_TCP || c->mode == CM_CHILD_UDP);
   int link_socket_mode = LS_MODE_DEFAULT;
 
-  /* Bug Maintenance */
-  c->c2.has_bugfixes_v2 = 0 BUGFIXES_V2(DEFINE_BITMAP);
-
   /* init garbage collection level */
   gc_init (&c->c2.gc);
 
@@ -3443,9 +3439,14 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
    * Instance tls contexts on servers are initialized in tls_pre_decrypt based
    * on link params received from the client.
    */
-  if (c->mode == CM_P2P || c->mode == CM_TOP)
+//  if (c->mode == CM_P2P || c->mode == CM_TOP)
     init_instance_mtu_related (c);
-
+/*
+ *     if (multi->opt.server)
+      {
+        init_instance_mtu_related (c);
+      }
+*/
 #ifdef ENABLE_FRAGMENT
   /* initialize internal fragmentation capability with known frame size */
   if (options->ce.fragment && (c->mode == CM_P2P || child))

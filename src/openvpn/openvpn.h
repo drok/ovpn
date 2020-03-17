@@ -48,6 +48,7 @@
 #include "manage.h"
 #include "netlink.h"
 #include "pf.h"
+#include "quirks.h"
 
 /*
  * Our global key schedules, packaged thusly
@@ -496,8 +497,8 @@ struct context_2
   struct man_def_auth_context mda_context;
 #endif
   
-  /* Quirk/bug management, bitfield with definition in quirks.h */
-  packet_id_type    has_bugfixes_v2;
+  /* Quirk/bug management, bitfields with definition in quirks.h */
+  struct quirks     bugfixes;
   
 };
 

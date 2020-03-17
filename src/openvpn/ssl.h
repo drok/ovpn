@@ -308,12 +308,13 @@ int tls_multi_process_dowork(struct context *c);
  * @li False if the packet is a data channel packet, or if an error
  *     occurred during processing of a control channel packet.
  */
+struct quirks;
 bool tls_pre_decrypt (struct tls_multi *multi,
 		      const struct link_socket_actual *from,
 		      struct buffer *buf,
 #if !defined(DONT_PACK_CONTROL_FRAMES)
                       struct frame *frame,
-                      struct context *c,
+                      struct quirks *bugfixes,
 #endif
 		      struct crypto_options *opt);
 

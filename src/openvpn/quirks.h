@@ -53,8 +53,8 @@
  */
 
 /* ----------------------- Functional Description ----------------------------
- * The context2 struct contains a field named has_bugfixes_v2 which is a bit-map
- * indicating up to 32 bugfixes implemented by the peer.
+ * The context2 struct contains a field named bugfixes which contains bit-maps
+ * indicating up to 31 bugfixes implemented by the peer for v2 protocols.
  *
  * The bugfixes map is exchanged in the HARD_RESET message that initiates every
  * connection; the "packet_id" field is used for this purpose. Legacy versions
@@ -132,16 +132,16 @@
  * appropriate bugfix map (there will be separate maps for each proto version):
  */
 #if 1
-#define WORKAROUND(context, bugname) if (  \
-    !(context)->c2.has_bugfixes_v2 & (WORKAROUND_V2_##bugname) \
+#define WORKAROUND(bugfixes, bugname) if (  \
+    !(bugfixes)->v2 & (WORKAROUND_V2_##bugname) \
     )
 #else
 
 #define WORKAROUND(context, bugname) if (  \
     (((context)->c2.proto == PROTOCOL_V2 && \
-            !(context)->c2.has_bugfixes_v2 & (WORKAROUND_V2_##bugname))) || \
+            !(bugfixes)->v2 & (WORKAROUND_V2_##bugname))) || \
     (((context)->c2.proto == PROTOCOL_V3 && \
-            !(context)->c2.has_bugfixes_v3 & (WORKAROUND_V3_##bugname))) \
+            !(bugfixes)->v3 & (WORKAROUND_V3_##bugname))) \
     )
 #endif
 
@@ -285,7 +285,7 @@
 #define DEFINE_ENUM_V2(name, value) WORKAROUND_V2_##name = value,
 #define DEFINE_ENUM_V3(name, value) WORKAROUND_V3_##name = value,
 #define DEFINE_BITMAP(name, value) | value
-
+#define DEFINE_QUIRKNAMES(name, value) case value : return #name;
 
 /* Enums are defined to detect when bugs are assigned conflicting bits in the
  * future.
@@ -301,10 +301,26 @@ enum Bugfix_V3 {
     BUGFIXES_V3(DEFINE_ENUM_V3)
 };
 
-/*
-unsigned int bugfixmap_v2 = 0 BUGFIXES_V2(DEFINE_BITMAP);
-unsigned int bugfixmap_v3 = 0 BUGFIXES_V3(DEFINE_BITMAP);
-*/
+/* At version 2 of the protocol, quirk management used the packet_id_type
+ * (uint32_t) to advertise capability.
+ * At version 2 of the protocol, packet_id_type was uint32_t
+ */
+typedef uint32_t quirks_v2_type;
+
+struct quirks {
+  /* Peer's advertised fixed bugs */
+  /* The '1' bits indicate bugs that the peer fixes, '0' indicate still existing
+   * bugs/quirks
+   */
+  quirks_v2_type v2;
+  
+  /* add me when the first bug in version 3 proto that requires workarounds
+   * is found
+   */
+  /* quirks_v3_type v3; */
+
+};
+
 #endif
 
 
