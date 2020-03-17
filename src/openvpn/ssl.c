@@ -3257,6 +3257,8 @@ tls_pre_decrypt (struct tls_multi *multi,
 		       print_link_socket_actual (from, &gc),
 		       session_id_print (&sid, &gc),
                        got_mtu ? "link-mtu" : "pid", LINK_PARAM_MTU(params));
+                  /* should be reliable_pmtud_start */
+                  plpmtud_start(&multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state);
 
 		  new_link = true;
 		  i = TM_ACTIVE;
@@ -3430,7 +3432,7 @@ tls_pre_decrypt (struct tls_multi *multi,
 		  goto error;
 		}
 
-              int mtu = reliable_send_purge (ks->send_reliable, &send_ack);
+              int mtu = reliable_send_purge (ks->send_reliable, &send_ack, frame);
 	      if (mtu)
                 {
                   /* Previous Path MTU size */
