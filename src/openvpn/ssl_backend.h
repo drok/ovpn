@@ -104,6 +104,14 @@ void tls_ctx_server_new(struct tls_root_ctx *ctx);
 void tls_ctx_client_new(struct tls_root_ctx *ctx);
 
 /**
+ * Initiates shutdown of a TLS connection.
+ * 
+ * @param ctx   TLS context to shutdown
+ * @return      true if shutdown is complete.
+ */
+bool ssl_shutdown(struct key_state_ssl *ks_ssl);
+
+/**
  * Frees the library-specific TLSv1 context
  *
  * @param ctx		TLS context to free

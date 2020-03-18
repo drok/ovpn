@@ -891,8 +891,13 @@ process_incoming_link (struct context *c)
           ret = tls_multi_process
             (c->c2.tls_multi, &c->c2.to_link, &c->c2.to_link_addr,
              get_link_socket_info (c), &wakeup);
-          event_timeout_init(&c->c2.tls_wakeup, wakeup, now);
-          ret |= TLSMP_ACTIVE;
+          if (wakeup == BIG_TIMEOUT)
+            event_timeout_clear(&c->c2.tls_wakeup);
+          else
+            {
+              event_timeout_init(&c->c2.tls_wakeup, wakeup, now);
+              ret |= TLSMP_ACTIVE;
+            }
         }
     }
   else
