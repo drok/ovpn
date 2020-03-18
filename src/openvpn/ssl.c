@@ -2171,6 +2171,7 @@ tls_process (struct tls_multi *multi,
   struct gc_arena gc = gc_new ();
   struct buffer *buf;
   bool state_change = false;
+  bool turnaround_barrier = false;
   int ret = 0;
   struct key_state *ks = &session->key[KS_PRIMARY]; 	   /* primary key */
   struct key_state *ks_lame = &session->key[KS_LAME_DUCK]; /* retiring key */
@@ -2290,10 +2291,10 @@ tls_process (struct tls_multi *multi,
             }
              
 	  /* Wait for ACK */
-	  if (((ks->state == S_GOT_KEY && !session->opt->server) ||
+	  if (((ks->state == S_GOT_KEY && !session->opt->server && turnaround_barrier) ||
 	       (ks->state == S_SENT_KEY && session->opt->server)))
 	    {
-	      if (FULL_SYNC)
+	      if (turnaround_barrier || FULL_SYNC)
 		{
 		  ks->established = now;
 		  dmsg (D_TLS_DEBUG_MED, "STATE S_ACTIVE");
@@ -2501,19 +2502,39 @@ tls_process (struct tls_multi *multi,
 	    while ( (buf = reliable_get_buf_output_sequenced (ks->send_reliable)) != NULL)
             {
 		  int status = key_state_read_ciphertext (&ks->ks_ssl, buf, PAYLOAD_SIZE_DYNAMIC (&multi->opt.frame));
+ 
+                  /* As client in S_GOT_KEY, we must send a turnaround barrier
+                   * for the server to process our key-exchange ACK before our
+                   * PUSH_REQUEST. Processing our ACK means the server will
+                   * fetch our PUSH_REPLY data from its client-connect script,
+                   * Otherwise, if the PUSH_REQUEST arrives before our 
+                   * key exchange ACK, the server drops it, because the
+                   * connection is not considered established yet.
+                   * A turnaround barrier is anything that delivers our key
+                   * exchange ACK and is not a PUSH_REQUEST, but is guaranteed
+                   * to be seen before the PUSH_REQUEST. Ie, a P_CONTROL with
+                   * the exchange ACK as aggregate. If we have nothing to send,
+                   * a P_CONTROL with no data will do.
+                   */
+
 		  if (status == -1)
 		    {
 		      msg (D_TLS_ERRORS,
 			   "TLS Error: Ciphertext -> reliable TCP/UDP transport read error");
 		      goto error;
 		    }
-		  if (status == 1)
+                  else if (status == 1 || ks->state == S_GOT_KEY)
 		    {
 		      reliable_mark_active_outgoing (ks->send_reliable, buf, P_CONTROL_V1);
                       multi->tls_not_sync = true;
 		      INCR_GENERATED;
 		      state_change = true; /* do Reliable > Link before returning */
 		      dmsg (D_TLS_DEBUG, "Outgoing Ciphertext -> Reliable");
+                      if (ks->state == S_GOT_KEY)
+                        {
+                          turnaround_barrier = true;
+                          break;
+                        }
 		    }
                   else
                     break;
