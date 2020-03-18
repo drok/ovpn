@@ -636,6 +636,10 @@ state_name (int state)
       return "S_NORMAL_OP";
     case S_ERROR:
       return "S_ERROR";
+    case S_SHUTDOWN:
+      return "S_SHUTDOWN";
+    case S_FINAL:
+      return "S_FINAL";
     default:
       return "S_???";
     }
@@ -2325,6 +2329,7 @@ tls_process (struct tls_multi *multi,
 		  reliable_mark_active_outgoing (ks->send_reliable, buf, ks->initial_opcode);
 		  INCR_GENERATED;
 	      
+		  dmsg (D_TLS_DEBUG_MED, "STATE S_PRE_START");
 		  ks->state = S_PRE_START;
 		  state_change = true;
 		  dmsg (D_TLS_DEBUG, "TLS: Initial Handshake, sid=%s",
@@ -2342,6 +2347,13 @@ tls_process (struct tls_multi *multi,
 #endif
 		}
 	    }
+
+          if (ks->state == S_SHUTDOWN)
+            {
+              dmsg (D_TLS_DEBUG_MED, "STATE S_FINAL");
+              ks->state = S_FINAL;
+              state_change = true;
+            }
 
 	  /* Are we timed out on receive? */
 	  if (now >= ks->must_negotiate)
@@ -2424,6 +2436,11 @@ tls_process (struct tls_multi *multi,
                   multi->tls_not_sync = true;
                 }
             }
+          else if (ks->state == S_FINAL && FULL_SYNC)
+            {
+              ks->must_negotiate = 0;
+              ret = TLSMP_KILL;
+            }
 
 #ifndef TLS_AGGREGATE_ACK
 	  /* Send 1 or more ACKs (each received control packet gets one ACK) */
@@ -2471,7 +2488,7 @@ tls_process (struct tls_multi *multi,
 
 	  /* Read incoming plaintext from TLS object */
 	  buf = &ks->plaintext_read_buf;
-	  if (!buf->len)
+         if (!buf->len && ks->state >= S_START)
 	    {
 	      int status;
 
@@ -2479,8 +2496,11 @@ tls_process (struct tls_multi *multi,
 	      status = key_state_read_plaintext (&ks->ks_ssl, buf, TLS_CHANNEL_BUF_SIZE);
 	      if (status == -1)
 		{
-		  msg (D_TLS_ERRORS, "TLS Error: TLS object -> incoming plaintext read error");
-		  goto error;
+                  dmsg (D_TLS_DEBUG_MED, "TLS Error: TLS object -> incoming plaintext read error");
+                  ssl_shutdown(&ks->ks_ssl);
+                  state_change = true;
+                  dmsg (D_TLS_DEBUG_MED, "STATE S_SHUTDOWN");
+                  ks->state = S_SHUTDOWN;
 		}
 	      if (status == 1)
 		{
@@ -2551,7 +2571,7 @@ tls_process (struct tls_multi *multi,
 
 	  /* Write outgoing plaintext to TLS object */
 	  buf = &ks->plaintext_write_buf;
-	  if (buf->len)
+         if (buf->len && ks->state >= S_SENT_KEY)
 	    {
 	      int status = key_state_write_plaintext (&ks->ks_ssl, buf);
 	      if (status == -1)
@@ -2583,7 +2603,7 @@ tls_process (struct tls_multi *multi,
 		      reliable_mark_active_outgoing (ks->send_reliable, buf, P_CONTROL_V1);
                       multi->tls_not_sync = true;
 		      INCR_GENERATED;
-		      state_change = true;
+		      state_change = true; /* do Reliable > Link before returning */
 		      dmsg (D_TLS_DEBUG, "Outgoing Ciphertext -> Reliable");
 		    }
                   else

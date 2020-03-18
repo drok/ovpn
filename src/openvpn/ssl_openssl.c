@@ -154,6 +154,18 @@ tls_ctx_client_new(struct tls_root_ctx *ctx, unsigned int ssl_flags)
     crypto_msg (M_FATAL, "SSL_CTX_new SSLv23_client_method");
 }
 
+bool
+ssl_shutdown(struct key_state_ssl *ks_ssl)
+{
+    ASSERT(NULL != ks_ssl->ssl);
+    int ret;
+
+    /* We only do unidirectional shutdown */
+    ret = SSL_shutdown(ks_ssl->ssl);
+
+    return (ret == 1);
+}
+
 void
 tls_ctx_free(struct tls_root_ctx *ctx)
 {
@@ -1191,7 +1203,7 @@ bio_read (BIO *bio, struct buffer *buf, int maxlen, const char *desc)
 	    }
 	  else
 	    {
-	      crypto_msg (D_TLS_ERRORS, "TLS_ERROR: BIO read %s error", desc);
+	      crypto_msg (D_TLS_DEBUG_LOW, "TLS_ERROR: BIO read %s error", desc);
 	      buf->len = 0;
 	      ret = -1;
 	      ERR_clear_error ();

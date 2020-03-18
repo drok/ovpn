@@ -81,22 +81,26 @@
 #define S_INITIAL         1     /**< Initial \c key_state state after
                                  *   initialization by \c key_state_init()
                                  *   before start of three-way handshake. */
-#define S_PRE_START       2     /**< Waiting for the remote OpenVPN peer
+#define S_FINAL           3     /**< Teardown, wait for sent shutdown alert 
+                                 *   ACK to return and then TLSMP_KILL */
+#define S_PRE_START       4     /**< Waiting for the remote OpenVPN peer
                                  *   to acknowledge during the initial
                                  *   three-way handshake. */
-#define S_START           3     /**< Three-way handshake is complete,
+#define S_START           5     /**< Three-way handshake is complete,
                                  *   start of key exchange. */
-#define S_SENT_KEY        4     /**< Local OpenVPN process has sent its
+#define S_SHUTDOWN        6     /**< A shutdown was requested. Send alert to
+                                 *   peer. */
+#define S_SENT_KEY        10    /**< Local OpenVPN process has sent its
                                  *   part of the key material. */
-#define S_GOT_KEY         5     /**< Local OpenVPN process has received
+#define S_GOT_KEY         11    /**< Local OpenVPN process has received
                                  *   the remote's part of the key
                                  *   material. */
-#define S_ACTIVE          6     /**< Operational \c key_state state
+#define S_ACTIVE          12    /**< Operational \c key_state state
                                  *   immediately after negotiation has
                                  *   completed while still within the
                                  *   handshake window. */
 /* ready to exchange data channel packets */
-#define S_NORMAL_OP       7     /**< Normal operational \c key_state
+#define S_NORMAL_OP       13    /**< Normal operational \c key_state
                                  *   state. */
 /** @} name Control channel negotiation states */
 /** @} addtogroup control_processor */
