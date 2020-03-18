@@ -1253,9 +1253,6 @@ process_outgoing_link (struct context *c)
 	     print_link_socket_actual (c->c2.to_link_addr, &gc),
 	     c->c2.to_link.len,
 	     EXPANDED_SIZE (&c->c2.frame));
-      plpmtud_hint(&c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state,
-                   );
-
     }
 
   buf_reset (&c->c2.to_link);
