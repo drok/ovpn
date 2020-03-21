@@ -105,6 +105,7 @@ struct scenario
   {
     int overhead;
     bool first_probe;
+    unsigned int num_probe;
     struct buffer buf;
   } connection;
 
@@ -385,7 +386,8 @@ test_rfc4821_pmtu_discovery (void **state)
           assert_true (s->active == PMTUD_INFLIGHT &&
                        "after _send_opportunity() sends a probe, FSM must be INFLIGHT");
 
-          if (sc->connection.first_probe)
+          sc->connection.num_probe++;
+          if (pid == 1)
             {
               assert_true (buf->len + sc->network.overhead == 
                             (sc->peer.recv_buffer_size ? sc->peer.recv_buffer_size : 0xffff ) &&
@@ -425,7 +427,7 @@ test_rfc4821_pmtu_discovery (void **state)
               continue;
             }
           if (buf->len + sc->network.overhead > mtu ||
-              ( sc->network.packet_loss && pid % sc->network.packet_loss == 1) )
+              ( sc->network.packet_loss && sc->connection.num_probe % sc->network.packet_loss == 1) )
             {
               if (plpmtud_lostprobe (s, pid, buf->len + sc->network.overhead))
                 {
@@ -446,6 +448,10 @@ test_rfc4821_pmtu_discovery (void **state)
                 msg (D_TEST_DEBUG, "#%2u %5u Lost. Done. Final estimated PMTU=%u Actual PMTU=%u", pid, buf->len + sc->network.overhead, mtu_est, mtu);
               else
                 msg (D_TEST_DEBUG, "#%2u %5u Lost. Next: %u", pid, buf->len + sc->network.overhead, s->cursor);
+              
+              assert_true ( (s->active == PMTUD_DONE || s->cursor < s->max_probe) &&
+                    "Should not send max probe after 1st probe"
+                 );
             }
           else
             {
@@ -455,16 +461,18 @@ test_rfc4821_pmtu_discovery (void **state)
               else
                 msg (D_TEST_DEBUG, "#%2u %5u Ack.  Next: %u", pid, buf->len + sc->network.overhead, s->cursor);
               assert_true (mtu_est != 0);
-              assert_true ( (ack_num == 0 || mtu_est >= last_est) &&
-                           "MTU estimate should not decrease after ACK");
               if (sc->network.packet_loss == 0)
-                assert_true ( (
+                {
+                    assert_true ( (ack_num == 0 || mtu_est >= last_est) &&
+                      "MTU estimate should not decrease after ACK");
+                    assert_true ( (
                       ack_num == 0 ||
                       s->active == PMTUD_DONE ||
                       abs(s->cursor - last_cursor) < last_cursor_step ||
                       (abs(s->cursor - last_cursor) == last_cursor_step && s->cursor != last_cursor)
                       ) &&
-                  "_ack() converges");
+                      "_ack() converges");
+                }
 
               assert_true (plpmtud_get_pmtu (s) == mtu_est &&
                 "_get_pmtu() returns the same value as _ack()");
