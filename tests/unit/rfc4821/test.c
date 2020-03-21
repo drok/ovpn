@@ -43,6 +43,8 @@
 #include "rfc4821.h"
 #include "buffer.h"
 
+/* TODO: fuzz LINK_PACKETIZATION_THRESHOLD maybe
+ */
 struct buffer
 alloc_buf (size_t size)
 {
@@ -276,9 +278,8 @@ test_rfc4821_pmtu_discovery (void **state)
 
   /* Any arbitrary number will do. */
   int frame_overhead = 13;
-  /* Any number, size of the smallest useful control or ACK packet */
-  int lower_bound = frame_overhead + 10;
   size_t mtu;
+  size_t mtu_est = 0;
 
   /* Each mtu loop simulates a different network condition.
    * A search is done for each condition, MTU is increased, and a new search
@@ -290,15 +291,17 @@ test_rfc4821_pmtu_discovery (void **state)
           mtu += sc->network.mtu_increments)
     {
 
-      interval_t RTO;
+      bool wants_to_send;
 
       assert_true (my_buf_init (buf, frame_overhead) &&
                    "Buffer initialization should not fail");
 
-      RTO = plpmtud_send_opportunity (s, buf, 1, 30, frame_overhead);
+      wants_to_send = plpmtud_send_opportunity (s, buf, 1, frame_overhead);
 
-      assert_true (RTO == 0 &&
+      assert_true (!wants_to_send &&
           "No probes transmitted before discovery is started");
+
+      msg (D_TEST_DEBUG, "Begin discovery cycle for MTU=%d", mtu);
 
       plpmtud_start (s);
       assert_true (s->active == PMTUD_RESTING);
@@ -311,14 +314,14 @@ test_rfc4821_pmtu_discovery (void **state)
       assert_true (s->active == PMTUD_RESTING);
 
       int pid;
-      bool first_ack = true, first_loss = true;
+      bool first_loss = true;
+      int ack_num = 0;
 
       /* Each pid loop simulates one PMTU search
        */
       unsigned int last_cursor = s->cursor;
       unsigned int last_cursor_step = 0;
-      size_t mtu_est = 0, last_est;
-
+      size_t last_est;
 
       for (pid = 1, last_est = mtu_est;
               pid < 100 && s->active != PMTUD_DONE;
@@ -328,10 +331,10 @@ test_rfc4821_pmtu_discovery (void **state)
           assert_true (my_buf_init (buf, frame_overhead) &&
                        "Buffer initialization should not fail");
 
-          RTO = plpmtud_send_opportunity (s, buf, pid, 33, frame_overhead);
+          wants_to_send = plpmtud_send_opportunity (s, buf, pid, frame_overhead);
 
-          assert_true (RTO == 33 * 4 &&
-                "Retransmit timer is calculated per RFC2988");
+          assert_true (wants_to_send &&
+                "Should send probes when PMTUD_RESTING");
           assert_true (buf->len == s->cursor - frame_overhead &&
                        "probing opportunities must be sized equal to the search cursor");
           assert_true (s->active == PMTUD_INFLIGHT &&
@@ -347,12 +350,13 @@ test_rfc4821_pmtu_discovery (void **state)
 
           if (buf->len + frame_overhead > sc->network.interface_mtu)
             {
-              mtu_est = plpmtud_hint (s, sc->network.interface_mtu);
-              /* _hint() should only be needed on the first packet after MTU
+              plpmtud_hint (s, sc->network.interface_mtu);
+              /* _hint() should only be needed on the first packet after _start()
                */
               assert_true ((pid == 1 || pid != 2 || s->active == PMTUD_DONE || first_loss) &&
                            "_send_opportunity() should not send packets larger than hinted MTU, right after hint");
 
+              mtu_est = plpmtud_get_pmtu(s);
               first_loss = false;
               /* Integration Note:
                * When a probe is rejected with EMSGSIZE, _hint should be called
@@ -369,21 +373,29 @@ test_rfc4821_pmtu_discovery (void **state)
             }
           else if (!sc->network.blackhole && buf->len + frame_overhead > mtu)
             {
-              mtu_est = plpmtud_hint (s, mtu);
+              plpmtud_hint (s, mtu);
+              mtu_est = plpmtud_get_pmtu(s);
               first_loss = false;
               continue;
             }
           if (buf->len + frame_overhead > mtu ||
               ( sc->network.packet_loss && pid % sc->network.packet_loss == 1) )
             {
-              plpmtud_lostprobe (s, pid, buf->len + frame_overhead, lower_bound);
+              if (plpmtud_lostprobe (s, pid, buf->len + frame_overhead))
+                {
+                  /* DONE. App should set buffers according to new MTU estimate
+                   */
+                  mtu_est = plpmtud_get_pmtu(s);
+                }
               first_loss = false;
-              assert_true ( (
-                      first_ack ||
+              if (sc->network.packet_loss == 0)
+                  assert_true ( (
+                      ack_num <= 1 ||
                       s->active == PMTUD_DONE ||
                       abs(s->cursor - last_cursor) < last_cursor_step ||
+                      s->cursor > last_cursor ||
                       s->upper_bound - s->pmtu <= 2) &&
-                "_lostprobe() converges");
+                    "_lostprobe() converges");
               if (s->active == PMTUD_DONE)
                 msg (D_TEST_DEBUG, "#%2u %5u Lost. Done. Final estimated PMTU=%u Actual PMTU=%u", pid, buf->len + frame_overhead, mtu_est, mtu);
               else
@@ -397,33 +409,31 @@ test_rfc4821_pmtu_discovery (void **state)
               else
                 msg (D_TEST_DEBUG, "#%2u %5u Ack.  Next: %u", pid, buf->len + frame_overhead, s->cursor);
               assert_true (mtu_est != 0);
-              assert_true (mtu_est >= last_est &&
+              assert_true ( (ack_num == 0 || mtu_est >= last_est) &&
                            "MTU estimate should not decrease after ACK");
-              assert_true ( (
-                      first_ack ||
+              if (sc->network.packet_loss == 0)
+                assert_true ( (
+                      ack_num == 0 ||
                       s->active == PMTUD_DONE ||
                       abs(s->cursor - last_cursor) < last_cursor_step ||
                       (abs(s->cursor - last_cursor) == last_cursor_step && s->cursor != last_cursor)
                       ) &&
-                "_ack() converges");
+                  "_ack() converges");
+
               assert_true (plpmtud_get_pmtu (s) == mtu_est &&
                 "_get_pmtu() returns the same value as _ack()");
-              first_ack = false;
+              ack_num++;
             }
 
           last_cursor_step = abs(s->cursor - last_cursor);
           last_cursor = s->cursor;
 
-          assert_true ((sc->network.packet_loss || s->active == PMTUD_DONE || s->cursor >= mtu_est) &&
+          assert_true ((sc->network.packet_loss || s->active == PMTUD_DONE || ack_num == 0 || s->cursor >= mtu_est) &&
                        "search should not backtrack w/o packet loss");
 
           assert_true ((s->active != PMTUD_DONE || mtu_est != 0) &&
                        "don't stop searching until a possible MTU is found");
 
-          if (s->active == PMTUD_DONE)
-            {
-              break;
-            }
         }
       /* At most twice the log2(i/f MTU) steps will be taken.
        * The worst case is when a network with high MTU (65K) that has been
@@ -433,19 +443,35 @@ test_rfc4821_pmtu_discovery (void **state)
        * (as if a reconnect occurred before the 100B probe), searches back
        * up to interface MTU to estimate PMTU post reconnect.
        */
-      assert_true (pid <= 2 * log2 (sc->network.interface_mtu - lower_bound) + 2 &&
+      assert_true (pid <= 2 * log2 (sc->network.interface_mtu - LINK_PACKETIZATION_THRESHOLD) + 3 &&
             "search complexity should be max O(log2(n))");
-      if (!sc->network.packet_loss)
-        assert_true (mtu_est > mtu - PMTUD_SEARCH_QUANTUM && mtu_est <= mtu &&
-            "discovery ends with a good MTU estimate");
+      
+      if (mtu <= LINK_PACKETIZATION_THRESHOLD)
+        {
+          /* For tiny links, it's not worth packetizing, the overhead is too high
+           * Give the threshold as the estimate, and let the OS fragment the
+           * link traffic.
+           */
+          assert_true (mtu_est == LINK_PACKETIZATION_THRESHOLD &&
+                "Links under the PACKETIZATION_THRESHOLD are MTU given the threshold as estimate");
+        }
       else
-        assert_true (mtu_est <= mtu &&
-            "discovery ends with a MTU estimate (not optimal due to probe loss, but not wrong)");
+        {
+          /* Larger links (PMTU > LINK_PACKETIZATION_THRESHOLD), give the correct
+           * estimate, so the application will packetize and OS fragmentation
+           * is avoided.
+           */
+          if (!sc->network.packet_loss)
+            assert_true (mtu_est == mtu &&
+                "discovery ends with the correct MTU estimate");
+          else
+            assert_true (mtu_est <= mtu &&
+                "discovery ends with a MTU estimate (not optimal due to probe loss, but not wrong)");
 
-      assert_true (s->cursor == s->pmtu &&
-            "after _DONE, next search must begin with last PMTU");
-      assert_true (mtu_est == s->pmtu &&
-            "when _DONE, reported PMTU estimate must be same as tracked PMTU");
+          assert_true (mtu_est == s->pmtu &&
+              "when _DONE, reported PMTU estimate must be same as tracked PMTU");
+        }
+
 
     }
 }
@@ -561,11 +587,9 @@ main (int argc, char **argv)
 
   do_getopt (argc, argv);
 
-  int fails;
-  fails =  cmocka_run_group_tests_name ("healthy_networks", healthy_networks, setup, teardown);
-  fails += cmocka_run_group_tests_name ("blackhole_networks", blackhole_networks, setup, teardown);
-  fails += cmocka_run_group_tests_name ("disrupted_blackhole_networks", disrupted_blackhole_networks, setup, teardown);
-  fails += cmocka_run_group_tests_name ("disrupted_congested_blackhole_networks", disrupted_congested_blackhole_networks, setup, teardown);
-
-  return fails;
+  return !!cmocka_run_group_tests_name ("healthy_networks", healthy_networks, setup, teardown)
+       || !!cmocka_run_group_tests_name ("blackhole_networks", blackhole_networks, setup, teardown)
+       || !!cmocka_run_group_tests_name ("disrupted_blackhole_networks", disrupted_blackhole_networks, setup, teardown)
+       || !!cmocka_run_group_tests_name ("disrupted_congested_blackhole_networks", disrupted_congested_blackhole_networks, setup, teardown)
+       ;
 }
