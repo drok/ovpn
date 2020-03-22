@@ -139,7 +139,9 @@ size_t array_mult_safe (const size_t m1, const size_t m2, const size_t extra);
 #define PA_BRACKET (1<<0)
 char *print_argv (const char **p, struct gc_arena *gc, const unsigned int flags);
 
+#if !defined(ASSERT_ON_WORKAROUNDS)
 void buf_size_error (const size_t size);
+#endif
 
 /* for dmalloc debugging */
 
@@ -265,7 +267,9 @@ static inline bool
 buf_init_dowork (struct buffer *buf, int offset)
 {
 #if defined(ASSERT_ON_WORKAROUNDS)
-  ASSERT (offset >= 0 && offset <= buf->capacity && buf->data != NULL);
+  ASSERT (offset >= 0);
+  ASSERT (offset <= buf->capacity);
+  ASSERT (buf->data != NULL);
 #else
   if (offset < 0 || offset > buf->capacity || buf->data == NULL)
     return false;
@@ -497,7 +501,9 @@ static inline uint8_t *
 buf_prepend (struct buffer *buf, int size)
 {
 #if defined(ASSERT_ON_WORKAROUNDS)
-  ASSERT (buf_valid (buf) && size >= 0 && size <= buf->offset);
+  ASSERT (buf_valid (buf));
+  ASSERT (size >= 0);
+  ASSERT (size <= buf->offset);
 #else
   if (!buf_valid (buf) || size < 0 || size > buf->offset)
     return NULL;
@@ -511,7 +517,9 @@ static inline bool
 buf_advance (struct buffer *buf, int size)
 {
 #if defined(ASSERT_ON_WORKAROUNDS)
-  ASSERT (buf_valid (buf) && size >= 0 && buf->len >= size);
+  ASSERT (buf_valid (buf));
+  ASSERT (size >= 0);
+  ASSERT (buf->len >= size);
 #else
   if (!buf_valid (buf) || size < 0 || buf->len < size)
     return false;
@@ -552,7 +560,8 @@ buf_read_alloc (struct buffer *buf, int size)
 {
   uint8_t *ret;
 #if defined(ASSERT_ON_WORKAROUNDS)
-  ASSERT (size >= 0 && buf->len >= size);
+  ASSERT (size >= 0);
+  ASSERT (buf->len >= size);
 #else
   if (size < 0 || buf->len < size)
     return NULL;
@@ -640,11 +649,11 @@ buf_copy_range (struct buffer *dest,
 		int src_len)
 {
 #if defined(ASSERT_ON_WORKAROUNDS)
-  ASSERT (src_index >= 0
-      && src_len >= 0
-      && src_index + src_len <= src->len
-      && dest_index >= 0
-      && dest->offset + dest_index + src_len <= dest->capacity);
+  ASSERT (src_index >= 0);
+  ASSERT (src_len >= 0);
+  ASSERT (src_index + src_len <= src->len);
+  ASSERT (dest_index >= 0);
+  ASSERT (dest->offset + dest_index + src_len <= dest->capacity);
 #else
   if (src_index < 0
       || src_len < 0
