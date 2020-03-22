@@ -47,11 +47,13 @@ array_mult_safe (const size_t m1, const size_t m2, const size_t extra)
   return (size_t) res;
 }
 
+#if !defined(ASSERT_ON_WORKAROUNDS)
 void
 buf_size_error (const size_t size)
 {
   msg (M_FATAL, "fatal buffer size error, size=%lu", (unsigned long)size);
 }
+#endif
 
 struct buffer
 #ifdef DMALLOC
@@ -62,8 +64,12 @@ alloc_buf (size_t size)
 {
   struct buffer buf;
 
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT (buf_size_valid (size));
+#else
   if (!buf_size_valid (size))
     buf_size_error (size);
+#endif
   buf.capacity = (int)size;
   buf.offset = 0;
   buf.len = 0;
@@ -93,8 +99,12 @@ realloc_buf (struct buffer *buf, size_t size)
 #endif
 {
 
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT (buf_size_valid (size));
+#else
   if (!buf_size_valid (size))
     buf_size_error (size);
+#endif
   buf->capacity = (int)size;
 
 #ifdef DMALLOC
@@ -113,8 +123,13 @@ alloc_buf_gc (size_t size, struct gc_arena *gc)
 #endif
 {
   struct buffer buf;
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT (buf_size_valid (size));
+#else
   if (!buf_size_valid (size))
     buf_size_error (size);
+#endif
+
   buf.capacity = (int)size;
   buf.offset = 0;
   buf.len = 0;

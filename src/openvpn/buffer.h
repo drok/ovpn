@@ -145,7 +145,9 @@ size_t array_mult_safe (const size_t m1, const size_t m2, const size_t extra);
 #define PA_BRACKET (1<<0)
 char *print_argv (const char **p, struct gc_arena *gc, const unsigned int flags);
 
+#if !defined(ASSERT_ON_WORKAROUNDS)
 void buf_size_error (const size_t size);
+#endif
 
 /* for dmalloc debugging */
 
@@ -272,8 +274,12 @@ buf_reset_len (struct buffer *buf)
 static inline bool
 buf_init_dowork (struct buffer *buf, int offset)
 {
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT (offset >= 0 && offset <= buf->capacity && buf->data != NULL);
+#else
   if (offset < 0 || offset > buf->capacity || buf->data == NULL)
     return false;
+#endif
   buf->len = 0;
   buf->offset = offset;
   buf->ip_pmtudisc = BUF_PMTUDISC_DONT;
@@ -283,8 +289,12 @@ buf_init_dowork (struct buffer *buf, int offset)
 static inline void
 buf_set_write (struct buffer *buf, uint8_t *data, int size)
 {
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT (buf_size_valid (size));
+#else
   if (!buf_size_valid (size))
     buf_size_error (size);
+#endif
   buf->len = 0;
   buf->offset = 0;
   buf->capacity = size;
@@ -296,8 +306,12 @@ buf_set_write (struct buffer *buf, uint8_t *data, int size)
 static inline void
 buf_set_read (struct buffer *buf, const uint8_t *data, int size)
 {
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT (buf_size_valid (size));
+#else
   if (!buf_size_valid (size))
     buf_size_error (size);
+#endif
   buf->len = buf->capacity = size;
   buf->offset = 0;
   buf->data = (uint8_t *)data;
@@ -463,6 +477,7 @@ struct buffer buf_sub (struct buffer *buf, int size, bool prepend);
  * Check if sufficient space to append to buffer.
  */
 
+#if !defined(NDEBUG)
 static inline bool
 buf_safe (const struct buffer *buf, int len)
 {
@@ -481,6 +496,7 @@ buf_safe_bidir (const struct buffer *buf, int len)
   else
     return false;
 }
+#endif
 
 #if !defined(NDEBUG)
 static inline bool
@@ -545,8 +561,12 @@ buf_inc_len (struct buffer *buf, int inc)
 static inline uint8_t *
 buf_prepend (struct buffer *buf, int size)
 {
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT (buf_valid (buf) && size >= 0 && size <= buf->offset);
+#else
   if (!buf_valid (buf) || size < 0 || size > buf->offset)
     return NULL;
+#endif
   buf->offset -= size;
   buf->len += size;
   return BPTR (buf);
@@ -555,8 +575,12 @@ buf_prepend (struct buffer *buf, int size)
 static inline bool
 buf_advance (struct buffer *buf, int size)
 {
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT (buf_valid (buf) && size >= 0 && buf->len >= size);
+#else
   if (!buf_valid (buf) || size < 0 || buf->len < size)
     return false;
+#endif
   buf->offset += size;
   buf->len -= size;
   return true;
@@ -571,8 +595,12 @@ static inline uint8_t *
 buf_write_alloc (struct buffer *buf, int size)
 {
   uint8_t *ret;
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT (buf_safe (buf, size));
+#else
   if (!buf_safe (buf, size))
     return NULL;
+#endif
   ret = BPTR (buf) + buf->len;
   buf->len += size;
   return ret;
@@ -590,8 +618,12 @@ static inline uint8_t *
 buf_read_alloc (struct buffer *buf, int size)
 {
   uint8_t *ret;
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT (size >= 0 && buf->len >= size);
+#else
   if (size < 0 || buf->len < size)
     return NULL;
+#endif
   ret = BPTR (buf);
   buf->offset += size;
   buf->len -= size;
@@ -602,8 +634,13 @@ static inline bool
 buf_write (struct buffer *dest, const void *src, int size)
 {
   uint8_t *cp = buf_write_alloc (dest, size);
+#if defined(ASSERT_ON_WORKAROUNDS)
+  /* OOM is not a bug, it should be treated as an exception, not an assertion */
+  ASSERT (cp);
+#else
   if (!cp)
     return false;
+#endif
   memcpy (cp, src, size);
   return true;
 }
@@ -612,8 +649,12 @@ static inline bool
 buf_write_prepend (struct buffer *dest, const void *src, int size)
 {
   uint8_t *cp = buf_prepend (dest, size);
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT (cp);
+#else
   if (!cp)
     return false;
+#endif
   memcpy (cp, src, size);
   return true;
 }
@@ -649,8 +690,12 @@ static inline bool
 buf_copy_n (struct buffer *dest, struct buffer *src, int n)
 {
   uint8_t *cp = buf_read_alloc (src, n);
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT (cp);
+#else
   if (!cp)
     return false;
+#endif
   return buf_write (dest, cp, n);
 }
 
@@ -661,12 +706,20 @@ buf_copy_range (struct buffer *dest,
 		int src_index,
 		int src_len)
 {
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT (src_index >= 0
+      && src_len >= 0
+      && src_index + src_len <= src->len
+      && dest_index >= 0
+      && dest->offset + dest_index + src_len <= dest->capacity);
+#else
   if (src_index < 0
       || src_len < 0
       || src_index + src_len > src->len
       || dest_index < 0
       || dest->offset + dest_index + src_len > dest->capacity)
     return false;
+#endif
   memcpy (dest->data + dest->offset + dest_index, src->data + src->offset + src_index, src_len);
   if (dest_index + src_len > dest->len)
     dest->len = dest_index + src_len;
@@ -679,8 +732,12 @@ buf_copy_excess (struct buffer *dest,
 		 struct buffer *src,
 		 int len)
 {
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT (len >= 0);
+#else
   if (len < 0)
     return false;
+#endif
   if (src->len > len)
     {
       struct buffer b = *src;
@@ -699,8 +756,12 @@ static inline bool
 buf_read (struct buffer *src, void *dest, int size)
 {
   uint8_t *cp = buf_read_alloc (src, size);
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT (cp);
+#else
   if (!cp)
     return false;
+#endif
   memcpy (dest, cp, size);
   return true;
 }
@@ -709,8 +770,12 @@ static inline int
 buf_read_u8 (struct buffer *buf)
 {
   int ret;
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT (BLEN (buf) >= 1);
+#else
   if (BLEN (buf) < 1)
     return -1;
+#endif
   ret = *BPTR(buf);
   buf_advance (buf, 1);
   return ret;
@@ -720,8 +785,13 @@ static inline int
 buf_read_u16 (struct buffer *buf)
 {
   uint16_t ret;
-  if (!buf_read (buf, &ret, sizeof (uint16_t)))
+  bool success = buf_read (buf, &ret, sizeof (uint16_t));
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT (success);
+#else
+  if (!success)
     return -1;
+#endif
   return ntohs (ret);
 }
 
