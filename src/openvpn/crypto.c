@@ -152,7 +152,12 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
 	  ASSERT (cipher_ctx_reset(ctx->cipher, iv_buf));
 
 	  /* Buffer overflow check */
-	  if (!buf_safe (&work, buf->len + cipher_ctx_block_size(ctx->cipher)))
+#if defined(ASSERT_ON_WORKAROUNDS)
+          ASSERT (frame_get_data_alignment(frame, 0) == cipher_ctx_block_size(ctx->cipher));
+          ASSERT (buf_safe (&work, buf->len + frame_get_data_alignment(frame, buf->len)) &&
+                  "Work buffer has enough room for plaintext, IV and ciphertext padding");
+#else
+	  if (!buf_safe (&work, buf->len + frame_get_data_alignment(frame, buf->len)))
 	    {
 	      msg (D_CRYPT_ERRORS, "ENCRYPT: buffer size error, bc=%d bo=%d bl=%d wc=%d wo=%d wl=%d cbs=%d",
 		   buf->capacity,
@@ -164,7 +169,7 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
 		   cipher_ctx_block_size (ctx->cipher));
 	      goto err;
 	    }
-
+#endif
 	  /* Encrypt packet ID, payload */
 	  ASSERT (cipher_ctx_update (ctx->cipher, BPTR (&work), &outlen, BPTR (buf), BLEN (buf)));
 	  work.len += outlen;
@@ -214,11 +219,13 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
   gc_free (&gc);
   return;
 
+#if !defined(ASSERT_ON_WORKAROUNDS)
 err:
   crypto_clear_error();
   buf->len = 0;
   gc_free (&gc);
   return;
+#endif
 }
 
 /*
@@ -304,8 +311,12 @@ openvpn_decrypt (struct buffer *buf, struct buffer work,
 	    CRYPT_ERROR ("cipher init failed");
 
 	  /* Buffer overflow check (should never happen) */
+#if defined(ASSERT_ON_WORKAROUNDS)
+          ASSERT (buf_safe (&work, buf->len));
+#else
 	  if (!buf_safe (&work, buf->len))
 	    CRYPT_ERROR ("buffer overflow");
+#endif
 
 	  /* Decrypt packet ID, payload */
 	  if (!cipher_ctx_update (ctx->cipher, BPTR (&work), &outlen, BPTR (buf), BLEN (buf)))
@@ -712,17 +723,22 @@ test_crypto (const struct crypto_options *co, struct frame* frame)
 {
   int i, j;
   struct gc_arena gc = gc_new ();
-  struct buffer src = alloc_buf_gc (TUN_MTU_SIZE (frame), &gc);
-  struct buffer work = alloc_buf_gc (BUF_SIZE (frame), &gc);
-  struct buffer encrypt_workspace = alloc_buf_gc (BUF_SIZE (frame), &gc);
-  struct buffer decrypt_workspace = alloc_buf_gc (BUF_SIZE (frame), &gc);
+  /* Input to crypto is not limited in size to the MTU.
+   * Test up to 100-byte excess */
+  #define DATASIZE    frame_get_data_payload_room(frame) + 100
+  #define ENCRYPTED_BUFSIZE(f,datasize) datasize + \
+            frame_get_data_overhead(frame, datasize)
+  struct buffer src = alloc_buf_gc (DATASIZE, &gc);
+  struct buffer work = alloc_buf_gc (ENCRYPTED_BUFSIZE(frame, DATASIZE), &gc);
+  struct buffer encrypt_workspace = alloc_buf_gc (ENCRYPTED_BUFSIZE(frame, DATASIZE), &gc);
+  struct buffer decrypt_workspace = alloc_buf_gc (ENCRYPTED_BUFSIZE(frame, DATASIZE) - frame_get_data_headroom(frame), &gc);
   struct buffer buf = clear_buf();
 
   /* init work */
-  ASSERT (buf_init (&work, FRAME_HEADROOM (frame)));
-
+  ASSERT (buf_init (&work, frame_get_data_headroom (frame)));
+  
   msg (M_INFO, "Entering " PACKAGE_NAME " crypto self-test mode.");
-  for (i = 1; i <= TUN_MTU_SIZE (frame); ++i)
+  for (i = BCAP(&src); i > 0; --i)
     {
 
       msg (M_INFO, "TESTING ENCRYPT/DECRYPT of packet length=%d", i);
@@ -742,6 +758,37 @@ test_crypto (const struct crypto_options *co, struct frame* frame)
       /* encrypt */
       openvpn_encrypt (&buf, encrypt_workspace, co, frame);
 
+      if (buf.offset != 0)
+	msg (M_FATAL, "SELF TEST FAILED, encrypt() uses %d of headroom, expected %d",
+          work.offset - buf.offset, work.offset);
+        
+      if (buf.len != i + frame_get_data_overhead(frame, i) )
+	msg (M_FATAL, "SELF TEST FAILED, encrypt() output %d bytes of ciphertext, expected %d",
+          buf.len, frame_get_data_overhead(frame, i));
+
+      /* Check that at full utilization all buffers are sized exactly. There
+       * should not be any excess buffer space.
+       */
+      if (i == src.capacity)
+        {
+          
+          if (BCAP(&src) != 0)
+            msg (M_FATAL, "SELF TEST FAILED, source plaintext buffer is not filled. Has %d bytes, expected %d",
+                BLEN(&src), i);
+
+          if (buf_reverse_capacity(&src) != 0)
+            msg (M_FATAL, "SELF TEST FAILED, Too much headroom allocated for source plaintext buffer. Excess is %d bytes",
+                buf_reverse_capacity(&src));
+
+          if (BCAP(&buf) != 0)
+             msg (M_FATAL, "SELF TEST FAILED, dest ciphertext buffer is not filled. Has %d bytes, expected %d",
+                 BLEN(&buf), i + frame_get_data_overhead(frame, i));
+            
+          if (buf_reverse_capacity(&buf) != 0)
+             msg (M_FATAL, "SELF TEST FAILED, Too much headroom allocated for dest ciphertext buffer. Excess is %d bytes",
+                 buf_reverse_capacity(&buf));
+              
+        }
       /* decrypt */
       openvpn_decrypt (&buf, decrypt_workspace, co, frame);
 
