@@ -281,7 +281,7 @@ static void
 reliable_update_mtu(struct send_reliable *rel, struct frame *frame, size_t mtu)
 {
     frame_set_mtu (frame, mtu);
-    reliable_realloc(rel, BUF_SIZE (frame));
+    reliable_realloc(rel, frame_get_bufsize (frame));
     frame_print (frame, D_MTU_INFO, "Updated PMTU:");
 }
 
