@@ -738,15 +738,14 @@ test_crypto (const struct crypto_options *co, struct frame* frame)
 {
   int i, j;
   struct gc_arena gc = gc_new ();
-  /* Input to crypto is not limited in size to the MTU.
-   * Test up to 100-byte excess */
-  #define DATASIZE    frame_get_data_payload_room(frame) + 100
-  #define ENCRYPTED_BUFSIZE(f,datasize) datasize + \
-            frame_get_data_overhead(frame, datasize)
-  struct buffer src = alloc_buf_gc (DATASIZE, &gc);
-  struct buffer work = alloc_buf_gc (ENCRYPTED_BUFSIZE(frame, DATASIZE), &gc);
-  struct buffer encrypt_workspace = alloc_buf_gc (ENCRYPTED_BUFSIZE(frame, DATASIZE), &gc);
-  struct buffer decrypt_workspace = alloc_buf_gc (ENCRYPTED_BUFSIZE(frame, DATASIZE) - frame_get_data_headroom(frame), &gc);
+
+  /* Input to crypto is not related in size to the MTU. Using arbitrary size */
+  #define TEST_PLAINTEXT_SIZE 138
+
+  struct buffer src = alloc_buf_gc (TEST_PLAINTEXT_SIZE, &gc);
+  struct buffer work = alloc_buf_gc (ENCRYPTION_BUFSIZE(frame, TEST_PLAINTEXT_SIZE), &gc);
+  struct buffer encrypt_workspace = alloc_buf_gc (ENCRYPTION_BUFSIZE(frame, TEST_PLAINTEXT_SIZE), &gc);
+  struct buffer decrypt_workspace = alloc_buf_gc (DECRYPTION_BUFSIZE(frame, ENCRYPTION_BUFSIZE(frame, TEST_PLAINTEXT_SIZE)), &gc);
   struct buffer buf = clear_buf();
 
   /* init work */
@@ -773,13 +772,14 @@ test_crypto (const struct crypto_options *co, struct frame* frame)
       /* encrypt */
       openvpn_encrypt (&buf, encrypt_workspace, co, frame);
 
-      if (buf.offset != 0)
+      /* tls_post_encrypt() is not done, so allow unused headrom for opcode */
+      if (buf.offset != P_OPCODE_LEN)
 	msg (M_FATAL, "SELF TEST FAILED, encrypt() uses %d of headroom, expected %d",
-          work.offset - buf.offset, work.offset);
+          work.offset - buf.offset, work.offset - P_OPCODE_LEN);
         
-      if (buf.len != i + frame_get_data_overhead(frame, i) )
+      if (buf.len != i + frame_get_data_overhead(frame, i) - P_OPCODE_LEN)
 	msg (M_FATAL, "SELF TEST FAILED, encrypt() output %d bytes of ciphertext, expected %d",
-          buf.len, frame_get_data_overhead(frame, i));
+          buf.len, i + frame_get_data_overhead(frame, i) - P_OPCODE_LEN);
 
       /* Check that at full utilization all buffers are sized exactly. There
        * should not be any excess buffer space.
@@ -799,9 +799,10 @@ test_crypto (const struct crypto_options *co, struct frame* frame)
              msg (M_FATAL, "SELF TEST FAILED, dest ciphertext buffer is not filled. Has %d bytes, expected %d",
                  BLEN(&buf), i + frame_get_data_overhead(frame, i));
             
-          if (buf_reverse_capacity(&buf) != 0)
+          /* tls_post_encrypt() is not done, so allow unused headrom for opcode */
+          if (buf_reverse_capacity(&buf) != P_OPCODE_LEN)
              msg (M_FATAL, "SELF TEST FAILED, Too much headroom allocated for dest ciphertext buffer. Excess is %d bytes",
-                 buf_reverse_capacity(&buf));
+                 buf_reverse_capacity(&buf) - P_OPCODE_LEN);
               
         }
       /* decrypt */
