@@ -1634,7 +1634,7 @@ process_io (struct context *c)
              } 
             else /* DATA PATH STARTS HERE */ 
              {
-               if (!tun_was_already_pending)
+               if (!tun_was_already_pending && !!c->c2.to_tun.len)
                  process_outgoing_tun (c);
                 
              }
