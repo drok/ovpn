@@ -712,12 +712,8 @@ static inline int
 buf_read_u8 (struct buffer *buf)
 {
   int ret;
-#if defined(ASSERT_ON_WORKAROUNDS)
-  ASSERT (BLEN (buf) >= 1);
-#else
   if (BLEN (buf) < 1)
     return -1;
-#endif
   ret = *BPTR(buf);
   buf_advance (buf, 1);
   return ret;
