@@ -213,8 +213,11 @@ main (int argc, char **argv)
 
   do_getopt (argc, argv);
 
-  int fails;
-  fails =  cmocka_run_group_tests_name ("buffer functionality used for rfc4821", buffer_rfc4821_tests, NULL, NULL);
+  int result;
+  result =  cmocka_run_group_tests_name ("buffer functionality used for rfc4821", buffer_rfc4821_tests, NULL, NULL);
 
-  return fails;
+  if (result == 255) /* Cmocka error, failed to test */
+    return AUTOMAKE_TEST_HARD_ERROR;
+
+  return !!result;
 }
