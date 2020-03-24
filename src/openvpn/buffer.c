@@ -77,6 +77,10 @@ alloc_buf (size_t size)
   buf.data = calloc (1, size);
 #endif
   check_malloc_return(buf.data);
+#ifdef BUF_INIT_TRACKING
+  buf.debug_file = NULL;
+  buf.debug_line = 0;
+#endif
 
   return buf;
 }
@@ -122,6 +126,10 @@ alloc_buf_gc (size_t size, struct gc_arena *gc)
   buf.ip_pmtudisc = BUF_PMTUDISC_DONT;
   if (size)
     *buf.data = 0;
+#ifdef BUF_INIT_TRACKING
+  buf.debug_file = NULL;
+  buf.debug_line = 0;
+#endif
   return buf;
 }
 
@@ -144,6 +152,10 @@ clone_buf (const struct buffer* buf)
   check_malloc_return (ret.data);
   memcpy (BPTR (&ret), BPTR (buf), BLEN (buf));
   ret.ip_pmtudisc = BUF_PMTUDISC_DONT;
+#ifdef BUF_INIT_TRACKING
+  ret.debug_file = NULL;
+  ret.debug_line = 0;
+#endif
 
   return ret;
 }
@@ -672,6 +684,11 @@ string_alloc_buf (const char *str, struct gc_arena *gc)
 
   if (buf.len > 0) /* Don't count trailing '\0' as part of length */
     --buf.len;
+
+#ifdef BUF_INIT_TRACKING
+  buf.debug_file = NULL;
+  buf.debug_line = 0;
+#endif
 
   return buf;
 }
