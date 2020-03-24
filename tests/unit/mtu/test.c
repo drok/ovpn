@@ -7,12 +7,6 @@
 #include <cmocka.h>
 #include <getopt.h>
 
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#elif defined(_MSC_VER)
-#include "config-msvc.h"
-#endif
-
 #include "syshead.h"
 
 #include "mtu.h"
@@ -141,6 +135,8 @@ struct mystate {
     int     PROTO;
 
     int     num_acks;
+    size_t  link_headroom;
+
 #if defined(ENABLE_LZO)
     size_t lzo_headroom;
 #endif
@@ -164,9 +160,10 @@ static void fuzzit (struct mystate *s)
 
     s->inputs.TLS_AUTH_SIZE = rand() % 42;
     s->inputs.PROTO = rand() % SIZE(proto_overhead);
-    
+
     s->inputs.num_acks = rand() % 2;
-    
+    s->inputs.link_headroom = (rand() %2) * 10; /* socks5 headroom */
+
 #if defined(ENABLE_LZO)
     s->inputs.lzo_headroom = rand() % 2;
 #endif
@@ -184,7 +181,7 @@ static void fuzzit (struct mystate *s)
 void
 show_inputs(struct inputs *inputs)
 {
-    msg (D_TEST_INFO, "Inputs: PMTU=%d (%s) TLS_AUTH_SIZE=%d PROTO=%s(%d-byte header)"
+    msg (D_TEST_INFO, "Inputs: PMTU=%d (%s) TLS_AUTH_SIZE=%d PROTO=%s(%d-byte header) LINK_h/r=%d"
 
 #if defined(ENABLE_LZO)
             " LZO_o/h=%d"
@@ -200,6 +197,7 @@ show_inputs(struct inputs *inputs)
             inputs->TLS_AUTH_SIZE,
             proto_name_str(inputs->PROTO),
             proto_overhead[inputs->PROTO],
+            inputs->link_headroom,
 #if defined(ENABLE_LZO)
             inputs->lzo_headroom,
 #endif
@@ -226,6 +224,7 @@ static int setup_typical(void **state) {
         .PMTU               = LINK_MTU_STARTUP,
         .TLS_AUTH_SIZE      = 20,
         .PROTO              = 0,
+        .link_headroom      = 0,
         .num_acks           = 1,
 #if defined(ENABLE_LZO)
         .lzo_headroom       = 1,
@@ -249,29 +248,27 @@ static int teardown(void **state) {
 }
 
 #if defined(IMPLEMENTATION_mtu2)
-static void test_init(void **state) {
+static void test_init(void **state)
+{
   struct mystate *s = *state;
 
   show_inputs(&s->inputs);
   assert_true ( s->inputs.overhead >= s->inputs.headroom &&
          "The overhead includes headroom");
 
-  my_expect_assert_failure (frame_get_link_mtu (&s->frame),
-                            IS_INITIALIZED(&frame->link),
-                            "link param getter _mtu() must throw if called before _init_link()");
-  
-  my_expect_assert_failure (frame_get_data_headroom (&s->frame),
-                            IS_INITIALIZED(&frame->crypto),
-                            "data param getter _headroom() must throw if called before _init_crypto()");
-
-  frame_init_link (&s->frame, s->inputs.TLS_AUTH_SIZE, s->inputs.PROTO);
 
   my_expect_assert_failure (frame_get_data_headroom (&s->frame),
-                            IS_INITIALIZED(&frame->crypto),
+                            IS_INITIALIZED(&frame->config),
+                            "data param getter _headroom() must throw if called before _init_config()");
+
+  frame_init_config (&s->frame,
+                    s->inputs.TLS_AUTH_SIZE,
+                    s->inputs.link_headroom);
+
+  my_expect_assert_failure (frame_get_data_headroom (&s->frame),
+                            IS_INITIALIZED(&frame->config.crypto),
                             "data param getter _headroom() must throw if called before _init_crypto()");
 
-  assert_true (frame_get_link_mtu (&s->frame) == LINK_MTU_STARTUP);
-  
   frame_init_crypto (&s->frame,
 #if defined(ENABLE_LZO)
             s->inputs.lzo_headroom,
@@ -283,7 +280,33 @@ static void test_init(void **state) {
             s->inputs.overhead,
             s->inputs.alignment
     );
-  
+
+  assert_int_equal (frame_get_data_headroom (&s->frame),
+                    s->inputs.link_headroom +
+                    P_OPCODE_LEN +
+                    SID_SIZE +
+                    s->inputs.headroom
+                    );
+
+
+  my_expect_assert_failure (frame_get_link_pmtu (&s->frame),
+                            IS_INITIALIZED(&frame->link),
+                            "link param getter _pmtu() must throw if called before _init_link()");
+
+  frame_init_link (&s->frame,
+                    s->inputs.PROTO);
+
+  assert_true (frame_get_link_pmtu (&s->frame) == LINK_MTU_STARTUP);
+
+
+#if defined(LINK_MSS)
+  assert_int_equal (LINK_RECV_BUFSIZE_STARTUP(&s->frame), LINK_MSS + LINK_MSS_GUARD);
+#else
+  assert_int_equal (LINK_RECV_BUFSIZE_STARTUP(&s->frame), (IP_MAXPACKET - 28));
+#endif
+
+  assert_int_equal (TUN_RECV_BUFSIZE_STARTUP, TUN_MTU_DEFAULT + TUN_MSDU_GUARD);
+
 }
 
 static void test_link_encapsulations(void **state)
@@ -291,7 +314,7 @@ static void test_link_encapsulations(void **state)
   struct mystate *s = *state;
 
   assert_true (frame_get_link_encapsulation (&s->frame) == proto_overhead[s->inputs.PROTO]);
-  
+
   assert_true (frame_get_reliable_encapsulation (&s->frame, s->inputs.num_acks) ==
                     proto_overhead[s->inputs.PROTO] +
                     P_OPCODE_LEN +
@@ -320,10 +343,11 @@ static void test_bufsize_calculations(void **state)
 
     }
 
-  /* Bufffer*/
+  /* Socket send buffer */
   assert_int_equal (frame_get_link_bufsize (&s->frame),
                     s->inputs.PMTU -
-                    proto_overhead[s->inputs.PROTO]
+                    proto_overhead[s->inputs.PROTO] +
+                    s->inputs.link_headroom
                     );
 
   assert_int_equal (frame_get_control_payload_room (&s->frame, s->inputs.num_acks),
@@ -336,20 +360,20 @@ static void test_bufsize_calculations(void **state)
                     sizeof(packet_id_type)
               );
 
-  int payload_pre_padding = 
+  int payload_pre_padding =
                     s->inputs.PMTU -
                     proto_overhead[s->inputs.PROTO] -
                     P_OPCODE_LEN -
                     SID_SIZE -
                     s->inputs.overhead;
-  
+
   msg (D_TEST_DEBUG, "payload_pre_padding %d bytes", payload_pre_padding);
   assert_true (payload_pre_padding > 0);
   size_t room;
   if (s->inputs.alignment > 0)
     {
       room = payload_pre_padding -  payload_pre_padding % s->inputs.alignment - 1;
-      assert_true ( (payload_pre_padding <= s->inputs.alignment - 1 || 
+      assert_true ( (payload_pre_padding <= s->inputs.alignment - 1 ||
                     room % s->inputs.alignment == s->inputs.alignment -1) &&
               "Max room occurs with minimum padding of 1 byte");
     }
@@ -357,17 +381,146 @@ static void test_bufsize_calculations(void **state)
     {
       room = payload_pre_padding;
     }
+#if defined(ENABLE_FRAGMENT)
+    room -= s->inputs.fragment_headroom;
+
+  assert_int_equal (frame_get_data_frag_payload_room (&s->frame), room);
+#endif
+    
 #if defined(ENABLE_LZO)
     room -= s->inputs.lzo_headroom;
 #endif
-#if defined(ENABLE_FRAGMENT)
-    room -= s->inputs.fragment_headroom;
-#endif
-  
+
   msg (D_TEST_DEBUG, "Expected uncompressed data room: %d bytes. mtu.c expects %d", room, frame_get_data_comp_payload_room (&s->frame));
   assert_int_equal (frame_get_data_comp_payload_room (&s->frame), room);
+  
+  
 }
 
+static void test_headroom_calculations(void **state)
+{
+  struct mystate *s = *state;
+
+  assert_int_equal (frame_get_control_headroom (&s->frame, s->inputs.num_acks),
+                    s->inputs.link_headroom +
+                    P_OPCODE_LEN +
+                    SID_SIZE +
+                    ACK_SIZE(s->inputs.num_acks) +
+                    s->inputs.TLS_AUTH_SIZE +
+                    sizeof(packet_id_type)
+              );
+
+  assert_int_equal (frame_get_reliable_headroom (&s->frame, s->inputs.num_acks),
+                    s->inputs.link_headroom +
+                    P_OPCODE_LEN +
+                    SID_SIZE +
+                    ACK_SIZE(s->inputs.num_acks)
+              );
+
+  /* Headroom needed for data compressed and fragmented buffers, in order to
+   * encrypt them.
+   */
+  assert_int_equal (frame_get_data_headroom (&s->frame),
+                    s->inputs.link_headroom +
+                    P_OPCODE_LEN +
+                    SID_SIZE +
+                    s->inputs.headroom
+                    );
+
+  /* Headroom needed for uncompressed data, in order to compress, fragment, and
+   * encrypt.
+   */
+  assert_int_equal (frame_get_data_comp_headroom (&s->frame),
+                    s->inputs.link_headroom +
+                    P_OPCODE_LEN +
+                    SID_SIZE +
+#if defined(ENABLE_LZO)
+                    s->inputs.lzo_headroom +
+#endif
+#if defined(ENABLE_FRAGMENT)
+                    s->inputs.fragment_headroom +
+#endif
+                    s->inputs.headroom
+                    );
+
+
+#if defined(ENABLE_FRAGMENT)
+  /* Headroom needed for compressed data, in order to fragment, and
+   * encrypt.
+   */
+  assert_int_equal (frame_get_data_frag_headroom (&s->frame),
+                    s->inputs.link_headroom +
+                    P_OPCODE_LEN +
+                    SID_SIZE +
+                    s->inputs.fragment_headroom +
+                    s->inputs.headroom
+                    );
+#endif
+}
+
+static void test_overhead_calculations(void **state)
+{
+  struct mystate *s = *state;
+
+//  msg (D_TEST_INFO, "tun_buf_size=%d expected link_buf_size=%d actual link_buf_size=%d", tun_mtu, link_buf, LINK_RECV_BUFSIZE_STARTUP(&s->frame));
+  
+  size_t len;
+  for (len = 1000 ; len < 1070 ; len++) {
+
+    size_t fragmented, to_encrypt;
+
+    fragmented =  len +
+#if defined(ENABLE_LZO)
+            s->inputs.lzo_headroom +
+#endif
+#if defined(ENABLE_FRAGMENT)
+            s->inputs.fragment_headroom +
+#endif
+            0;
+    to_encrypt = fragmented + s->inputs.overhead - s->inputs.headroom;
+
+    assert_int_equal (frame_get_data_padding(&s->frame, fragmented),
+                      s->inputs.alignment ? 
+                        (s->inputs.alignment - 
+                          (fragmented + s->inputs.overhead - s->inputs.headroom) %s->inputs.alignment) : 
+                        0);
+      
+    msg (D_TEST_DEBUG, "data=%d expect_data_overhead=%d got=%d", len,
+                        s->inputs.overhead +
+                        frame_get_data_padding(&s->frame, fragmented) +
+                        SID_SIZE +
+                        P_OPCODE_LEN +
+                        s->inputs.link_headroom,
+                        frame_get_data_overhead (&s->frame, fragmented)
+         );
+
+    assert_int_equal (frame_get_data_overhead (&s->frame, fragmented),
+                        s->inputs.overhead +
+                        frame_get_data_padding(&s->frame, fragmented) +
+                        SID_SIZE +
+                        P_OPCODE_LEN +
+                        s->inputs.link_headroom);
+
+    msg (D_TEST_DEBUG, "data=%d expect_data_comp_overhead=%d got=%d", len,
+                        fragmented - len + /* compression + fragmentation */
+                        s->inputs.overhead +
+                        frame_get_data_padding(&s->frame, fragmented) +
+                        SID_SIZE +
+                        P_OPCODE_LEN +
+                        s->inputs.link_headroom,
+                        frame_get_data_comp_overhead (&s->frame, len)
+         );
+
+    assert_int_equal (frame_get_data_comp_overhead (&s->frame, len),
+                        fragmented - len + /* compression + fragmentation */
+                        s->inputs.overhead +
+                        frame_get_data_padding(&s->frame, fragmented) +
+                        SID_SIZE +
+                        P_OPCODE_LEN +
+                        s->inputs.link_headroom);
+    }
+
+}
 #endif
 
 
@@ -427,6 +580,8 @@ int main(int argc, char **argv) {
         cmocka_unit_test(test_init),
         cmocka_unit_test(test_link_encapsulations),
         cmocka_unit_test(test_bufsize_calculations),
+        cmocka_unit_test(test_headroom_calculations),
+        cmocka_unit_test(test_overhead_calculations),
 #endif
     };
 
@@ -434,18 +589,20 @@ int main(int argc, char **argv) {
 
     do_getopt (argc, argv);
 
-    srand(0);
-    result = cmocka_run_group_tests_name("test_typical_inputs", tests, setup_typical, teardown);
-    for (i = 0; i < 20 && result == 0; i++)
+    if (sizeof(tests) != 0)
       {
-        result = cmocka_run_group_tests_name("test_fuzz_inputs", tests, setup_fuzz, teardown);
+        srand(0);
+        result = cmocka_run_group_tests_name("test_typical_inputs", tests, setup_typical, teardown);
+        for (i = 0; i < 10000 && result == 0; i++)
+          {
+            result = cmocka_run_group_tests_name("test_fuzz_inputs", tests, setup_fuzz, teardown);
+          }
       }
+    else
+      return AUTOMAKE_TEST_SKIPPED;
 
     if (result == 255) /* Cmocka error, failed to test */
       return AUTOMAKE_TEST_HARD_ERROR;
-
-    if (sizeof(tests) == 0)
-      return AUTOMAKE_TEST_SKIPPED;
 
     /* 0 = pass, 1 = fail */
     return !!result;

@@ -41,8 +41,8 @@ all_tests =	ndebug.test \
 		algo.mtu-lzo.test \
 		algo.mtu-fragment.test \
 		algo.mtu-lzo-fragment.test \
+		algo.mtu-lzo-fragment-mss.test \
 		ndebug.mtu-lzo-fragment.test
-
 
 # Tests run by package maintainers, only validate the active configuration
 # This test selection validates functionality, basic memory leak, and basic
@@ -76,7 +76,7 @@ check_PROGRAMS = $(sanity_tests) $(all_tests)
 BUILT_SOURCES = config.h
 CLEANFILES = config.h
 config.h : $(top_builddir)/config.h
-	$(SED) -r '/#define ENABLE_(DEBUG|LZO|FRAGMENT)/d' $< >$@
+	$(SED) -r '/#define (LINK_MSS|ENABLE_(DEBUG|LZO|FRAGMENT))/d' $< >$@
 
 ndebug_test_CFLAGS    = $(base_test_CFLAGS)
 ndebug_test_LDADD     = $(base_test_LDADD)
@@ -106,6 +106,12 @@ algo_mtu_lzo_fragment_test_CFLAGS   = $(base_test_CFLAGS)
 algo_mtu_lzo_fragment_test_LDADD    = $(base_test_LDADD)
 algo_mtu_lzo_fragment_test_SOURCES  = $(base_test_SOURCES)
 algo_mtu_lzo_fragment_test_CPPFLAGS = -DENABLE_LZO -DENABLE_FRAGMENT \
+			  -I. $(base_test_CPPFLAGS) -DUNIT_TESTS_ALL
+
+algo_mtu_lzo_fragment_mss_test_CFLAGS   = $(base_test_CFLAGS)
+algo_mtu_lzo_fragment_mss_test_LDADD    = $(base_test_LDADD)
+algo_mtu_lzo_fragment_mss_test_SOURCES  = $(base_test_SOURCES)
+algo_mtu_lzo_fragment_mss_test_CPPFLAGS = -DENABLE_LZO -DENABLE_FRAGMENT -DLINK_MSS=8972 \
 			  -I. $(base_test_CPPFLAGS) -DUNIT_TESTS_ALL
 
 ndebug_mtu_lzo_fragment_test_CFLAGS   = $(base_test_CFLAGS)
