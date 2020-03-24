@@ -1,4 +1,4 @@
-AUTOMAKE_OPTIONS = color-tests parallel-tests
+AUTOMAKE_OPTIONS = color-tests parallel-tests nostdinc
 
 include $(top_srcdir)/tests/srcpaths.inc
 
@@ -46,7 +46,7 @@ base_test_CPPFLAGS      = @TEST_CPPFLAGS@ \
 sanity_rfc4821_test_CFLAGS    = $(base_test_CFLAGS)
 sanity_rfc4821_test_LDADD     = $(base_test_LDADD)
 sanity_rfc4821_test_SOURCES   = $(base_test_SOURCES)
-sanity_rfc4821_test_CPPFLAGS  = $(base_test_CPPFLAGS)
+sanity_rfc4821_test_CPPFLAGS  = -I$(top_builddir) $(base_test_CPPFLAGS)
 
 # -- Anything below this line can be reused as-is in most other tests ----------
 
@@ -54,6 +54,14 @@ if !ENABLE_UNITTESTS_ALL
 check_PROGRAMS = $(sanity_tests)
 else
 check_PROGRAMS = $(sanity_tests) $(all_tests)
+
+# Override $top_build_dir/config.h with local version so some defines can be
+# specified as CPPFLAGS
+BUILT_SOURCES = config.h
+CLEANFILES = config.h
+config.h : $(top_builddir)/config.h
+	$(SED) -r '/#define ENABLE_(DEBUG)/d' $< >$@
+
 
 # The ndebug build is very similar to the plain build in many versions of the
 # project. But there are (or will be) some versions where the ASSERT macro calls
@@ -67,12 +75,12 @@ ndebug_test_CFLAGS    = $(base_test_CFLAGS)
 ndebug_test_LDADD     = $(base_test_LDADD)
 ndebug_test_SOURCES   = $(base_test_SOURCES)
 ndebug_test_CPPFLAGS  = -DNDEBUG \
-			 $(base_test_CPPFLAGS) -DUNIT_TESTS_ALL
+			 -I. $(base_test_CPPFLAGS) -DUNIT_TESTS_ALL
 
 memleaks_memcheck_CFLAGS    = $(base_test_CFLAGS) $(memcheck_cflags)
 memleaks_memcheck_LDADD     = $(base_test_LDADD)
 memleaks_memcheck_SOURCES   = $(base_test_SOURCES)
-memleaks_memcheck_CPPFLAGS  = $(base_test_CPPFLAGS) $(memcheck_cppflags) -DUNIT_TESTS_ALL
+memleaks_memcheck_CPPFLAGS  = -I. $(base_test_CPPFLAGS) $(memcheck_cppflags) -DUNIT_TESTS_ALL
 endif
 
 TESTS = $(check_PROGRAMS)

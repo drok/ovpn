@@ -49,6 +49,7 @@ struct buffer
 alloc_buf (size_t size)
 {
   struct buffer buf;
+  CLEAR(buf);
 
   buf.capacity = (int) size;
   buf.offset = 0;
@@ -293,7 +294,9 @@ begin_connection (void **state)
   struct plpmtud *s = &sc->pmtud_state;
   size_t initial_mtu = 1000;
 
-  assert_false (s->is_init);
+#if !defined(NDEBUG)
+  assert_true (!IS_INITIALIZED(s));
+#endif
 
   plpmtud_init (s, initial_mtu);
 
@@ -662,10 +665,15 @@ main (int argc, char **argv)
 
   do_getopt (argc, argv);
 
-  return !!cmocka_run_group_tests_name ("healthy_networks", healthy_networks, setup, teardown)
-       || !!cmocka_run_group_tests_name ("blackhole_networks", blackhole_networks, setup, teardown)
-       || !!cmocka_run_group_tests_name ("disrupted_blackhole_networks", disrupted_blackhole_networks, setup, teardown)
-       || !!cmocka_run_group_tests_name ("disrupted_congested_blackhole_networks", disrupted_congested_blackhole_networks, setup, teardown)
-       || !!cmocka_run_group_tests_name ("disrupted_congested_blackhole_networks_legacy_peer", disrupted_congested_blackhole_networks_legacy_peer, setup, teardown)
+  int result = cmocka_run_group_tests_name ("healthy_networks", healthy_networks, setup, teardown)
+       || cmocka_run_group_tests_name ("blackhole_networks", blackhole_networks, setup, teardown)
+       || cmocka_run_group_tests_name ("disrupted_blackhole_networks", disrupted_blackhole_networks, setup, teardown)
+       || cmocka_run_group_tests_name ("disrupted_congested_blackhole_networks", disrupted_congested_blackhole_networks, setup, teardown)
+       || cmocka_run_group_tests_name ("disrupted_congested_blackhole_networks_legacy_peer", disrupted_congested_blackhole_networks_legacy_peer, setup, teardown)
        ;
+
+  if (result == 255) /* Cmocka error, failed to test */
+    return AUTOMAKE_TEST_HARD_ERROR;
+  
+  return !!result;
 }
