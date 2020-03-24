@@ -21,17 +21,11 @@
  *  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
  */
 
-#ifdef HAVE_CONFIG_H
-#include "config.h"
-#elif defined(_MSC_VER)
-#include "config-msvc.h"
-#endif
-
-#include "syshead.h"
-
 #include <setjmp.h>
 #include <cmocka.h>
 #include <getopt.h>
+
+#include "syshead.h"
 
 #include "buffer.h"
 
@@ -528,6 +522,8 @@ main(int argc, char **argv)
          * repo
          */
 #endif
+        if (!!result && sizeof(tests) == 0)
+            result = AUTOMAKE_TEST_SKIPPED;
       }
     return result;
 }

@@ -1,4 +1,4 @@
-AUTOMAKE_OPTIONS = color-tests parallel-tests
+AUTOMAKE_OPTIONS = color-tests parallel-tests nostdinc
 
 include $(top_srcdir)/tests/srcpaths.inc
 
@@ -55,7 +55,7 @@ base_test_CPPFLAGS      = @TEST_CPPFLAGS@ \
 sanity_base64_test_CFLAGS    = $(base_test_CFLAGS)
 sanity_base64_test_LDADD     = $(base_test_LDADD)
 sanity_base64_test_SOURCES   = $(base_test_SOURCES)
-sanity_base64_test_CPPFLAGS  = $(base_test_CPPFLAGS)
+sanity_base64_test_CPPFLAGS  = -I$(top_builddir) $(base_test_CPPFLAGS)
 
 # -- Anything below this line can be reused as-is in most other tests ----------
 
@@ -94,7 +94,7 @@ ndebug_test_CFLAGS    = $(base_test_CFLAGS)
 ndebug_test_LDADD     = $(base_test_LDADD)
 ndebug_test_SOURCES   = $(base_test_SOURCES)
 ndebug_test_CPPFLAGS  = -DNDEBUG \
-			 $(base_test_CPPFLAGS) -DUNIT_TESTS_ALL
+			 -I. $(base_test_CPPFLAGS) -DUNIT_TESTS_ALL
 
 # Enabled debugging is not supposed to modify behaviour, but sometimes
 # active code is forgotten surrounded by #test ENABLE_DEBUG
@@ -103,12 +103,12 @@ debug_test_CFLAGS	= $(base_test_CFLAGS)
 debug_test_LDADD	= $(base_test_LDADD)
 debug_test_SOURCES     = $(base_test_SOURCES)
 debug_test_CPPFLAGS    = -DENABLE_DEBUG \
-			  $(base_test_CPPFLAGS) -DUNIT_TESTS_ALL
+			  -I. $(base_test_CPPFLAGS) -DUNIT_TESTS_ALL
 
 memleaks_memcheck_CFLAGS    = $(base_test_CFLAGS) $(memcheck_cflags)
 memleaks_memcheck_LDADD     = $(base_test_LDADD)
 memleaks_memcheck_SOURCES   = $(base_test_SOURCES)
-memleaks_memcheck_CPPFLAGS  = $(base_test_CPPFLAGS) -DUNIT_TESTS_ALL
+memleaks_memcheck_CPPFLAGS  = -I. $(base_test_CPPFLAGS) $(memcheck_cppflags) -DUNIT_TESTS_ALL
 endif
 
 TESTS = $(check_PROGRAMS)
