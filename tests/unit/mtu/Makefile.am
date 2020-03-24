@@ -1,0 +1,119 @@
+AUTOMAKE_OPTIONS = color-tests parallel-tests nostdinc
+
+include $(top_srcdir)/tests/srcpaths.inc
+
+UUT = $(openvpn_srcdir)/mtu.c
+
+# If any test is expected to fail (eg, new test, WIP, on TODO list), add it here
+XFAIL_TESTS =
+
+# Force base64 to be built and tested even if the build configuration don't
+# use it. If it's implemented, it gets tested.
+activation_CPPFLAGS =
+# -DSYSHEAD_H
+
+if IMPLEMENTED_mtu_2_0
+activation_CPPFLAGS += -DIMPLEMENTATION_2_0
+endif
+
+if IMPLEMENTED_mtu_2_4
+activation_CPPFLAGS += -DIMPLEMENTATION_2_4
+endif
+
+if IMPLEMENTED_mtu2
+activation_CPPFLAGS += -DIMPLEMENTATION_mtu2
+endif
+
+# TEST_SUITE_LOG=blah.log
+
+# tests to be run by developers/maintainers, --enable-unit-tests=all
+# This selection implements stringent memory checks with both cmocka dynamic
+# memory verification, and valgrind memcheck. It also tests some variety of
+# build configurations, with various features enabled or disabled, as is
+# appropriate for the Unit-under-test.
+# Specifically in the case of mtu, it depends on:
+# NDEBUG	- many ASSERT()
+# ENABLE_LZO	- interfaces and arithmetic are different with LZO compression
+# ENABLE_FRAGMENT - interfaces and arithmetic are diff with FRAGMENT support.
+
+all_tests =	ndebug.test \
+                debug.test \
+		algo.mtu-lzo.test \
+		algo.mtu-fragment.test \
+		algo.mtu-lzo-fragment.test \
+		ndebug.mtu-lzo-fragment.test
+
+
+# Tests run by package maintainers, only validate the active configuration
+# This test selection validates functionality, basic memory leak, and basic
+# buffer overrun/underrun checks. These are only intended to check that
+# a bug was not triggered by the builder's environment.
+sanity_tests =  sanity.mtu.test
+
+base_test_CFLAGS        = @CMOCKA_CFLAGS@ -Wall -Werror @TEST_CFLAGS@
+base_test_LDADD         = @CMOCKA_LIBS@
+base_test_SOURCES       = config.h test.c $(UUT)
+base_test_CPPFLAGS      = @TEST_CPPFLAGS@ \
+				-include $(testlib_srcdir)/moerror.h \
+				$(activation_CPPFLAGS) \
+				-I$(openvpn_srcdir) \
+				-I$(compat_srcdir)
+
+sanity_mtu_test_CFLAGS    = $(base_test_CFLAGS)
+sanity_mtu_test_LDADD     = $(base_test_LDADD)
+sanity_mtu_test_SOURCES   = $(base_test_SOURCES)
+sanity_mtu_test_CPPFLAGS  = -I$(top_builddir) $(base_test_CPPFLAGS)
+
+# -- Anything below this line can be reused as-is in most other tests ----------
+
+if !ENABLE_UNITTESTS_ALL
+check_PROGRAMS = $(sanity_tests)
+else
+check_PROGRAMS = $(sanity_tests) $(all_tests)
+
+# Override $top_build_dir/config.h with local version so some defines can be
+# specified as CPPFLAGS
+BUILT_SOURCES = config.h
+CLEANFILES = config.h
+config.h : $(top_builddir)/config.h
+	$(SED) -r '/#define ENABLE_(DEBUG|LZO|FRAGMENT)/d' $< >$@
+
+ndebug_test_CFLAGS    = $(base_test_CFLAGS)
+ndebug_test_LDADD     = $(base_test_LDADD)
+ndebug_test_SOURCES   = $(base_test_SOURCES)
+ndebug_test_CPPFLAGS  = -DNDEBUG \
+			 -I. $(base_test_CPPFLAGS) -DUNIT_TESTS_ALL
+
+debug_test_CFLAGS	= $(base_test_CFLAGS)
+debug_test_LDADD	= $(base_test_LDADD)
+debug_test_SOURCES      = $(base_test_SOURCES)
+debug_test_CPPFLAGS     = -DENABLE_DEBUG \
+			  -I. $(base_test_CPPFLAGS) -DUNIT_TESTS_ALL
+
+algo_mtu_lzo_test_CFLAGS   = $(base_test_CFLAGS)
+algo_mtu_lzo_test_LDADD    = $(base_test_LDADD)
+algo_mtu_lzo_test_SOURCES  = $(base_test_SOURCES)
+algo_mtu_lzo_test_CPPFLAGS = -DENABLE_LZO \
+			  -I. $(base_test_CPPFLAGS) -DUNIT_TESTS_ALL
+
+algo_mtu_fragment_test_CFLAGS   = $(base_test_CFLAGS)
+algo_mtu_fragment_test_LDADD    = $(base_test_LDADD)
+algo_mtu_fragment_test_SOURCES  = $(base_test_SOURCES)
+algo_mtu_fragment_test_CPPFLAGS = -DENABLE_FRAGMENT \
+			  -I. $(base_test_CPPFLAGS) -DUNIT_TESTS_ALL
+
+algo_mtu_lzo_fragment_test_CFLAGS   = $(base_test_CFLAGS)
+algo_mtu_lzo_fragment_test_LDADD    = $(base_test_LDADD)
+algo_mtu_lzo_fragment_test_SOURCES  = $(base_test_SOURCES)
+algo_mtu_lzo_fragment_test_CPPFLAGS = -DENABLE_LZO -DENABLE_FRAGMENT \
+			  -I. $(base_test_CPPFLAGS) -DUNIT_TESTS_ALL
+
+ndebug_mtu_lzo_fragment_test_CFLAGS   = $(base_test_CFLAGS)
+ndebug_mtu_lzo_fragment_test_LDADD    = $(base_test_LDADD)
+ndebug_mtu_lzo_fragment_test_SOURCES  = $(base_test_SOURCES)
+ndebug_mtu_lzo_fragment_test_CPPFLAGS = -DNDEBUG -DENABLE_LZO -DENABLE_FRAGMENT \
+			  -I. $(base_test_CPPFLAGS) -DUNIT_TESTS_ALL
+
+endif
+
+TESTS = $(check_PROGRAMS)
