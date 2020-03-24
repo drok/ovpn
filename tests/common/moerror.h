@@ -41,10 +41,12 @@
 
 #define ASSERT(x)  mock_assert((int)(x), #x, __FILE__, __LINE__)
 #define static_assert(expr, diagnostic) assert_true( (expr) && (diagnostic))
+#define IS_INITIALIZED(x) ((x)->is_init)
 #else
-#define ASSERT(x)
+#define ASSERT(x) do { (void)sizeof(x); } while(0)
 #define static_assert(expr, diagnostic)
 #define my_expect_assert_failure(function_call, expected_assertion, explain)
+#define IS_INITIALIZED(x) 1
 #endif
 
 /* verbosity */
@@ -109,7 +111,11 @@ extern unsigned int bp;
 # endif
 # define msg do { } while (0)
 #endif
+#if ENABLE_DEBUG
 #define dmsg msg
+#else
+#define dmsg(...)
+#endif
 
 #ifdef WIN32
 # define openvpn_errno()             GetLastError()
@@ -144,7 +150,7 @@ nonfatal(const unsigned int err)
  * Alternately, find another lightweight memory checking to use instead of
  * cmocka for package-builder use.
  */
-/* 
+/*
  * WARNING: cmocka may flag red-herrings.
  *
  * This naive implementation of memory checking triggers false positives, where
