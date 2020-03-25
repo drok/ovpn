@@ -179,6 +179,9 @@
  * these versions use the same buffer size for sending and for receiving, so
  * the size of the receive buffer can be iteratively guessed by keeping track
  * of the largest packet received from them.
+ * 
+ * This quirk is also synonym with "user-controlled-buffers", "fixed MTU",
+ * "limited udp datagrams"
  */
 #define UNRELIABLE_RELIABLE_V2 (1<<0)
 
