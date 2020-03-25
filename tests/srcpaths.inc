@@ -49,3 +49,7 @@ TEST_EXTENSIONS += .conf
 
 # Performance test. Check that the time complexity (O(n)) is acceptable. (TODO: implement this testdriver)
 TEST_EXTENSIONS += .perf
+
+# Override default libs resulting from configure.ac
+# In tests, all needed libraries must be specifically added to LDADD
+LIBS =
