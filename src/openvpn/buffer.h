@@ -482,6 +482,15 @@ buf_safe_bidir (const struct buffer *buf, int len)
     return false;
 }
 
+#if !defined(NDEBUG)
+static inline bool
+buf_exact_capacity (const struct buffer *buf, int len)
+{
+  return buf_valid (buf) && buf_size_valid (len)
+    && buf->offset + buf->len + len == buf->capacity;
+}
+#endif
+
 static inline int
 buf_forward_capacity (const struct buffer *buf)
 {
