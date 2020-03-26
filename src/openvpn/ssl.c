@@ -702,10 +702,9 @@ key_state_init (struct tls_session *session, struct key_state *ks)
   /* allocate buffers */
   ks->plaintext_read_buf = alloc_buf (TLS_CHANNEL_BUF_SIZE);
   ks->plaintext_write_buf = alloc_buf (TLS_CHANNEL_BUF_SIZE);
-  ks->ack_write_buf = alloc_buf (BUF_SIZE (session->opt->frame));
   ks->ack_write_buf = alloc_buf (frame_get_control_encapsulation (session->opt->frame, RELIABLE_ACK_SIZE));
   reliable_send_init (ks->send_reliable, frame_get_link_bufsize (session->opt->frame),
-		 CONTROL_HEADROOM(session->opt->frame, CONTROL_SEND_ACK_MAX));
+		 frame_get_control_headroom(session->opt->frame, CONTROL_SEND_ACK_MAX));
   reliable_rec_init (ks->rec_reliable, LINK_RECV_BUFSIZE_STARTUP(session->opt->frame));
 
   /* Tell peer what bugfixes I have implemented
@@ -1046,9 +1045,6 @@ tls_auth_standalone_init (struct tls_options *tls_options,
   tas->tls_auth_options.key_ctx_bi = &tas->tls_auth_key;
   tas->tls_auth_options.flags |= CO_PACKET_ID_LONG_FORM;
 
-  /* get initial frame parms, still need to finalize */
-  tas->frame = tls_options->frame;
-
   return tas;
 }
 
@@ -1311,7 +1307,9 @@ write_control_auth (struct tls_session *session,
   struct buffer null = clear_buf ();
 
   ASSERT (link_socket_actual_defined (&ks->remote_addr));
-  ASSERT (!prepend_ack || buf_reverse_capacity(buf) == frame_get_reliable_headroom(frame, max_ack));
+  ASSERT (!prepend_ack || 
+          buf_reverse_capacity(buf) ==
+            frame_get_reliable_headroom(frame, prepend_ack && (buf->ip_pmtudisc == BUF_PMTUDISC_DONT) ? MIN(ks->rec_ack->len, max_ack) : 0));
 
   /* Write acks, except on PMTUD probes */
   bool written = reliable_ack_write
@@ -2361,6 +2359,13 @@ tls_process (struct tls_multi *multi,
 		  ks->must_negotiate = now + session->opt->handshake_window;
 		  ks->auth_deferred_expire = now + auth_deferred_expire_window (session->opt);
 
+                  /* Set-up the buffer to reserve just enough room for the acks
+                   * that need to be sent, as excess headroom is checked in
+                   * write_control_auth.
+                   */
+                  buf_init(buf, frame_get_control_headroom(multi->opt.frame, 
+                             MIN(CONTROL_SEND_ACK_MAX, ks->rec_ack->len)));
+
 		  /* null buffer */
 		  reliable_mark_active_outgoing (ks->send_reliable, buf, ks->initial_opcode, 
                                            REL_ACTIVE, 0);
@@ -2643,8 +2648,13 @@ tls_process (struct tls_multi *multi,
 
 	  /* Outgoing Ciphertext to reliable buffer */
 	  if (ks->state >= S_START)
+            {
+              int n_acks = ks->rec_ack->len;
 	    while ( (buf = reliable_get_buf_output_sequenced (ks->send_reliable)) != NULL)
             {
+                /* Setup buffer headroom for REL_PMTUD_PROBE - no acks. */
+                buf_init(buf, frame_get_control_headroom(multi->opt.frame, 0));
+                
                 /* Send any pmtu probes before attempting to send TLS data */
                 if (reliable_mark_active_outgoing (ks->send_reliable, buf, P_CONTROL_V1,
                       REL_PMTUD_PROBE, frame_get_probe_encapsulation(multi->opt.frame)))
@@ -2670,6 +2680,12 @@ tls_process (struct tls_multi *multi,
                   reserve_frame_size += reliable_ack_get_frame_extra(acks_to_be_sent);
                   n_acks -= acks_to_be_sent;
 
+                  /* Set-up the buffer to reserve just enough room for the acks
+                   * that need to be sent, in order to fill the PMTU with useful
+                   * data.
+                   */
+                  buf_init(buf, frame_get_control_headroom(multi->opt.frame, acks_to_be_sent));
+
  
                   /* As client in S_GOT_KEY, we must send a turnaround barrier
                    * for the server to process our key-exchange ACK before our
@@ -2684,10 +2700,9 @@ tls_process (struct tls_multi *multi,
                    * the exchange ACK as aggregate. If we have nothing to send,
                    * a P_CONTROL with no data will do.
                    */
- 
 		  int status = key_state_read_ciphertext (
                     &ks->ks_ssl, buf,
-                    frame_get_control_payload_room(TLS_FRAME, acks_to_be_sent));
+                    frame_get_control_payload_room(multi->opt.frame, acks_to_be_sent));
 
 		  if (status == -1)
 		    {
@@ -2711,6 +2726,7 @@ tls_process (struct tls_multi *multi,
                   else
                     break;
 		}
+            }
           if (ks->state == S_SHUTDOWN)
             {
               dmsg (D_TLS_DEBUG_MED, "STATE S_FINAL");
@@ -3369,7 +3385,7 @@ tls_pre_decrypt (struct tls_multi *multi,
 		  goto error;
 		}
 
-              reliable_send_purge (ks->send_reliable, &send_ack, frame);
+              reliable_send_purge (ks->send_reliable, &send_ack, multi->opt.frame);
               if (new_link)
                 {
                   do_new_link_startup(multi, session, bugfixes, !!send_ack.len);

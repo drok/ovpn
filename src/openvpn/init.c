@@ -1433,7 +1433,7 @@ do_open_tun (struct context *c)
 						c->options.dev_type,
 						c->options.dev_node,
 						&gc);
-	  do_ifconfig (c->c1.tuntap, guess, TUN_MTU_DEFAULT, c->c2.es);
+	  do_ifconfig (c->c1.tuntap, guess, c->options.ce.tun_mtu, c->c2.es);
 	}
 
       /* open the tun device */
@@ -1448,7 +1448,8 @@ do_open_tun (struct context *c)
       if (!c->options.ifconfig_noexec
 	  && ifconfig_order () == IFCONFIG_AFTER_TUN_OPEN)
 	{
-	  do_ifconfig (c->c1.tuntap, c->c1.tuntap->actual_name, TUN_RECV_BUFSIZE_STARTUP, c->c2.es);
+	  do_ifconfig (c->c1.tuntap, c->c1.tuntap->actual_name, 
+                   c->options.ce.tun_mtu, c->c2.es);
 	}
 
       /* run the up script */
@@ -1457,7 +1458,7 @@ do_open_tun (struct context *c)
 		   OPENVPN_PLUGIN_UP,
 		   c->c1.tuntap->actual_name,
 		   dev_type_string (c->options.dev, c->options.dev_type),
-		   TUN_RECV_BUFSIZE_STARTUP,
+		   c->options.ce.tun_mtu,
 		   print_in_addr_t (c->c1.tuntap->local, IA_EMPTY_IF_UNDEF, &gc),
 		   print_in_addr_t (c->c1.tuntap->remote_netmask, IA_EMPTY_IF_UNDEF, &gc),
 		   "init",
@@ -1495,7 +1496,7 @@ do_open_tun (struct context *c)
 		     OPENVPN_PLUGIN_UP,
 		     c->c1.tuntap->actual_name,
 		     dev_type_string (c->options.dev, c->options.dev_type),
-		     TUN_RECV_BUFSIZE_STARTUP,
+		     c->options.ce.tun_mtu,
 		     print_in_addr_t (c->c1.tuntap->local, IA_EMPTY_IF_UNDEF, &gc),
 		     print_in_addr_t (c->c1.tuntap->remote_netmask, IA_EMPTY_IF_UNDEF, &gc),
 		     "restart",
@@ -1554,7 +1555,7 @@ do_close_tun (struct context *c, bool force)
                            OPENVPN_PLUGIN_ROUTE_PREDOWN,
                            tuntap_actual,
                            NULL,
-                           TUN_RECV_BUFSIZE_STARTUP,
+                           c->options.ce.tun_mtu,
                            print_in_addr_t (local, IA_EMPTY_IF_UNDEF, &gc),
                            print_in_addr_t (remote_netmask, IA_EMPTY_IF_UNDEF, &gc),
                            "init",
@@ -1578,7 +1579,7 @@ do_close_tun (struct context *c, bool force)
 		       OPENVPN_PLUGIN_DOWN,
 		       tuntap_actual,
 		       NULL,
-		       TUN_RECV_BUFSIZE_STARTUP,
+		       c->options.ce.tun_mtu,
 		       print_in_addr_t (local, IA_EMPTY_IF_UNDEF, &gc),
 		       print_in_addr_t (remote_netmask, IA_EMPTY_IF_UNDEF, &gc),
 		       "init",
@@ -1600,7 +1601,7 @@ do_close_tun (struct context *c, bool force)
 			 OPENVPN_PLUGIN_DOWN,
 			 tuntap_actual,
 			 NULL,
-			 TUN_RECV_BUFSIZE_STARTUP,
+			 c->options.ce.tun_mtu,
 			 print_in_addr_t (local, IA_EMPTY_IF_UNDEF, &gc),
 			 print_in_addr_t (remote_netmask, IA_EMPTY_IF_UNDEF, &gc),
 			 "restart",
@@ -2243,7 +2244,20 @@ do_init_crypto_tls (struct context *c, const unsigned int flags)
     c->c2.tls_multi = tls_multi_init (&to);
 
   if (flags & CF_INIT_TLS_AUTH_STANDALONE)
-    c->c2.tls_auth_standalone = tls_auth_standalone_init (&to, &c->c2.gc);
+    {
+      c->c2.tls_auth_standalone = tls_auth_standalone_init (&to, &c->c2.gc);
+
+      /* Init configuration-dependent parameters of the packetization object */
+      frame_init_config(&c->c2.tls_auth_standalone->frame,
+            options->tls_auth_file ? c->c1.ks.key_type.hmac_length : 0,
+#if defined(ENABLE_SOCKS)
+            socks_get_headroom(c->c2.link_socket->socks_proxy &&
+                               c->c2.link_socket->info.proto == PROTO_UDPv4) +
+#endif
+            0);
+
+
+    }
 ASSERT(!(flags & CF_INIT_TLS_MULTI) || c->c2.tls_multi != NULL);
 }
 
@@ -2252,17 +2266,9 @@ do_init_finalize_tls_frame (struct context *c)
 {
   if (c->c2.tls_multi)
     {
-      tls_multi_init_finalize (c->c2.tls_multi, &c->c2.frame);
-      ASSERT (EXPANDED_SIZE (&c->c2.tls_multi->opt.frame) <=
-	      EXPANDED_SIZE (&c->c2.frame));
-      frame_print (&c->c2.tls_multi->opt.frame, D_MTU_INFO,
-		   "Control Channel MTU parms");
-    }
-  if (c->c2.tls_auth_standalone)
-    {
-      XXX_tls_auth_standalone_finalize (c->c2.tls_auth_standalone, &c->c2.frame);
-      frame_print (&c->c2.tls_auth_standalone->frame, D_MTU_INFO,
-		   "TLS-Auth MTU parms");
+      ASSERT (c->c2.tls_multi->opt.frame == NULL);
+      c->c2.tls_multi->opt.frame = &c->c2.frame;
+      tls_multi_init_finalize (c->c2.tls_multi);
     }
 }
 

@@ -186,10 +186,8 @@ struct tls_multi *tls_multi_init (struct tls_options *tls_options);
  *
  * @param multi        - The \c tls_multi structure of which to finalize
  *                       initialization.
- * @param frame        - The data channel's \c frame structure.
  */
-void tls_multi_init_finalize(struct tls_multi *multi,
-			     const struct frame *frame);
+void tls_multi_init_finalize(struct tls_multi *multi);
 
 /*
  * Initialize a standalone tls-auth verification object.

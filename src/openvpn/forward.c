@@ -940,12 +940,23 @@ read_incoming_tun (struct context *c)
 #else
   bool success = buf_init (&c->c2.buf, frame_get_data_comp_headroom (&c->c2.frame));
   ASSERT (success && "tun receive buffer initialization succeeded");
-  size_t replay = frame_get_data_comp_overhead(&c->c2.frame, TUN_RECV_BUFSIZE_STARTUP);
-  replay -= frame_get_data_comp_headroom(&c->c2.frame);
-  ASSERT (BCAP (&c->c2.buf) == TUN_RECV_BUFSIZE_STARTUP + replay &&
+
+  ASSERT (BCAP (&c->c2.buf) == TUN_RECV_BUFSIZE_STARTUP +
+            /* + replay */
+            frame_get_data_comp_overhead(&c->c2.frame, TUN_RECV_BUFSIZE_STARTUP) -
+            frame_get_data_comp_headroom(&c->c2.frame)
+          &&
           "Max tun read is exactly the expected, tun MTU");
   c->c2.buf.len = read_tun (c->c1.tuntap, BPTR (&c->c2.buf), BCAP (&c->c2.buf));
 #endif
+
+  if (BCAP (&c->c2.buf) == 0)
+    {
+      /* The TUN_MSDU_GUARD byte was written probably because the TUN MTU was
+       * manually increased, and the packet is likely truncated. Must return
+       * ICMP "Packet Too Big"
+       */
+    }
 
 #ifdef PACKET_TRUNCATION_CHECK
   ipv4_packet_size_verify (BPTR (&c->c2.buf),

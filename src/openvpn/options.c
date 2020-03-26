@@ -1873,12 +1873,6 @@ options_postprocess_verify_ce (const struct options *options, const struct conne
     msg (M_USAGE, "--connect-timeout doesn't make sense unless also used with "
 	 "--proto tcp-client or tcp6-client");
 
-  /*
-   * Sanity check on MTU parameters
-   */
-  if (options->ce.tun_mtu_defined && options->ce.link_mtu_defined)
-    msg (M_USAGE, "only one of --tun-mtu or --link-mtu may be defined (note that --ifconfig implies --link-mtu %d)", LINK_MTU_DEFAULT);
-
 #ifdef ENABLE_OCC
   if (!proto_is_udp(ce->proto) && options->mtu_test)
     msg (M_USAGE, "--mtu-test only makes sense with --proto udp");
@@ -2397,9 +2391,9 @@ options_postprocess_mutate_ce (struct options *o, struct connection_entry *ce)
    * Set MTU defaults
    */
   {
-    if (!ce->tun_mtu_defined && !ce->link_mtu_defined)
+    if (!ce->tun_mtu_defined)
       {
-	ce->tun_mtu_defined = true;
+        ce->tun_mtu = TUN_MTU_DEFAULT;
       }
     if ((dev == DEV_TYPE_TAP) && !ce->UNUSED_tun_mtu_extra_defined)
       {
