@@ -97,10 +97,6 @@ check_tls_dowork (struct context *c)
 
       const int tmp_status = tls_multi_process
 	(c->c2.tls_multi, &c->c2.to_link, &c->c2.to_link_addr,
-#if !defined(DONT_PACK_CONTROL_FRAMES)
-         &c->c2.frame,
-#endif
-
 	 get_link_socket_info (c), &wakeup);
   /*
    * Since this is called on a timer, to check if previously scheduled work
@@ -401,14 +397,12 @@ check_fragment_dowork (struct context *c)
   interval_t wakeup = BIG_TIMEOUT;
   struct link_socket_info *lsi = get_link_socket_info (c);
 
-#if EXTENDED_SOCKET_ERROR_CAPABILITY
   /* OS MTU Hint? */
   if (lsi->mtu_changed && c->c2.ipv4_tun)
     {
       frame_set_mtu(&c->c2.frame, c->c2.link_socket->mtu);
       lsi->mtu_changed = false;
     }
-#endif
 
   fragment_housekeeping (c->c2.fragment, &wakeup);
   if (wakeup != BIG_TIMEOUT)
@@ -827,10 +821,7 @@ WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
 	   */
           is_control_msg = tls_pre_decrypt (c->c2.tls_multi, &c->c2.from,
                                             &c->c2.buf,
-#if !defined(DONT_PACK_CONTROL_FRAMES)
-                                            &c->c2.frame,
                                             &c->c2.bugfixes,
-#endif
                                             &c->c2.crypto_options);
 	}
 #if P2MP_SERVER
@@ -1277,9 +1268,6 @@ process_outgoing_link (struct context *c)
 
       int status = tls_multi_process
         (c->c2.tls_multi, &c->c2.to_link, &c->c2.to_link_addr,
-#if !defined(DONT_PACK_CONTROL_FRAMES)
-         &c->c2.frame,
-#endif
          get_link_socket_info (c), &wakeup);
       if (unlikely(status == TLSMP_KILL))
       {
@@ -1750,9 +1738,6 @@ tls_multi_process_dowork(struct context *c)
 
   ret = tls_multi_process
     (c->c2.tls_multi, &c->c2.to_link, &c->c2.to_link_addr,
-#if !defined(DONT_PACK_CONTROL_FRAMES)
-     &c->c2.frame,
-#endif
      get_link_socket_info (c), &wakeup);
   if (wakeup == BIG_TIMEOUT)
     event_timeout_clear(&c->c2.tls_wakeup);

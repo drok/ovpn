@@ -657,15 +657,8 @@ is_hard_reset (int op, int key_method)
  *                       initialized.  This structure should already have
  *                       been allocated before calling this function.
  */
-#if defined(DONT_PACK_CONTROL_FRAMES)
 static void
 key_state_init (struct tls_session *session, struct key_state *ks)
-#else
-static void
-key_state_init (struct tls_session *session,
-                struct key_state *ks,
-                const struct frame *frame)
-#endif
 {
 
   CLEAR (*ks);
@@ -694,9 +687,9 @@ key_state_init (struct tls_session *session,
 
   msg (D_MTU_DEBUG, "%s : ===================== link-mtu=%d - Allocate send_reliable (bufsize=%d) rec_reliable (bufsize=%d)",
                   __FUNCTION__,
-                  frame_get_link_pmtu(frame),
-                  frame_get_link_bufsize (frame),
-                  LINK_RECV_BUFSIZE_STARTUP(frame));
+                  frame_get_link_pmtu(session->opt->frame),
+                  frame_get_link_bufsize (session->opt->frame),
+                  LINK_RECV_BUFSIZE_STARTUP(session->opt->frame));
 
   /* allocate key source material object */
   ALLOC_OBJ_CLEAR (ks->key_src, struct key_source2);
@@ -709,17 +702,11 @@ key_state_init (struct tls_session *session,
   /* allocate buffers */
   ks->plaintext_read_buf = alloc_buf (TLS_CHANNEL_BUF_SIZE);
   ks->plaintext_write_buf = alloc_buf (TLS_CHANNEL_BUF_SIZE);
-#if defined(DONT_PACK_CONTROL_FRAMES)
-  ks->ack_write_buf = alloc_buf (BUF_SIZE (&session->opt->frame));
-  reliable_send_init (ks->send_reliable, frame_get_link_bufsize (frame),
-		 frame_get_control_encapsulation(frame, CONTROL_SEND_ACK_MAX));
-  reliable_rec_init (ks->rec_reliable, LINK_RECV_BUFSIZE_STARTUP,
-		 FRAME_HEADROOM (&session->opt->frame));
-#else
-  ks->ack_write_buf = alloc_buf (frame_get_control_encapsulation (frame, RELIABLE_ACK_SIZE));
-  reliable_send_init (ks->send_reliable, frame_get_link_bufsize (frame),
-		 CONTROL_HEADROOM(frame, CONTROL_SEND_ACK_MAX));
-  reliable_rec_init (ks->rec_reliable, LINK_RECV_BUFSIZE_STARTUP(frame));
+  ks->ack_write_buf = alloc_buf (BUF_SIZE (session->opt->frame));
+  ks->ack_write_buf = alloc_buf (frame_get_control_encapsulation (session->opt->frame, RELIABLE_ACK_SIZE));
+  reliable_send_init (ks->send_reliable, frame_get_link_bufsize (session->opt->frame),
+		 CONTROL_HEADROOM(session->opt->frame, CONTROL_SEND_ACK_MAX));
+  reliable_rec_init (ks->rec_reliable, LINK_RECV_BUFSIZE_STARTUP(session->opt->frame));
 
   /* Tell peer what bugfixes I have implemented
    * The packet_id in the initial HARD_RESET = peer's bugfix_map 
@@ -727,7 +714,6 @@ key_state_init (struct tls_session *session,
    */
   ks->send_reliable->packet_id = 0 BUGFIXES_V2(DEFINE_BITMAP);
 
-#endif
   reliable_set_timeout (ks->send_reliable, session->opt->packet_timeout);
 
   /* init packet ID tracker */
@@ -830,13 +816,8 @@ static inline void tls_session_set_self_referential_pointers (struct tls_session
  *                       initialized.  This structure should already have
  *                       been allocated before calling this function.
  */
-#if defined(DONT_PACK_CONTROL_FRAMES)
 static void
 tls_session_init (struct tls_multi *multi, struct tls_session *session)
-#else
-static void
-tls_session_init (struct tls_multi *multi, struct tls_session *session, const struct frame *frame)
-#endif
 {
   struct gc_arena gc = gc_new ();
 
@@ -880,11 +861,7 @@ tls_session_init (struct tls_multi *multi, struct tls_session *session, const st
   /* load most recent packet-id to replay protect on --tls-auth */
   packet_id_persist_load_obj (session->tls_auth.pid_persist, session->tls_auth.packet_id);
 
-#if defined(DONT_PACK_CONTROL_FRAMES)
   key_state_init (session, &session->key[KS_PRIMARY]);
-#else
-  key_state_init (session, &session->key[KS_PRIMARY], frame);
-#endif
 
  session->verification_result = SSL_VERIFICATION_NOT_DONE;
 
@@ -932,17 +909,8 @@ tls_session_free (struct tls_session *session, bool clear)
 /** @} addtogroup control_processor */
 
 
-#if defined(DONT_PACK_CONTROL_FRAMES)
 static void
 move_session (struct tls_multi* multi, int dest, int src, bool reinit_src)
-#else
-static void
-move_session (struct tls_multi* multi, 
-              int dest, 
-              int src, 
-              bool reinit_src,
-              const struct frame *frame)
-#endif
 {
   msg (D_TLS_DEBUG_LOW, "TLS: move_session: dest=%s src=%s reinit_src=%d",
        session_index_name(dest),
@@ -956,34 +924,19 @@ move_session (struct tls_multi* multi,
   tls_session_set_self_referential_pointers (&multi->session[dest]);
 
   if (reinit_src)
-#if defined(DONT_PACK_CONTROL_FRAMES)
     tls_session_init (multi, &multi->session[src]);
-#else
-    tls_session_init (multi, &multi->session[src], frame);
-#endif
   else
     CLEAR (multi->session[src]);
 
   dmsg (D_TLS_DEBUG, "TLS: move_session: exit");
 }
 
-#if defined(DONT_PACK_CONTROL_FRAMES)
 static void
 reset_session (struct tls_multi *multi, struct tls_session *session)
 {
   tls_session_free (session, false);
   tls_session_init (multi, session);
 }
-#else
-static void
-reset_session (struct tls_multi *multi,
-               struct tls_session *session,
-               const struct frame *frame)
-{
-  tls_session_free (session, false);
-  tls_session_init (multi, session, frame);
-}
-#endif
 
 #if 0
 /*
@@ -1066,14 +1019,14 @@ tls_multi_init (struct tls_options *tls_options)
 }
 
 void
-tls_multi_init_finalize (struct tls_multi* multi, const struct frame* frame)
+tls_multi_init_finalize (struct tls_multi* multi)
 {
   /* initialize the active and untrusted sessions */
 
-  tls_session_init (multi, &multi->session[TM_ACTIVE], frame);
+  tls_session_init (multi, &multi->session[TM_ACTIVE]);
 
   if (!multi->opt.single_session)
-    tls_session_init (multi, &multi->session[TM_UNTRUSTED], frame);
+    tls_session_init (multi, &multi->session[TM_UNTRUSTED]);
 }
 
 /*
@@ -1093,10 +1046,8 @@ tls_auth_standalone_init (struct tls_options *tls_options,
   tas->tls_auth_options.key_ctx_bi = &tas->tls_auth_key;
   tas->tls_auth_options.flags |= CO_PACKET_ID_LONG_FORM;
 
-#if defined(DONT_PACK_CONTROL_FRAMES)
   /* get initial frame parms, still need to finalize */
   tas->frame = tls_options->frame;
-#endif
 
   return tas;
 }
@@ -1370,7 +1321,7 @@ write_control_auth (struct tls_session *session,
   ASSERT (written && "ACK field filled successfully");
 
   ASSERT (session_id_write_prepend (&session->session_id, buf));
-  ASSERT (header = buf_prepend (buf, P_OPCODE_LEN));
+  ASSERT (header = buf_prepend (buf, 1));
   *header = ks->key_id | (opcode << P_OPCODE_SHIFT);
   if (session->tls_auth.key_ctx_bi->encrypt.hmac)
     {
@@ -1806,13 +1757,8 @@ flush_payload_buffer (struct key_state *ks)
  * Move the active key to the lame duck key and reinitialize the
  * active key.
  */
-#if defined(DONT_PACK_CONTROL_FRAMES)
 static void
 key_state_soft_reset (struct tls_session *session)
-#else
-static void
-key_state_soft_reset (struct tls_session *session, const struct frame *frame)
-#endif
 {
   struct key_state *ks = &session->key[KS_PRIMARY]; 	   /* primary key */
   struct key_state *ks_lame = &session->key[KS_LAME_DUCK]; /* retiring key */
@@ -1821,11 +1767,7 @@ key_state_soft_reset (struct tls_session *session, const struct frame *frame)
   key_state_free (ks_lame, false);
   *ks_lame = *ks;
 
-#if defined(DONT_PACK_CONTROL_FRAMES)
   key_state_init (session, ks);
-#else
-  key_state_init (session, ks, frame);
-#endif
   ks->session_id_remote = ks_lame->session_id_remote;
   ks->remote_addr = ks_lame->remote_addr;
 }
@@ -2337,9 +2279,6 @@ tls_process (struct tls_multi *multi,
 	     struct tls_session *session,
 	     struct buffer *to_link,
 	     struct link_socket_actual **to_link_addr,
-#if !defined(DONT_PACK_CONTROL_FRAMES)
-             struct frame *frame,
-#endif
 	     struct link_socket_info *to_link_socket_info,
 	     interval_t *wakeup)
 {
@@ -2356,12 +2295,6 @@ tls_process (struct tls_multi *multi,
   ASSERT (ks->state != S_ERROR);
   ASSERT (session_id_defined (&session->session_id));
 
-#if defined(DONT_PACK_CONTROL_FRAMES)
-#define TLS_FRAME (&multi->opt.frame)
-#else
-#define TLS_FRAME (frame)
-#endif
-
   /* Should we trigger a soft reset? -- new key, keeps old key for a while */
   if (ks->state >= S_ACTIVE &&
       ((session->opt->renegotiate_seconds
@@ -2377,11 +2310,7 @@ tls_process (struct tls_multi *multi,
 	   (int)(ks->established + session->opt->renegotiate_seconds - now),
 	   ks->n_bytes, session->opt->renegotiate_bytes,
 	   ks->n_packets, session->opt->renegotiate_packets);
-#if defined(DONT_PACK_CONTROL_FRAMES)
       key_state_soft_reset (session);
-#else
-      key_state_soft_reset (session, frame);
-#endif
     }
 
   /* Kill lame duck key transition_window seconds after primary key negotiation */
@@ -2520,7 +2449,7 @@ tls_process (struct tls_multi *multi,
 
 	  /* Reliable buffer to outgoing TCP/UDP (send up to CONTROL_SEND_ACK_MAX ACKs
 	     for previously received packets) */
-	  if (reliable_can_send (ks->send_reliable, frame))
+	  if (reliable_can_send (ks->send_reliable, multi->opt.frame))
             {
               ret |= TLSMP_ACTIVE;
               if (!to_link->len)
@@ -2533,13 +2462,13 @@ tls_process (struct tls_multi *multi,
                   b = *buf;
                   INCR_SENT;
 
-                  write_control_auth (session, ks, &b, to_link_addr, TLS_FRAME, opcode,
+                  write_control_auth (session, ks, &b, to_link_addr, multi->opt.frame, opcode,
                                       CONTROL_SEND_ACK_MAX, true);
                   *to_link = b;
                   // send in loop or break/return;
                   // multi_set_pending(queue, this);
 
-                  multi->tls_not_sync = reliable_can_send (ks->send_reliable, frame);
+                  multi->tls_not_sync = reliable_can_send (ks->send_reliable, multi->opt.frame);
                   dmsg (D_TLS_DEBUG, "Reliable -> TCP/UDP");
                   break;
                 }
@@ -2564,8 +2493,8 @@ tls_process (struct tls_multi *multi,
 	  if (!to_link->len && !reliable_ack_empty (ks->rec_ack))
 	    {
 	      buf = &ks->ack_write_buf;
-	      ASSERT (buf_init (buf, frame_get_reliable_headroom(TLS_FRAME, 0)));
-	      write_control_auth (session, ks, buf, to_link_addr, TLS_FRAME, P_ACK_V1,
+	      ASSERT (buf_init (buf, frame_get_reliable_headroom(multi->opt.frame, 0)));
+	      write_control_auth (session, ks, buf, to_link_addr, multi->opt.frame, P_ACK_V1,
 				  RELIABLE_ACK_SIZE, false);
 	      *to_link = *buf;
 	      active = true;
@@ -2714,13 +2643,11 @@ tls_process (struct tls_multi *multi,
 
 	  /* Outgoing Ciphertext to reliable buffer */
 	  if (ks->state >= S_START)
-		{
-        int n_acks = ks->rec_ack->len;
 	    while ( (buf = reliable_get_buf_output_sequenced (ks->send_reliable)) != NULL)
             {
                 /* Send any pmtu probes before attempting to send TLS data */
                 if (reliable_mark_active_outgoing (ks->send_reliable, buf, P_CONTROL_V1,
-                      REL_PMTUD_PROBE, frame_get_probe_encapsulation(frame)))
+                      REL_PMTUD_PROBE, frame_get_probe_encapsulation(multi->opt.frame)))
                   {
 		    INCR_GENERATED;
 		    state_change = true; /* do Reliable > Link before returning */
@@ -2783,7 +2710,6 @@ tls_process (struct tls_multi *multi,
 		    }
                   else
                     break;
-            }
 		}
           if (ks->state == S_SHUTDOWN)
             {
@@ -2802,9 +2728,9 @@ tls_process (struct tls_multi *multi,
   if (!multi->tls_not_sync && !to_link->len && !reliable_ack_empty (ks->rec_ack))
     {
       buf = &ks->ack_write_buf;
-      bool success = buf_init (buf, frame_get_reliable_headroom(TLS_FRAME, 0));
+      bool success = buf_init (buf, frame_get_reliable_headroom(multi->opt.frame, 0));
       ASSERT (success && "Dedicated ACK buffer initialized successfully");
-      write_control_auth (session, ks, buf, to_link_addr, TLS_FRAME, P_ACK_V1,
+      write_control_auth (session, ks, buf, to_link_addr, multi->opt.frame, P_ACK_V1,
 			  RELIABLE_ACK_SIZE, false);
       *to_link = *buf;
       ret |= TLSMP_ACTIVE;
@@ -2854,9 +2780,6 @@ int
 tls_multi_process (struct tls_multi *multi,
 		   struct buffer *to_link,
 		   struct link_socket_actual **to_link_addr,
-#if !defined(DONT_PACK_CONTROL_FRAMES)
-                   struct frame *frame,
-#endif
 		   struct link_socket_info *to_link_socket_info,
 		   interval_t *wakeup)
 {
@@ -2900,9 +2823,6 @@ tls_multi_process (struct tls_multi *multi,
 
 
 	  active |= tls_process (multi, session, to_link, &tla,
-#if !defined(DONT_PACK_CONTROL_FRAMES)
-                           frame,
-#endif
 			   to_link_socket_info, wakeup);
 
 	  /*
@@ -2932,15 +2852,9 @@ tls_multi_process (struct tls_multi *multi,
 	      if (i == TM_ACTIVE
 		  && ks_lame->state >= S_ACTIVE
 		  && !multi->opt.single_session)
-#if defined(DONT_PACK_CONTROL_FRAMES)
 		move_session (multi, TM_LAME_DUCK, TM_ACTIVE, true);
 	      else
 		reset_session (multi, session);
-#else
-		move_session (multi, TM_LAME_DUCK, TM_ACTIVE, true, frame);
-	      else
-		reset_session (multi, session, frame);
-#endif
 	    }
 	}
     }
@@ -2969,11 +2883,7 @@ tls_multi_process (struct tls_multi *multi,
    * TLS control channel but not on the tunnel channel.
    */
   if (DECRYPT_KEY_ENABLED (multi, &multi->session[TM_UNTRUSTED].key[KS_PRIMARY])) {
-#if defined(DONT_PACK_CONTROL_FRAMES)
     move_session (multi, TM_ACTIVE, TM_UNTRUSTED, true);
-#else
-    move_session (multi, TM_ACTIVE, TM_UNTRUSTED, true, frame);
-#endif
     msg (D_TLS_DEBUG_LOW, "TLS: tls_multi_process: untrusted session promoted to %strusted",
 	 tas == TLS_AUTHENTICATION_SUCCEEDED ? "" : "semi-");
   }
@@ -3051,10 +2961,7 @@ bool
 tls_pre_decrypt (struct tls_multi *multi,
 		 const struct link_socket_actual *from,
 		 struct buffer *buf,
-#if !defined(DONT_PACK_CONTROL_FRAMES)
-                 struct frame *frame,
-                 struct quirks *bugfixes,
-#endif
+         struct quirks *bugfixes,
 		 struct crypto_options *opt)
 {
   struct gc_arena gc = gc_new ();
@@ -3355,11 +3262,7 @@ tls_pre_decrypt (struct tls_multi *multi,
 		  if (!read_control_auth (buf, &session->tls_auth, from))
 		    goto error;
 
-#if defined(DONT_PACK_CONTROL_FRAMES)
 		  key_state_soft_reset (session);
-#else
-		  key_state_soft_reset (session, frame);
-#endif
 
 		  dmsg (D_TLS_DEBUG,
 		       "TLS: received P_CONTROL_SOFT_RESET_V1 s=%d sid=%s",
@@ -3574,17 +3477,15 @@ tls_pre_decrypt_lite (const struct tls_auth_standalone *tas,
 	  goto error;
 	}
 
-#if defined(DONT_PACK_CONTROL_FRAMES)
-      if (buf->len > EXPANDED_SIZE_DYNAMIC (&tas->frame))
+      if (buf->len != frame_get_control_headroom (&tas->frame, 0))
 	{
 	  dmsg (D_TLS_STATE_ERRORS,
-	       "TLS State Error: Large packet (size %d) received from %s -- a packet no larger than %d bytes was expected",
+	       "TLS State Error: Wrong size packet (size %d) received from %s -- a %d-byte initial packet was expected",
 	       buf->len,
 	       print_link_socket_actual (from, &gc),
-	       EXPANDED_SIZE_DYNAMIC (&tas->frame));
+	       frame_get_control_headroom (&tas->frame, 0));
 	  goto error;
 	}
-#endif
 
       {
 	struct buffer newbuf = clone_buf (buf);
@@ -3701,7 +3602,7 @@ tls_post_encrypt (struct tls_multi *multi, struct buffer *buf)
   if (buf->len > 0)
     {
       ASSERT (ks);
-      ASSERT (op = buf_prepend (buf, P_OPCODE_LEN));
+      ASSERT (op = buf_prepend (buf, 1));
       *op = (P_DATA_V1 << P_OPCODE_SHIFT) | ks->key_id;
       ++ks->n_packets;
       ks->n_bytes += buf->len;

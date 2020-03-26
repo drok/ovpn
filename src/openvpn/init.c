@@ -2253,21 +2253,17 @@ do_init_finalize_tls_frame (struct context *c)
   if (c->c2.tls_multi)
     {
       tls_multi_init_finalize (c->c2.tls_multi, &c->c2.frame);
-#if defined(DONT_PACK_CONTROL_FRAMES)
       ASSERT (EXPANDED_SIZE (&c->c2.tls_multi->opt.frame) <=
 	      EXPANDED_SIZE (&c->c2.frame));
       frame_print (&c->c2.tls_multi->opt.frame, D_MTU_INFO,
 		   "Control Channel MTU parms");
-#endif
     }
-#if defined(DONT_PACK_CONTROL_FRAMES)
   if (c->c2.tls_auth_standalone)
     {
       XXX_tls_auth_standalone_finalize (c->c2.tls_auth_standalone, &c->c2.frame);
       frame_print (&c->c2.tls_auth_standalone->frame, D_MTU_INFO,
 		   "TLS-Auth MTU parms");
     }
-#endif
 }
 
 #endif /* ENABLE_SSL */
