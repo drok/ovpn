@@ -28,6 +28,7 @@ AC_PREREQ(2.50)
 AC_INIT([OpenVPN], [2.0.3_rc1], [openvpn-users@lists.sourceforge.net], [openvpn])
 AM_CONFIG_HEADER(config.h)
 AC_CONFIG_SRCDIR(syshead.h)
+AC_CONFIG_MACRO_DIR([m4])
 
 AC_ARG_ENABLE(lzo,
    [  --disable-lzo           Disable LZO compression support],
@@ -233,11 +234,13 @@ case "$target" in
 *mingw*)
 	AC_MSG_RESULT([WARNING: configure support for mingw is incomplete])
 	AC_MSG_RESULT([WARNING: use makefile.w32 instead])
+	WIN32_LIBS="-lgdi32 -lwsock32"
 	OPENVPN_ADD_LIBS(-lgdi32)
 	OPENVPN_ADD_LIBS(-lwsock32)
 	;;
 
 esac
+AC_SUBST(WIN32_LIBS)
 
 dnl Checks for programs.
 AC_PROG_CC
@@ -351,13 +354,13 @@ TYPE_SOCKLEN_T
 AC_TYPE_SIGNAL
 
 dnl Check for libsocket
-AC_SEARCH_LIBS(socket, socket)
+AX_SEARCH_LIBS(SOCKET, socket, socket)
 
 dnl Check for libnsl
-AC_SEARCH_LIBS(inet_ntoa, nsl)
+AX_SEARCH_LIBS(SOCKET, inet_ntoa, nsl)
 
 dnl Check for libresolv
-AC_SEARCH_LIBS(gethostbyname, resolv nsl)
+AX_SEARCH_LIBS(SOCKET, gethostbyname, resolv nsl)
 
 dnl optional library functions
 AC_FUNC_FORK
@@ -432,145 +435,143 @@ dnl
 dnl check for dmalloc library
 dnl
 
-if test "$MEMCHECK" = "dmalloc"; then
-   AC_CHECKING([for dmalloc Library and Header files])
-   AC_CHECK_HEADER(dmalloc.h,
-        [AC_CHECK_LIB(dmalloc, malloc,
-	    [
-               if test "$PTHREAD" = "yes"; then
-                   OPENVPN_ADD_LIBS(-ldmallocth)
-               else
-                   OPENVPN_ADD_LIBS(-ldmalloc)
-               fi
-	       AC_DEFINE(DMALLOC, 1, [Use dmalloc memory debugging library])
-	    ],
-	    [AC_MSG_ERROR([dmalloc library not found.])]
-	)],
-        [AC_MSG_ERROR([dmalloc headers not found.])]
-   )
-fi
+AC_CHECKING([for dmalloc Library and Header files])
+AC_CHECK_HEADER([dmalloc.h])
+AX_SEARCH_LIBS(DMALLOC, [dmalloc_malloc], [dmalloc])
+AC_SUBST(DMALLOC_LIBS)
 
 dnl
 dnl Check for dlopen -- first try libc then libdl.
 dnl
-if test "$PLUGINS" = "yes"; then
-   AC_CHECKING([for libdl Library and Header files])
-   AC_CHECK_HEADER(dlfcn.h,
-        [AC_CHECK_FUNC(dlopen,
-            [AC_DEFINE(USE_LIBDL, 1, [Use libdl for dynamic library loading])],
-            [AC_CHECK_LIB(dl, dlopen,
-	        [
-                   OPENVPN_ADD_LIBS(-ldl)
-	           AC_DEFINE(USE_LIBDL, 1, [Use libdl for dynamic library loading])
-	        ],
-	        [AC_MSG_RESULT([libdl library not found.])]
-	    )],
-        )],
-        [AC_MSG_RESULT([libdl headers not found.])]
-   )
-fi
+AC_CHECKING([for libdl Library and Header files])
+AX_SEARCH_LIBS(DL, [dlopen], [dl])
+AC_CHECK_HEADER([dlfcn.h])
+AC_SUBST(DL_LIBS)
 
 dnl
 dnl check for LZO library
 dnl
 
-if test "$LZO" = "yes"; then
-   LZO_H=""
-   AC_CHECKING([for LZO Library and Header files])
-   AC_CHECK_HEADER(lzo/lzo1x.h,
-	[ LZO_H="2"
-	  lzolibs="lzo2 lzo"
-	  AC_DEFINE(LZO_HEADER_DIR, 1, [Use lzo/ directory prefix for LZO header files (for LZO 2.0)])
-	],
-	[ AC_CHECK_HEADER(lzo1x.h, [ LZO_H="1" ; lzolibs=lzo ]) ]
-   )
-
-   if test -n "$LZO_H"; then
-     havelzolib=0
-     for i in $lzolibs ; do
-	if test $havelzolib = 1 ; then break ; fi
-	AC_CHECK_LIB($i, lzo1x_1_15_compress,
-          [
-	    OPENVPN_ADD_LIBS(-l$i)
-	    AC_DEFINE(USE_LZO, 1, [Use LZO compression library])
-	    havelzolib=1
-	  ]
-        )
-     done
-     if test $havelzolib = 0 ; then
-       AC_MSG_ERROR([LZO headers were found but LZO library was not found])
-     fi
-   else
-     AC_MSG_RESULT([LZO headers were not found])
-     AC_MSG_RESULT([LZO library available from http://www.oberhumer.com/opensource/lzo/])
-     AC_MSG_ERROR([Or try ./configure --disable-lzo])
-   fi
-fi
+AC_CHECKING([for LZO Library and Header files])
+AX_SEARCH_LIBS(LZO, lzo1x_1_15_compress, [lzo2 lzo])
+AC_CHECK_HEADERS([lzo/lzo1x.h lzo1x.h])
+AC_SUBST(LZO_LIBS)
 
 dnl
 dnl check for OpenSSL-crypto library
 dnl
 
-if test "$CRYPTO" = "yes"; then
-   AC_CHECKING([for OpenSSL Crypto Library and Header files])
-   AC_CHECK_HEADER(openssl/evp.h,
-	[AC_CHECK_LIB(crypto, EVP_CIPHER_CTX_init,
-            [
-		   AC_CHECKING([that OpenSSL Library is at least version 0.9.6])
-		   AC_EGREP_CPP(yes,
-		     [
-		       #include "openssl/evp.h"
-		       #if SSLEAY_VERSION_NUMBER >= 0x00906000L
-		         yes
-		       #endif
-		     ],
-		     [
-                       AC_DEFINE(USE_CRYPTO, 1, [Use OpenSSL crypto library])
-                       OPENVPN_ADD_LIBS(-lcrypto)
-                       AC_CHECK_FUNCS(EVP_CIPHER_CTX_set_key_length)
-
-		       dnl check for OpenSSL crypto acceleration capability
-		       AC_CHECK_HEADERS(openssl/engine.h)
-                       AC_CHECK_FUNCS(ENGINE_load_builtin_engines)
-                       AC_CHECK_FUNCS(ENGINE_register_all_complete)
-                       AC_CHECK_FUNCS(ENGINE_cleanup)
-                     ],
-		     [AC_MSG_ERROR([OpenSSL crypto Library is too old.])]
-		   )
-	    ],
-	    [AC_MSG_ERROR([OpenSSL Crypto library not found.])]
-	)],
-	[AC_MSG_ERROR([OpenSSL Crypto headers not found.])]
-   )
+AC_CHECKING([for OpenSSL Crypto Library and Header files])
+AX_SEARCH_LIBS(CRYPTO, EVP_CIPHER_CTX_init, [crypto])
+AC_CHECK_HEADERS(openssl/evp.h)
+AC_SUBST(CRYPTO_LIBS)
 
 dnl
 dnl check for OpenSSL-SSL library
 dnl
 
-   if test "$SSL" = "yes"; then
-      AC_CHECKING([for OpenSSL SSL Library and Header files])
-      AC_CHECK_HEADER(openssl/ssl.h,
-	   [AC_CHECK_LIB(ssl, SSL_CTX_new,
-	       [
-                  if test "$MEMCHECK" = "ssl"; then
-                     AC_CHECKING([for Memory Debugging Capabilities in OpenSSL Library])
-                     AC_CHECK_LIB(ssl, CRYPTO_mem_ctrl,
-                         [
-                             AC_DEFINE(CRYPTO_MDEBUG, 1, [Use memory debugging function in OpenSSL])
-			     AC_MSG_RESULT([NOTE: OpenSSL library must be compiled with CRYPTO_MDEBUG])
-                         ],
-                         [AC_MSG_ERROR([Memory Debugging function in OpenSSL library not found.])]
-                     )
-                  fi
-	       ],
-	       [AC_MSG_ERROR([OpenSSL SSL library not found.])]
-	   )],
-	   [AC_MSG_ERROR([OpenSSL SSL headers not found.])]
-      )
-      AC_DEFINE(USE_SSL, 1, [Use OpenSSL SSL library])
-      OPENVPN_ADD_LIBS(-lssl)
-   fi
+AC_CHECKING([for OpenSSL SSL Library and Header files])
+AX_SEARCH_LIBS(SSL, SSL_CTX_new, [ssl])
+AC_CHECK_HEADERS(openssl/ssl.h)
+AC_SUBST(SSL_LIBS)
+
+dnl
+dnl check for Memory debugging capabilities of OpenSSL-SSL library
+dnl
+
+AC_CHECKING([for Memory Debugging Capabilities in OpenSSL Library])
+AX_SEARCH_LIBS(SSL, CRYPTO_mem_ctrl, ssl)
+
+dnl
+dnl Enable optional build flavours using available libraries
+dnl
+
+if test "$LZO" = "yes"; then
+    AS_IF([test "$ac_cv_search_lzo1x_1_15_compress" = "no"],
+	    [AC_MSG_ERROR([LZO library was not found])]
+    )
+    AS_IF([test "$ac_cv_header_lzo_lzo1x_h" = "" -a "$ac_cv_header_lzo1x_h" = ""],
+	    [AC_MSG_ERROR([LZO headers were not found])]
+    )
+    AS_IF([test "$ac_cv_header_lzo_lzo1x_h" != ""],
+	AC_DEFINE(LZO_HEADER_DIR, 1, [Use lzo/ directory prefix for LZO header files (for LZO 2.0)])
+    )
+    OPENVPN_ADD_LIBS($ac_cv_search_lzo1x_1_15_compress)
+    AC_DEFINE(USE_LZO, 1, [Use LZO compression library])
 fi
+
+if test "$CRYPTO" = "yes"; then
+    AS_IF([test "$ac_cv_search_EVP_CIPHER_CTX_init" = "no"],
+	    [AC_MSG_ERROR([OpenSSL Crypto library not found.])]
+    )
+    AS_IF([test "$ac_cv_header_openssl_evp_h" = ""],
+	    [AC_MSG_ERROR([OpenSSL Crypto headers not found.])],[
+	    AC_CHECKING([that OpenSSL Library is at least version 0.9.6])
+	    AC_EGREP_CPP(yes,
+	      [
+		#include "openssl/evp.h"
+		#if SSLEAY_VERSION_NUMBER >= 0x00906000L
+		  yes
+		#endif
+	      ],
+	      [
+		AC_CHECK_FUNCS(EVP_CIPHER_CTX_set_key_length)
+
+		dnl check for OpenSSL crypto acceleration capability
+		AC_CHECK_HEADERS(openssl/engine.h)
+		AC_CHECK_FUNCS(ENGINE_load_builtin_engines)
+		AC_CHECK_FUNCS(ENGINE_register_all_complete)
+		AC_CHECK_FUNCS(ENGINE_cleanup)
+	      ],
+	      [AC_MSG_ERROR([OpenSSL crypto Library is too old.])]
+	    )]
+    )
+    AC_DEFINE(USE_CRYPTO, 1, [Use OpenSSL crypto library])
+    OPENVPN_ADD_LIBS($ac_cv_search_EVP_CIPHER_CTX_init)
+    AS_IF([test "$SSL" = "yes"],[
+	AS_IF([test "$ac_cv_search_SSL_CTX_new" = "no"],
+		[AC_MSG_ERROR([OpenSSL SSL library not found.])]
+	)
+	AS_IF([test "$ac_cv_header_openssl_ssl_h" = ""],
+		[AC_MSG_ERROR([OpenSSL SSL headers not found.])]
+	)
+	OPENVPN_ADD_LIBS($ac_cv_search_SSL_CTX_new)
+	AC_DEFINE(USE_SSL, 1, [Use OpenSSL SSL library])
+	]
+    )
+fi
+
+if test "$MEMCHECK" = "ssl"; then
+    AS_IF([test "$ac_cv_search_ssl_CRYPTO_mem_ctrl" = "no"],
+        [AC_MSG_ERROR([Memory Debugging function in OpenSSL library not found.])]
+    )
+    AC_DEFINE(CRYPTO_MDEBUG, 1, [Use memory debugging function in OpenSSL])
+    AC_MSG_RESULT([NOTE: OpenSSL library must be compiled with CRYPTO_MDEBUG])
+
+elif test "$MEMCHECK" = "dmalloc"; then
+    AS_IF([test "$ac_cv_search_dmalloc_malloc" != ""],
+	    [OPENVPN_ADD_LIBS($ac_cv_search_dmalloc_malloc)],
+	    [AC_MSG_ERROR([dmalloc library not found.])]
+    )
+    AS_IF([test "$ac_cv_header_dmalloc_h" != ""],,
+	[AC_MSG_ERROR([dmalloc headers not found.])]
+    )
+    AC_DEFINE(DMALLOC, 1, [Use dmalloc memory debugging library])
+    ]
+fi
+
+if test "$PLUGINS" = "yes"; then
+    AS_IF([test "$ac_cv_search_dlopen" = "no"],
+	    [AC_MSG_RESULT([libdl library not found.])]
+    )
+    AS_IF([test "$ac_cv_header_dlfcn_h" = ""],
+	    [AC_MSG_RESULT([libdl headers not found.])]
+    )
+    OPENVPN_ADD_LIBS($ac_cv_search_dlopen)
+    AC_DEFINE(USE_LIBDL, 1, [Use libdl for dynamic library loading])
+fi
+
+
 
 dnl enable multi-client mode
 if test "$MULTI" = "yes"; then
