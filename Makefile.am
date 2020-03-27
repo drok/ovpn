@@ -26,6 +26,7 @@
 # This option prevents autoreconf from overriding our COPYING and
 # INSTALL targets:
 AUTOMAKE_OPTIONS = foreign parallel-tests
+ACLOCAL_AMFLAGS = -I m4
 
 sbin_PROGRAMS = openvpn
 
