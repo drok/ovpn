@@ -46,4 +46,6 @@ if UNIT_TESTED_buffer
 SUBDIRS += unit/buffer
 endif
 
+SUBDIRS += integration/does-it-build
+
 endif
