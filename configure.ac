@@ -379,6 +379,12 @@ AC_CHECK_FUNCS(socket recv recvfrom send sendto listen dnl
                inet_ntoa time ctime memset vsnprintf, [],
 	       [AC_MSG_ERROR([Required library function not found])])
 
+# Memory debug with openssl Detection ------------------------------------------
+AX_SEARCH_LIBS(OPENSSL_MEMDEBUG, CRYPTO_mem_ctrl, ssl)
+
+# Memory debug with valgrind Detection -----------------------------------------
+AC_CHECK_HEADER([valgrind/memcheck.h])
+
 dnl
 dnl check libraries
 dnl
@@ -395,14 +401,10 @@ dnl check for valgrind tool
 dnl
 
 if test "$MEMCHECK" = "valgrind"; then
-   AC_CHECKING([for valgrind tool and Header files])
-   AC_CHECK_HEADER(valgrind/memcheck.h,
-        [
-	    AC_DEFINE(USE_VALGRIND, 1, [Use valgrind memory debugging library])
-	    CFLAGS="-g -fno-inline"
-	],
-        [AC_MSG_ERROR([valgrind headers not found.])]
-   )
+   AS_IF([test "$ac_cv_header_valgrind_memcheck_h" = ""],
+        [AC_MSG_ERROR([valgrind headers not found.])])
+   AC_DEFINE(USE_VALGRIND, 1, [Use valgrind memory debugging library])
+   CFLAGS="-g -fno-inline"
 fi
 
 dnl
