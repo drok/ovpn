@@ -15,3 +15,14 @@ TEST_EXTENSIONS += .p2p
 
 # Utility build (standalone key generators, etc)
 TEST_EXTENSIONS += .util
+
+if ENABLE_UNITTESTS_ALL
+
+# Use the package's config-version.h from the top-build directory.
+BUILT_SOURCES += config-version.h
+CLEANFILES += config-version.h
+
+config-version.h : $(top_builddir)/config-version.h
+	$(LN_S) $< $@
+
+endif
