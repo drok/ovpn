@@ -436,11 +436,19 @@ fi
 dnl
 dnl check for dmalloc library
 dnl
-
 AC_CHECKING([for dmalloc Library and Header files])
-AC_CHECK_HEADER([dmalloc.h])
+
+# get around bug in dmalloc.h which is unaware that strdup is defined as a macro
+# Fixes configure issue "WARNING: dmalloc.h: present but cannot be compiled"
 AX_SEARCH_LIBS(DMALLOC, [dmalloc_malloc], [dmalloc])
 AC_SUBST(DMALLOC_LIBS)
+
+DMALLOC_CFLAGS="-D_HAVE_STRING_ARCH_strndup"
+saved_CFLAGS="${CFLAGS}"
+CFLAGS="$DMALLOC_CFLAGS" 
+AC_CHECK_HEADER([dmalloc.h])
+CFLAGS="${saved_CFLAGS}"
+AC_SUBST(DMALLOC_CFLAGS)
 
 dnl
 dnl Check for dlopen -- first try libc then libdl.
