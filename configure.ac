@@ -648,6 +648,8 @@ if test "$PASSWORD_SAVE" = "yes"; then
    AC_DEFINE(ENABLE_PASSWORD_SAVE, 1, [Allow --askpass and --auth-user-pass passwords to be read from a file])
 fi
 
+AM_CONDITIONAL([GIT_CHECKOUT], [test "${GIT_CHECKOUT}" = "yes"])
+
 AC_CONFIG_FILES([Makefile openvpn.spec config-win32.h install-win32/openvpn.nsi])
 
 # ######################## Tree-Structure Versioning ###########################
