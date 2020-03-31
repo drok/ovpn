@@ -35,10 +35,32 @@ AC_CONFIG_AUX_DIR([.])
 AC_CONFIG_HEADERS([config.h])
 AC_CONFIG_SRCDIR([src/openvpn/syshead.h])
 AC_CONFIG_MACRO_DIR([m4])
-AM_INIT_AUTOMAKE
+
+dnl Initialize automake.  automake < 1.12 didn't have serial-tests and
+dnl gives an error if it sees this, but for automake >= 1.13
+dnl serial-tests is required so we have to include it.  Solution is to
+dnl test for the version of automake (by running an external command)
+dnl and provide it if necessary.  Note we have to do this entirely using
+dnl m4 macros since automake queries this macro by running
+dnl 'autoconf --trace ...'.
+m4_define([serial_tests], [
+    m4_esyscmd([automake --version |
+                head -1 |
+                awk '{split ($NF,a,"."); if (a[1] == 1 && a[2] >= 12) { print "serial-tests" }}'
+    ])
+])
+AM_INIT_AUTOMAKE(foreign serial_tests) dnl NB: Do not [quote] this parameter.
 AC_CANONICAL_HOST
 AC_USE_SYSTEM_EXTENSIONS
 
+# Required Library Versions ----------------------------------------------------
+required_polarssl_ver_min=1.2.5
+required_polarssl_ver_min_hex=0x01020500
+required_openssl_ver_min=0.9.6
+required_openssl_ver_min_hex=0x00906000L
+required_pkcs11_ver_min=1.02
+
+# Package Configuration --------------------------------------------------------
 AC_ARG_ENABLE(
 	[lzo],
 	[AS_HELP_STRING([--disable-lzo], [disable LZO compression support @<:@default=yes@:>@])],
@@ -350,6 +372,9 @@ AC_PROG_INSTALL
 AC_PROG_LN_S
 AC_PROG_SED
 AC_PROG_MAKE_SET
+AC_PROG_GREP
+AM_PROG_CC_C_O
+AC_PATH_PROG([VALGRIND], [valgrind], [echo Failing test because Valgrind is not installed && false])
 
 AC_ARG_VAR([IFCONFIG], [full path to ipconfig utility])
 AC_ARG_VAR([ROUTE], [full path to route utility])
@@ -573,39 +598,19 @@ AC_CHECK_FUNCS([ \
 	epoll_create \
 ])
 
-AC_CHECK_LIB(
-	[dl],
-	[dlopen],
-	[DL_LIBS="-ldl"]
-)
-AC_SUBST([DL_LIBS])
+# Shared Library Detection (Plugins) -------------------------------------------
+AX_SEARCH_LIBS(DL, [dlopen], [dl])
+AC_SUBST(DL_LIBS)
 
-AC_CHECK_LIB(
-	[nsl],
-	[inet_ntoa],
-	[SOCKETS_LIBS="${SOCKETS_LIBS} -lnsl"]
-)
-AC_CHECK_LIB(
-	[socket],
-	[socket],
-	[SOCKETS_LIBS="${SOCKETS_LIBS} -lsocket"]
-)
-AC_CHECK_LIB(
-	[resolv],
-	[gethostbyname],
-	[SOCKETS_LIBS="${SOCKETS_LIBS} -lresolv"]
-)
+# Socket Library Detection -----------------------------------------------------
+AX_SEARCH_LIBS(SOCKETS, [inet_ntoa], [nsl])
+AX_SEARCH_LIBS(SOCKETS, [socket], [socket])
+AX_SEARCH_LIBS(SOCKETS, [gethostbyname], [resolv])
 AC_SUBST([SOCKETS_LIBS])
 
 old_LIBS="${LIBS}"
 LIBS="${LIBS} ${SOCKETS_LIBS}"
 AC_CHECK_FUNCS([sendmsg recvmsg inet_ntop inet_pton])
-AC_CHECK_FUNCS(
-	[res_init],
-	,
-	,
-	[[#include <resolv.h>]]
-)
 # Windows use stdcall for winsock so we cannot auto detect these
 m4_define(
 	[SOCKET_FUNCS],
@@ -633,9 +638,10 @@ else
 fi
 LIBS="${old_LIBS}"
 
+
 AC_ARG_VAR([TAP_CFLAGS], [C compiler flags for tap])
 old_CFLAGS="${CFLAGS}"
-CFLAGS="${CFLAGS} ${TAP_CFLAGS}"
+CFLAGS="${TAP_CFLAGS}"
 AC_CHECK_HEADERS(
 	[ \
 		net/if_tun.h net/tun/if_tun.h \
@@ -657,244 +663,105 @@ AC_CHECK_DECLS(
 CFLAGS="${old_CFLAGS}"
 test "${have_tap_header}" = "yes" || AC_MSG_ERROR([no tap header could be found])
 
-AC_CHECK_LIB(
-	[selinux],
-	[setcon],
-	[SELINUX_LIBS="-lselinux"]
-)
-AC_SUBST([SELINUX_LIBS])
+# Selinux Detection ------------------------------------------------------------
+AX_SEARCH_LIBS(SELINUX, [setcon], [selinux])
 
+# Pluggable Authentication Module Detection ------------------------------------
 AC_ARG_VAR([LIBPAM_CFLAGS], [C compiler flags for libpam])
 AC_ARG_VAR([LIBPAM_LIBS], [linker flags for libpam])
-if test -z "${LIBPAM_LIBS}"; then
-	AC_CHECK_LIB(
-		[pam],
-		[pam_start],
-		[LIBPAM_LIBS="-lpam"]
-	)
+AX_SEARCH_LIBS(LIBPAM, [pam_start], [pam])
+
+# Memory debug with valgrind Detection -----------------------------------------
+AX_CHECK_HEADER(VALGRIND, [valgrind/memcheck.h], [])
+
+
+# Memory debug with dmalloc Detection ------------------------------------------
+AX_SEARCH_LIBS(DMALLOC, [dmalloc_malloc], [dmalloc])
+
+# get around bug in dmalloc.h which is unaware that strdup is defined as a macro
+# Fixes configure issue "WARNING: dmalloc.h: present but cannot be compiled"
+DMALLOC_CFLAGS="-D_HAVE_STRING_ARCH_strndup"
+AX_CHECK_HEADER(DMALLOC,[dmalloc.h])
+
+# Memory debug with openssl Detection ------------------------------------------
+AX_SEARCH_LIBS(OPENSSL_MEMDEBUG, CRYPTO_mem_ctrl, ssl)
+
+# Memory debug enabled ---------------------------------------------------------
+if test "${with_mem_check}" = "valgrind" -o "${enable_unit_tests}" = "all" ; then
+    AS_IF([test "$ac_cv_header_valgrind_memcheck_h" = "no"], [AC_MSG_ERROR([valgrind headers not found.])])
+    AC_MSG_WARN([Valgrind memory checking activated, but does nothing. VALGRIND_MAKE_READABLE is a placibo?])
+fi
+if test "${with_mem_check}" = "dmalloc" -o "${enable_unit_tests}" = "all" ; then
+    AS_IF([test "$ac_cv_search_dmalloc_malloc" = "no"],  [AC_MSG_ERROR([dmalloc library not found.])])
+    AS_IF([test "$ac_cv_header_dmalloc_h" = "no"], [AC_MSG_ERROR([dmalloc headers not found.])])
+fi
+if test "${with_mem_check}" = "ssl" -o "${enable_unit_tests}" = "all" ; then
+    AS_IF([test "$ac_cv_search_ssl_CRYPTO_mem_ctrl" = "no"], [AC_MSG_ERROR([Memory Debugging function in OpenSSL library not found.])])
 fi
 
 case "${with_mem_check}" in
-	valgrind)
-		AC_CHECK_HEADER(
-			[valgrind/memcheck.h],
-			[
-				CFLAGS="${CFLAGS} -g -fno-inline"
-				AC_DEFINE(
-					[USE_VALGRIND],
-					[1],
-					[Use valgrind memory debugging library]
-				)
-			],
-			[AC_MSG_ERROR([valgrind headers not found.])]
-		)
-		;;
-	dmalloc)
-		AC_CHECK_HEADER(
-			[dmalloc.h],
-			[AC_CHECK_LIB(
-				[dmalloc],
-				[malloc],
-				[
-					LIBS="${LIBS} -ldmalloc"
-					AC_DEFINE(
-						[DMALLOC],
-						[1],
-						[Use dmalloc memory debugging library]
-					)
-				],
-				[AC_MSG_ERROR([dmalloc library not found.])]
-			)],
-			[AC_MSG_ERROR([dmalloc headers not found.])]
-		)
-		;;
-	ssl)
-		AC_CHECK_LIB(
-			[ssl],
-			[CRYPTO_mem_ctrl],
-			[
-				AC_DEFINE(
-					[CRYPTO_MDEBUG],
-					[1],
-					[Use memory debugging function in OpenSSL]
-				)
-				AC_MSG_NOTICE([NOTE: OpenSSL library must be compiled with CRYPTO_MDEBUG])
-			],
-			[AC_MSG_ERROR([Memory Debugging function in OpenSSL library not found.])]
-		)
-		;;
+  valgrind)
+    CFLAGS="$CFLAGS ${VALGRIND_CFLAGS} -g -fno-inline"
+    LIBS="$LIBS ${VALGRIND_LIBS} -g -fno-inline"
+    AC_DEFINE([USE_VALGRIND], [1], [Use valgrind memory debugging library])
+    ;;
+
+  dmalloc)
+    LIBS="$LIBS $DMALLOC_LIBS"
+    CFLAGS="$CFLAGS $DMALLOC_CFLAGS"
+    AC_DEFINE(DMALLOC, 1, [Use dmalloc memory debugging library])
+    ;;
+
+  ssl)
+    LIBS="$LIBS $OPENSSL_MEMDEBUG_LIBS"
+    AC_DEFINE(CRYPTO_MDEBUG, 1, [Use memory debugging function in OpenSSL])
+    AC_MSG_RESULT([NOTE: OpenSSL library must be compiled with CRYPTO_MDEBUG])
+    ;;
 esac
 
-PKG_CHECK_MODULES(
-	[PKCS11_HELPER],
-	[libpkcs11-helper-1 >= 1.02],
-	[have_pkcs11_helper="yes"],
-	[]
-)
+# PKCS11 Helper Detection ------------------------------------------------------
+PKG_CHECK_MODULES([PKCS11_HELPER], [libpkcs11-helper-1 >= $required_pkcs11_ver_min],, [have_pkcs11_helper="no"])
 
-PKG_CHECK_MODULES(
-	[OPENSSL_CRYPTO],
-	[libcrypto >= 0.9.6],
-	[have_openssl_crypto="yes"],
-	[AC_CHECK_LIB(
-		[crypto],
-		[RSA_new],
-		[
-			have_openssl_crypto="yes"
-			OPENSSL_CRYPTO_LIBS="-lcrypto"
-		]
-	)]
-)
+# OpenSSL SSL/Crypto Detection -------------------------------------------------
+PKG_CHECK_MODULES([OPENSSL_CRYPTO], [libcrypto >= $required_openssl_ver_min],,        [have_openssl_crypto="no"])
+PKG_CHECK_MODULES([OPENSSL_SSL], [libssl >= $required_openssl_ver_min],,              [have_openssl_ssl="no"])
+AX_CHECK_HEADER(OPENSSL_CRYPTO, openssl/evp.h, [SSLEAY_VERSION_NUMBER >= $required_openssl_ver_min_hex])
 
-PKG_CHECK_MODULES(
-	[OPENSSL_SSL],
-	[libssl >= 0.9.6],
-	[have_openssl_ssl="yes"],
-	[AC_CHECK_LIB(
-		[ssl],
-		[SSL_CTX_new],
-		[
-			have_openssl_ssl="yes"
-			OPENSSL_SSL_LIBS="-lssl"
-		]
-	)]
-)
+# OpenSSL Crypto Engine Detection-----------------------------------------------
+saved_CFLAGS="${CFLAGS}"
+saved_LIBS="${LIBS}"
+CFLAGS="${OPENSSL_CRYPTO_CFLAGS}"
+LIBS="${OPENSSL_CRYPTO_LIBS}"
+AC_CHECK_FUNCS([EVP_CIPHER_CTX_set_key_length])
+AC_CHECK_FUNCS(
+    [ \
+        ENGINE_load_builtin_engines \
+        ENGINE_register_all_complete \
+        ENGINE_cleanup \
+    ], AC_DEFINE([HAVE_OPENSSL_ENGINE], [1], [Use crypto library]), [break])
+CFLAGS="${saved_CFLAGS}"
+LIBS="${saved_LIBS}"
 
-if test "${have_openssl_crypto}" = "yes"; then
-	saved_CFLAGS="${CFLAGS}"
-	saved_LIBS="${LIBS}"
-	CFLAGS="${CFLAGS} ${OPENSSL_CRYPTO_CFLAGS}"
-	LIBS="${LIBS} ${OPENSSL_CRYPTO_LIBS}"
-	AC_CHECK_FUNCS([EVP_CIPHER_CTX_set_key_length])
-	have_openssl_engine="yes"
-	AC_CHECK_FUNCS(
-		[ \
-			ENGINE_load_builtin_engines \
-			ENGINE_register_all_complete \
-			ENGINE_cleanup \
-		],
-		,
-		[have_openssl_engine="no"; break]
-	)
-
-	CFLAGS="${saved_CFLAGS}"
-	LIBS="${saved_LIBS}"
-fi
-
+# PolarSSL Detection -----------------------------------------------------------
 AC_ARG_VAR([POLARSSL_CFLAGS], [C compiler flags for polarssl])
 AC_ARG_VAR([POLARSSL_LIBS], [linker flags for polarssl])
-have_polarssl_ssl="yes"
-have_polarssl_crypto="yes"
-if test -z "${POLARSSL_LIBS}"; then
-	AC_CHECK_LIB(
-		[polarssl],
-		[ssl_init],
-		[POLARSSL_LIBS="-lpolarssl"],
-		[
-			have_polarssl_ssl="no"
-			AC_CHECK_LIB(
-				[polarssl],
-				[aes_crypt_cbc],
-				,
-				[have_polarssl_crypto="no"],
-				[${PKCS11_HELPER_LIBS}]
-			)
-		],
-		[${PKCS11_HELPER_LIBS}]
-	)
-fi
+AX_SEARCH_LIBS(POLARSSL, [ssl_init], [polarssl],,,[${PKCS11_HELPER_LIBS}])
+AX_SEARCH_LIBS(POLARSSL, [aes_crypt_cbc], [polarssl],,,[${PKCS11_HELPER_LIBS}])
 
-if test "${with_crypto_library}" = "polarssl" ; then
-	AC_MSG_CHECKING([polarssl version])
-	old_CFLAGS="${CFLAGS}"
-	CFLAGS="${POLARSSL_CFLAGS} ${CFLAGS}"
-	AC_COMPILE_IFELSE(
-		[AC_LANG_PROGRAM(
-			[[
-#include <polarssl/version.h>
-			]],
-			[[
-#if POLARSSL_VERSION_NUMBER < 0x01020500
-#error invalid version
-#endif
-			]]
-		)],
-		[AC_MSG_RESULT([ok])],
-		[AC_MSG_ERROR([PolarSSL 1.2.5 or newer required])]
-	)
+AX_CHECK_HEADER(POLARSSL, polarssl/version.h, [POLARSSL_VERSION_NUMBER > $required_polarssl_ver_min_hex])
+AX_CHECK_HEADER(POLARSSL, polarssl/config.h, [defined(POLARSSL_PKCS11_C)])
 
-	polarssl_with_pkcs11="no"
-	AC_COMPILE_IFELSE(
-		[AC_LANG_PROGRAM(
-			[[
-#include <polarssl/config.h>
-			]],
-			[[
-#ifndef POLARSSL_PKCS11_C
-#error pkcs11 wrapper missing
-#endif
-			]]
-		)],
-		polarssl_with_pkcs11="yes")
-	CFLAGS="${old_CFLAGS}"
-
-	AC_MSG_CHECKING([polarssl pkcs11 support])
-	if test "${enable_pkcs11}" = "yes"; then
-		if test "${polarssl_with_pkcs11}" = "yes"; then
-			AC_MSG_RESULT([ok])
-		else
-			AC_MSG_ERROR([polarssl has no pkcs11 wrapper compiled in])
-		fi
-	else
-		if test "${polarssl_with_pkcs11}" != "yes"; then
-			AC_MSG_RESULT([ok])
-		else
-			AC_MSG_ERROR([PolarSSL compiled with PKCS11, while OpenVPN is not])
-		fi
-	fi
-
-fi
-
+# LZO Compression Detection ----------------------------------------------------
 AC_ARG_VAR([LZO_CFLAGS], [C compiler flags for lzo])
 AC_ARG_VAR([LZO_LIBS], [linker flags for lzo])
-have_lzo="yes"
-if test -z "${LZO_LIBS}"; then
-	AC_CHECK_LIB(
-		[lzo2],
-		[lzo1x_1_15_compress],
-		[LZO_LIBS="-llzo2"],
-		[AC_CHECK_LIB(
-			[lzo],
-			[lzo1x_1_15_compress],
-			[LZO_LIBS="-llzo"],
-			[have_lzo="no"]
-		)]
-	)
-fi
-if test "${have_lzo}" = "yes"; then
-	saved_CFLAGS="${CFLAGS}"
-	CFLAGS="${CFLAGS} ${LZO_CFLAGS}"
-	AC_CHECK_HEADERS(
-		[lzo/lzoutil.h],
-		,
-		[AC_CHECK_HEADERS(
-			[lzoutil.h],
-			,
-			[AC_MSG_ERROR([lzoutil.h is missing])]
-		)]
-	)
-	AC_CHECK_HEADERS(
-		[lzo/lzo1x.h],
-		,
-		[AC_CHECK_HEADERS(
-			[lzo1x.h],
-			,
-			[AC_MSG_ERROR([lzo1x.h is missing])]
-		)]
-	)
-	CFLAGS="${saved_CFLAGS}"
-fi
+AX_SEARCH_LIBS(LZO, lzo1x_1_15_compress, [lzo2 lzo])
 
+saved_CFLAGS="${CFLAGS}"
+CFLAGS="${LZO_CFLAGS}"
+AC_CHECK_HEADERS([lzo/lzo1x.h lzo1x.h lzo/lzoutil.h lzoutil.h] )
+CFLAGS="${saved_CFLAGS}"
+
+# GIT versioning Detection -----------------------------------------------------
 AC_MSG_CHECKING([git checkout])
 GIT_CHECKOUT="no"
 if test -n "${GIT}" -a -d "${srcdir}/.git"; then
@@ -903,6 +770,7 @@ if test -n "${GIT}" -a -d "${srcdir}/.git"; then
 fi
 AC_MSG_RESULT([${GIT_CHECKOUT}])
 
+# OS Path Separator Detection --------------------------------------------------
 if test -n "${SP_PLATFORM_WINDOWS}"; then
 	AC_DEFINE_UNQUOTED([PATH_SEPARATOR], ['\\\\'], [Path separator]) #"
 	AC_DEFINE_UNQUOTED([PATH_SEPARATOR_STR], ["\\\\"], [Path separator]) #"
@@ -911,6 +779,7 @@ else
 	AC_DEFINE_UNQUOTED([PATH_SEPARATOR_STR], ["/"], [Path separator])
 fi
 
+# Options Consistency Checks ---------------------------------------------------
 dnl enable --x509-username-field feature if requested
 if test "${enable_x509_alt_username}" = "yes"; then
 	if test "${with_crypto_library}" = "polarssl" ; then
@@ -920,6 +789,7 @@ if test "${enable_x509_alt_username}" = "yes"; then
 	AC_DEFINE([ENABLE_X509ALTUSERNAME], [1], [Enable --x509-username-field feature])
 fi
 
+# Package build configuration --------------------------------------------------
 test "${ac_cv_header_sys_uio_h}" = "yes" && AC_DEFINE([HAVE_IOVEC], [1], [struct iovec needed for IPv6 support])
 test "${enable_multi}" = "yes" && AC_DEFINE([ENABLE_CLIENT_SERVER], [1], [Enable client/server capability])
 test "${enable_server}" = "no" && AC_DEFINE([ENABLE_CLIENT_ONLY], [1], [Enable client capability only])
@@ -937,20 +807,58 @@ test "${enable_strict_options}" = "yes" && AC_DEFINE([ENABLE_STRICT_OPTIONS_CHEC
 test "${enable_password_save}" = "yes" && AC_DEFINE([ENABLE_PASSWORD_SAVE], [1], [Allow --askpass and --auth-user-pass passwords to be read from a file])
 test "${enable_systemd}" = "yes" && AC_DEFINE([ENABLE_SYSTEMD], [1], [Enable systemd support])
 
+# Crypto/SSL Library enabled ---------------------------------------------------
+if test "${enable_crypto}" = "yes" -o "${enable_unit_tests}" = "all" ; then
+    if test "${with_crypto_library}" = "openssl" -o "${enable_unit_tests}" = "all" ; then
+        AS_IF([test "$have_openssl_crypto" = "no"],
+                    [AC_MSG_ERROR([OpenSSL Crypto library not found])])
+        AS_IF([test "$ac_cv_header_openssl_evp_h" = "no"],
+                    [AC_MSG_ERROR([OpenSSL>=$required_openssl_ver_min Crypto header not found])])
+    fi
+    if test "${with_crypto_library}" = "polarssl" -o "${enable_unit_tests}" = "all" ; then
+        AS_IF([test "$ac_cv_search_aes_crypt_cbc" = "no"], [AC_MSG_ERROR([PolarSSL Crypto library not found])])
+        AS_IF([test "$ac_cv_header_polarssl_version_h" = ""], [AC_MSG_ERROR([Compatible PolarSSL >=1.2.5 headers not found])])
+    fi
+fi
+
+if test "${enable_ssl}" = "yes" -o "${enable_unit_tests}" = "all"; then
+    if test "${with_crypto_library}" = "openssl" -o "${enable_unit_tests}" = "all" ; then
+        AS_IF([test "$have_openssl_ssl" = "no"],
+                    [AC_MSG_ERROR([OpenSSL SSL library not found])])
+    fi
+    if test "${with_crypto_library}" = "polarssl" -o "${enable_unit_tests}" = "all" ; then
+        AS_IF([test "$ac_cv_search_ssl_init" != "no"],
+                    [AC_MSG_ERROR([PolarSSL SSL library not found])])
+                    
+      if test "${enable_unit_tests}" != "all" ; then
+        AS_IF([test "$ac_cv_header_polarssl_config_h" = "no" -a "${enable_pkcs11}" = "yes"],
+                    [AC_MSG_ERROR([PolarSSL PKCS11 wrapper missing])])
+        AS_IF([test "$ac_cv_header_polarssl_config_h" != "no" -a "${enable_pkcs11}" = "no"],
+                    [AC_MSG_ERROR([PKCS11 is required by PolarSSL configuration (---enable-pkcs11)])])
+                    # TODO: Should OpenVPN automatically follow PolarSSL' pkcs11 config?
+                    # It seems the pkcs11 choice is the PolarSSL packager's, not OpenVPN packager's
+                    # This would be done with:
+                    # enable_pkcs11=$ac_cv_header_polarssl_config_h
+      else
+        AC_MSG_WARN([TODO - The integration test suite should test both pkcs11 and non- versions])
+        AC_MSG_WARN([Add POLARSSL_PKCS11_LIBS and POLARPKCS_NOPKCS11_LIBS detections])
+        AC_MSG_WARN([Otherwise one of these modes is not covered by the test suite])
+      fi
+    fi
+fi
+if test "${enable_ssl}" = "yes" -a "${enable_crypto}" != "yes"; then
+	AC_MSG_ERROR([crypto must be enabled for ssl])
+fi
+
 case "${with_crypto_library}" in
-	openssl)
-		have_crypto_crypto="${have_openssl_crypto}"
-		have_crypto_ssl="${have_openssl_ssl}"
+  openssl)
 		CRYPTO_CRYPTO_CFLAGS="${OPENSSL_CRYPTO_CFLAGS}"
 		CRYPTO_CRYPTO_LIBS="${OPENSSL_CRYPTO_LIBS}"
 		CRYPTO_SSL_CFLAGS="${OPENSSL_SSL_CFLAGS}"
 		CRYPTO_SSL_LIBS="${OPENSSL_SSL_LIBS}"
 		AC_DEFINE([ENABLE_CRYPTO_OPENSSL], [1], [Use OpenSSL library])
-		test "${have_openssl_engine}" = "yes" && AC_DEFINE([HAVE_OPENSSL_ENGINE], [1], [Use crypto library])
 		;;
-	polarssl)
-		have_crypto_crypto="${have_polarssl_crypto}"
-		have_crypto_ssl="${have_polarssl_ssl}"
+  polarssl)
 		CRYPTO_CRYPTO_CFLAGS="${POLARSSL_CFLAGS}"
 		CRYPTO_CRYPTO_LIBS="${POLARSSL_LIBS}"
 		AC_DEFINE([ENABLE_CRYPTO_POLARSSL], [1], [Use PolarSSL library])
@@ -958,29 +866,28 @@ case "${with_crypto_library}" in
 esac
 
 if test "${enable_ssl}" = "yes"; then
-	test "${enable_crypto}" != "yes" && AC_MSG_ERROR([crypto must be enabled for ssl])
-	test "${have_crypto_ssl}" != "yes" && AC_MSG_ERROR([${with_ssl_library} ssl is required but missing])
-	OPTIONAL_CRYPTO_CFLAGS="${OPTIONAL_CRYPTO_CFLAGS} ${CRYPTO_SSL_CFLAGS}"
-	OPTIONAL_CRYPTO_LIBS="${OPTIONAL_CRYPTO_LIBS} ${CRYPTO_SSL_LIBS}"
-	AC_DEFINE([ENABLE_SSL], [1], [Enable ssl library])
+    OPTIONAL_CRYPTO_CFLAGS="${OPTIONAL_CRYPTO_CFLAGS} ${CRYPTO_SSL_CFLAGS}"
+    OPTIONAL_CRYPTO_LIBS="${OPTIONAL_CRYPTO_LIBS} ${CRYPTO_SSL_LIBS}"
+    AC_DEFINE([ENABLE_SSL], [1], [Enable ssl library])
 fi
 
-if test "${enable_crypto}" = "yes"; then
-	test "${have_crypto_crypto}" != "yes" && AC_MSG_ERROR([${with_crypto_library} crypto is required but missing])
-	OPTIONAL_CRYPTO_CFLAGS="${OPTIONAL_CRYPTO_CFLAGS} ${CRYPTO_CRYPTO_CFLAGS}"
-	OPTIONAL_CRYPTO_LIBS="${OPTIONAL_CRYPTO_LIBS} ${CRYPTO_CRYPTO_LIBS}"
-	AC_DEFINE([ENABLE_CRYPTO], [1], [Enable crypto library])
+if test "${enable_crypto}" = "yes" ; then
+    OPTIONAL_CRYPTO_CFLAGS="${OPTIONAL_CRYPTO_CFLAGS} ${CRYPTO_CRYPTO_CFLAGS}"
+    OPTIONAL_CRYPTO_LIBS="${OPTIONAL_CRYPTO_LIBS} ${CRYPTO_CRYPTO_LIBS}"
+    AC_DEFINE([ENABLE_CRYPTO], [1], [Enable crypto library])
 fi
 
+# Plugin Features enabled ------------------------------------------------------
 if test "${enable_plugins}" = "yes"; then
 	OPTIONAL_DL_LIBS="${DL_LIBS}"
-	AC_DEFINE([ENABLE_PLUGIN], [1], [Enable systemd support])
+	AC_DEFINE([ENABLE_PLUGIN], [1], [Enable plug-in support])
 	test "${enable_eurephia}" = "yes" && AC_DEFINE([ENABLE_EUREPHIA], [1], [Enable support for the eurephia plug-in])
 else
 	enable_plugin_auth_pam="no"
 	enable_plugin_down_root="no"
 fi
 
+# OS Utilities enabled ---------------------------------------------------------
 if test "${enable_iproute2}" = "yes"; then
 	test -z "${IPROUTE}" && AC_MSG_ERROR([ip utility is required but missing])
 	AC_DEFINE([ENABLE_IPROUTE], [1], [enable iproute2 support])
@@ -991,32 +898,52 @@ else
 	fi
 fi
 
-if test "${enable_selinux}" = "yes"; then
-	test -z "${SELINUX_LIBS}" && AC_MSG_ERROR([libselinux required but missing])
-	OPTIONAL_SELINUX_LIBS="${SELINUX_LIBS}"
-	AC_DEFINE([ENABLE_SELINUX], [1], [SELinux support])
+# Selinux Features enabled -----------------------------------------------------
+if test "${enable_selinux}" = "yes" -o "${enable_unit_tests}" = "all"; then
+	test "$ac_cv_search_setcon" = "no" && AC_MSG_ERROR([libselinux required but missing])
+    if test "${enable_selinux}" = "yes"; then
+        OPTIONAL_SELINUX_LIBS="$ac_cv_search_setcon"
+        AC_DEFINE([ENABLE_SELINUX], [1], [SELinux support])
+    fi
 fi
 
-if test "${enable_lzo}" = "yes"; then
-	test "${have_lzo}" != "yes" && AC_MSG_ERROR([lzo enabled but missing])
-	OPTIONAL_LZO_CFLAGS="${LZO_CFLAGS}"
-	OPTIONAL_LZO_LIBS="${LZO_LIBS}"
-	AC_DEFINE([ENABLE_LZO], [1], [Enable LZO compression library])
+# LZO Compression enabled ------------------------------------------------------
+if test "${enable_lzo}" = "yes" -o "${enable_unit_tests}" = "all"; then
+	test "$ac_cv_search_lzo1x_1_15_compress" = "no" && AC_MSG_ERROR([lzo enabled but missing])
+    if test "${enable_lzo}" = "yes"; then
+        OPTIONAL_LZO_CFLAGS="${LZO_CFLAGS}"
+        OPTIONAL_LZO_LIBS="${LZO_LIBS}"
+        AC_DEFINE([ENABLE_LZO], [1], [Enable LZO compression library])
+    fi
 fi
-if test "${enable_lzo_stub}" = "yes"; then
-	test "${enable_lzo}" = "yes" && AC_MSG_ERROR([Cannot have both lzo stub and lzo enabled])
-	AC_DEFINE([ENABLE_LZO_STUB], [1], [Enable LZO stub capability])
-	AC_DEFINE([ENABLE_LZO], [1], [Enable LZO compression library])
+if test "${enable_lzo}" = "yes" -o "${enable_unit_tests}" = "all"; then
+    AS_IF([test "$ac_cv_header_lzo_lzoutil_h" = "no"], [AC_MSG_ERROR([lzoutil.h is missing])])
+    
+    AS_IF([test "$ac_cv_header_lzo_lzo1x_h" = "no" -a "$ac_cv_header_lzo1x_h" = "no"],
+	    [AC_MSG_ERROR([LZO headers were not found])]
+    )
 fi
 
-if test "${enable_pkcs11}" = "yes"; then
-	test "${have_pkcs11_helper}" != "yes" && AC_MSG_ERROR([PKCS11 enabled but libpkcs11-helper is missing])
+if test "${enable_lzo_stub}" = "yes" -o "${enable_unit_tests}" = "all"; then
+	test "${enable_lzo}" = "yes" -a "${enable_lzo_stub}" = "yes" && AC_MSG_ERROR([Cannot have both lzo stub and lzo enabled])
+    if test "${enable_lzo_stub}" = "yes"; then
+        AC_DEFINE([ENABLE_LZO_STUB], [1], [Enable LZO stub capability])
+        AC_DEFINE([ENABLE_LZO], [1], [Enable LZO compression library])
+    fi
+fi
+
+# PKCS11 Features enabled ------------------------------------------------------
+if test "${enable_pkcs11}" = "yes" -o "${enable_unit_tests}" = "all"; then
+	test "${have_pkcs11_helper}" = "no" && AC_MSG_ERROR([PKCS11 enabled but libpkcs11-helper>=$required_pkcs11_ver_min is missing])
 	test "${enable_ssl}" != "yes" && AC_MSG_ERROR([PKCS11 can be enabled only if SSL is enabled])
-	OPTIONAL_PKCS11_HELPER_CFLAGS="${PKCS11_HELPER_CFLAGS}"
-	OPTIONAL_PKCS11_HELPER_LIBS="${PKCS11_HELPER_LIBS}"
-	AC_DEFINE([ENABLE_PKCS11], [1], [Enable PKCS11])
+    if test "${enable_pkcs11}" = "yes"; then
+        OPTIONAL_PKCS11_HELPER_CFLAGS="${PKCS11_HELPER_CFLAGS}"
+        OPTIONAL_PKCS11_HELPER_LIBS="${PKCS11_HELPER_LIBS}"
+        AC_DEFINE([ENABLE_PKCS11], [1], [Enable PKCS11])
+    fi
 fi
 
+# Build options ----------------------------------------------------------------
 if test "${enable_pedantic}" = "yes"; then
 	enable_strict="yes"
 	CFLAGS="${CFLAGS} -pedantic"
@@ -1030,15 +957,24 @@ if test "${WIN32}" = "yes"; then
 	test -z "${MAN2HTML}" && AC_MSG_ERROR([man2html is required for win32])
 fi
 
+# Auth Plugin enabled  ---------------------------------------------------------
+if test "${enable_plugin_auth_pam}" = "yes" -o "${enable_unit_tests}" = "all" ; then
+    if test "${enable_pam_dlopen}" = "yes" -o "${enable_unit_tests}" = "all"; then
+        test -z "${LIBPAM_LIBS}" && AC_MSG_ERROR([libpam required but missing])
+        AC_MSG_WARN([USE_PAM_DLOPEN defined in package config but not used in source])
+    fi
+    if test "${enable_pam_dlopen}" = "no" -o "${enable_unit_tests}" = "all" ; then
+        test -z "${DL_LIBS}" && AC_MSG_ERROR([dynamic linker library required but missing])
+    fi
+fi
 if test "${enable_plugin_auth_pam}" = "yes"; then
-	PLUGIN_AUTH_PAM_CFLAGS="${LIBPAM_CFLAGS}"
-	if test "${enable_pam_dlopen}" = "yes"; then
-		AC_DEFINE([USE_PAM_DLOPEN], [1], [dlopen libpam])
-		PLUGIN_AUTH_PAM_LIBS="${DL_LIBS}"
-	else
-		test -z "${LIBPAM_LIBS}" && AC_MSG_ERROR([libpam required but missing])
-		PLUGIN_AUTH_PAM_LIBS="${LIBPAM_LIBS}"
-	fi
+    PLUGIN_AUTH_PAM_CFLAGS="${LIBPAM_CFLAGS}"
+    if test "${enable_pam_dlopen}" = "yes"; then
+        AC_DEFINE([USE_PAM_DLOPEN], [1], [dlopen libpam])
+        PLUGIN_AUTH_PAM_LIBS="${DL_LIBS}"
+    else
+        PLUGIN_AUTH_PAM_LIBS="${LIBPAM_LIBS}"
+    fi
 fi
 
 CONFIGURE_DEFINES="`set | grep '^enable_.*=' ; set | grep '^with_.*='`"
@@ -1076,6 +1012,9 @@ sampledir="\$(docdir)/sample"
 AC_SUBST([plugindir])
 AC_SUBST([sampledir])
 
+AC_SUBST([TEST_CPPFLAGS])
+AC_SUBST([TEST_CFLAGS])
+
 AC_CONFIG_FILES([
 	version.sh
 	Makefile
@@ -1093,9 +1032,116 @@ AC_CONFIG_FILES([
 	src/plugins/Makefile
 	src/plugins/auth-pam/Makefile
 	src/plugins/down-root/Makefile
-	tests/Makefile
 	sample/Makefile
 	doc/Makefile
 ])
 AC_CONFIG_FILES([tests/t_client.sh], [chmod +x tests/t_client.sh])
+
+# ######################## Tree-Structure Versioning ###########################
+dnl # As the project evolves, the source may be reorganized repeatedly, with files
+dnl # moved or renamed, directories created or removed, etc.
+dnl # In order to inform the test suite (which must work on any source structure),
+dnl # a $tree_structure_version variable is tracked. Based on this variable,
+dnl # the testsuite defines the source paths appropriately.
+dnl # When the source is reorganized next, this variable should be explicitly set,
+dnl # in and tests/srcpaths.inc file in the tests repo should be updated appropriately.
+dnl # Adding new components (eg. src/plugins), without moving existing sources, is
+dnl # not reorganizing, so a new TREE_VERSION conditional is not needed. In this case,
+dnl # simply add "plugins_srcdir=..." to tests/srcpaths.inc under the current
+dnl # TREE_VERSION conditional.
+# The early versions of the project did not have this infrastructure, so a
+# $tree_structure_version is detected.
+# #################### END Tree-Structure Versioning ###########################
+
+# ######################## Feature Implementations ############################
+# 1. When work a new feature starts, add both an IMPLEMENTED_{FEATURE}
+#    conditional here, and a UNIT_TESTED_{FEATURE} further below, both set to
+#    [false].
+# 2. Commit the two conditionals to both the source repo and the test repo.
+# 3. Implement the unit test. Toggle UNIT_TESTED_{FEATURE} to [true]
+# 4. Commit the unit test and the UNIT_TESTED_{FEATURE} conditional to the
+#    test repo.
+# 5. Implement the feature. Toggle IMPLEMENTED_{FEATURE} to [true]
+# 6. Commit the implementation and the IMPLEMENTED_{FEATURE} conditional *ONLY*
+#    to the source repo.
+# 7. Test, debug, improve the unit test until coverage is good enough.
+# 8. Commit implementation fixes to the source tree.
+# 9. Commit unit test fixes to the test tree.
+# 10. Merge unit tree into implementation tree.
+# 11. When features are obsolete/removed, toggle only IMPLEMENTED_{FEATURE} to
+#     false, remove the integration, and commit. Do not remove the unit test,
+#     it is still useful to test and maintain the obsolete feature in old
+#     releases. The test will no longer run on new releases, where the FEATURE
+#     is no longer IMPLEMENTED_{}.
+#
+# Adding tests for pre-existing features. The implementations must be detected,
+# cannot be assumed either false nor true. Then, the unit-test will be
+# automatically disabled when merged into source trees pre-dating the feature's
+# introduction.
+# eg, check that the implementation source file exists in the same directory as
+# the AC_CONFIG_SRCDIR() item above:
+# AM_CONDITIONAL([IMPLEMENTED_base64], [test -f $(dirname "$srcdir/$ac_unique_file")/base64.c])
+#
+# IMPORTANT: If you are changing an older branch, such that the "grep-ed"
+# match signature will no longer match, do not update the signature.
+# Instead, replace it with "AM_CONDITIONAL([IMPLEMENTED_xxx_Y_Z], [true])",
+# and commit it to the source tree, in the same commit as your source changes,
+# but *not* the tests repo.
+# This way, if your bug fix gets merged into another branch, the detection
+# will be updated as well, and the test suite will continue working in that
+# destination branch.
+#
+# At the end of this process, the source repo/branch (eg, "master") will contain
+# a tested implementation and the unit tests, and the test repo ("tests") will
+# contain only the unit tests, in a form that can be merged to any branch of the
+# source tree, including old releases, to backtest old code with the newest
+# tests.
+# In the unit test tree, add the following to test a feature in a backwards
+# compatible way (ie, skipping test where the feature is not implemented);
+# in tests/Makefile.am:
+#
+# if UNIT_TESTED_feature
+# SUBDIRS += unit/feature
+# endif
+
+# #################### End Feature Implementations ############################
+
+# ######################## Buildable Packages #################################
+# ######################## End Buildable Packages #############################
+
+# ####################### Feature Unit Tests ##################################
+# Once a test is implemented for a feature, toggle UNIT_TESTED_{feature} to true
+# Never remove or turn UNIT_TESTED_{feature} to false after it's turned true.
+# Removing it would break old builds ("Makefile.am:xxx: UNIT_TESTED_{feature}
+# does not appear in AM_CONDITIONAL") when the test branch is merged there,
+# as would turning it false (unresolved symbols at link time).
+# In the source tree, add the following to include a feature:
+# In src/openvpn/Makefile.am
+#
+#   if UNIT_TESTED_feature
+#    openvpn_SOURCES += feature.c feature.h
+#   endif
+
+# ################### End Feature Unit Tests ##################################
+AC_ARG_ENABLE(
+     [unit-tests],
+     [AS_HELP_STRING([--disable-unit-tests],
+                     [Disables building and running the unit tests suite. By default, only
+                     the package configuration is tested.])
+AS_HELP_STRING([--enable-unit-tests=all],
+                     [Enables the full-test suite.
+                      Requires all possible dependencies to be installed
+                      (even unused libraries), and tests all implemented code.
+                      Mainly useful to the maintainers.])]
+)
+
+AM_CONDITIONAL([ENABLE_UNITTESTS], [test "${enable_unit_tests}" != "no"])
+AM_CONDITIONAL([ENABLE_UNITTESTS_ALL], [test "${enable_unit_tests}" = "all"])
+# Influential variables: preprocessor and compile flags for all tests.
+AC_ARG_VAR([TEST_CPPFLAGS], [Preprocessor flags applied to all C unit tests])
+AC_ARG_VAR([TEST_CFLAGS], [Compiler flags applied to all C unit tests])
+AC_CONFIG_FILES([
+	tests/Makefile
+])
+
 AC_OUTPUT

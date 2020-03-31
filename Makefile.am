@@ -26,7 +26,7 @@
 
 # This option prevents autoreconf from overriding our COPYING and
 # INSTALL targets:
-AUTOMAKE_OPTIONS = foreign 1.9
+AUTOMAKE_OPTIONS = foreign 1.9 parallel-tests
 ACLOCAL_AMFLAGS = -I m4
 
 MAINTAINERCLEANFILES = \
