@@ -4,7 +4,7 @@ dnl             session authentication and key exchange,
 dnl             packet encryption, packet authentication, and
 dnl             packet compression.
 dnl
-dnl  Copyright (C) 2002-2010 OpenVPN Technologies, Inc. <sales@openvpn.net>
+dnl  Copyright (C) 2002-2017 OpenVPN Technologies, Inc. <sales@openvpn.net>
 dnl  Copyright (C) 2006-2012 Alon Bar-Lev <alon.barlev@gmail.com>
 dnl
 dnl  This program is free software; you can redistribute it and/or modify
@@ -17,10 +17,9 @@ dnl  but WITHOUT ANY WARRANTY; without even the implied warranty of
 dnl  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
 dnl  GNU General Public License for more details.
 dnl
-dnl  You should have received a copy of the GNU General Public License
-dnl  along with this program (see the file COPYING included with this
-dnl  distribution); if not, write to the Free Software Foundation, Inc.,
-dnl  59 Temple Place, Suite 330, Boston, MA  02111-1307  USA
+dnl  You should have received a copy of the GNU General Public License along
+dnl  with this program; if not, write to the Free Software Foundation, Inc.,
+dnl  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 
 dnl Process this file with autoconf to produce a configure script.
 
@@ -365,6 +364,7 @@ case "$host" in
 		have_tap_header="yes"
 		;;
 esac
+AC_SUBST(WIN32_LIBS)
 
 PKG_PROG_PKG_CONFIG
 AC_PROG_CPP
@@ -1063,6 +1063,19 @@ dnl # simply add "plugins_srcdir=..." to tests/srcpaths.inc under the current
 dnl # TREE_VERSION conditional.
 # The early versions of the project did not have this infrastructure, so a
 # $tree_structure_version is detected.
+
+# Legacy trees have to be detected.
+if test "$ac_unique_file" = "syshead.h" ; then
+ tree_structure_version="2.0"
+elif test "$ac_unique_file" = "src/openvpn/syshead.h" ; then
+ tree_structure_version="2.3"
+fi
+# Do not add more. New trees set the tree_structure_version directly, below.
+
+# tree_structure_version="5.7"
+AM_CONDITIONAL([TREE_VERSION_2_0], [test "$tree_structure_version" = "2.0"])
+AM_CONDITIONAL([TREE_VERSION_2_3], [test "$tree_structure_version" = "2.3"])
+AM_CONDITIONAL([TREE_VERSION_FUTURE_EXAMPLE], [test "$tree_structure_version" = "5.7"])
 # #################### END Tree-Structure Versioning ###########################
 
 # ######################## Feature Implementations ############################
@@ -1116,9 +1129,61 @@ dnl # TREE_VERSION conditional.
 # SUBDIRS += unit/feature
 # endif
 
+AM_CONDITIONAL([IMPLEMENTED_base64_2_0],
+    [test -f $(dirname "$srcdir/$ac_unique_file")/base64.c &&
+    ${GREP} '^base64_decode(const char \*str, void \*data)$' $(dirname "$srcdir/$ac_unique_file")/base64.c >/dev/null])
+AM_CONDITIONAL([IMPLEMENTED_base64_2_2],
+    [test -f $(dirname "$srcdir/$ac_unique_file")/base64.c &&
+    ${GREP} '^base64_decode(const char \*str, void \*data, int size)$' $(dirname "$srcdir/$ac_unique_file")/base64.c >/dev/null])
+AM_CONDITIONAL([IMPLEMENTED_base64_2_3],
+    [test -f $(dirname "$srcdir/$ac_unique_file")/base64.c &&
+    ${GREP} '^openvpn_base64_decode(const char \*str, void \*data, int size)$' $(dirname "$srcdir/$ac_unique_file")/base64.c >/dev/null])
+
+AM_CONDITIONAL([IMPLEMENTED_tls_crypt_2_4],
+    [test -f $(dirname "$srcdir/$ac_unique_file")/tls_crypt.c &&
+    ! ${GREP} '^tls_crypt_v2_write_client_key_file(const char \*filename$' $(dirname "$srcdir/$ac_unique_file")/tls_crypt.c >/dev/null])
+AM_CONDITIONAL([IMPLEMENTED_tls_crypt_2_5],
+    [test -f $(dirname "$srcdir/$ac_unique_file")/tls_crypt.c &&
+    ${GREP} '^tls_crypt_v2_write_client_key_file(const char \*filename$' $(dirname "$srcdir/$ac_unique_file")/tls_crypt.c >/dev/null])
+
+AM_CONDITIONAL([IMPLEMENTED_rfc4821], [false])
+
+AM_CONDITIONAL([IMPLEMENTED_buffer_2_0],
+    [test -f $(dirname "$srcdir/$ac_unique_file")/buffer.c &&
+    ${GREP} '^char_class (const char c, const unsigned int flags)$' $(dirname "$srcdir/$ac_unique_file")/buffer.c >/dev/null])
+AM_CONDITIONAL([IMPLEMENTED_buffer_2_2],
+    [test -f $(dirname "$srcdir/$ac_unique_file")/buffer.c &&
+    ${GREP} '^char_class (const unsigned char c, const unsigned int flags)$' $(dirname "$srcdir/$ac_unique_file")/buffer.c >/dev/null])
+AM_CONDITIONAL([IMPLEMENTED_buffer_2_3],
+    [test -f $(dirname "$srcdir/$ac_unique_file")/buffer.c &&
+    ${GREP} '^buf_puts(struct buffer \*buf, const char \*str)$' $(dirname "$srcdir/$ac_unique_file")/buffer.c >/dev/null])
+AM_CONDITIONAL([IMPLEMENTED_buffer_2_4],
+    [test -f $(dirname "$srcdir/$ac_unique_file")/buffer.c &&
+    ${GREP} '^gc_addspecial(void \*addr, void(free_function)(void \*), struct gc_arena \*a)$' $(dirname "$srcdir/$ac_unique_file")/buffer.c >/dev/null])
+AM_CONDITIONAL([IMPLEMENTED_buffer_2_5],
+    [test -f $(dirname "$srcdir/$ac_unique_file")/buffer.c &&
+    ${GREP} '^buffer_write_file(const char \*filename, const struct buffer \*buf)$' $(dirname "$srcdir/$ac_unique_file")/buffer.c >/dev/null])
+
+AM_CONDITIONAL([IMPLEMENTED_mtu_2_0],
+    [test -f $(dirname "$srcdir/$ac_unique_file")/mtu.c &&
+    ${GREP} '^frame_set_mtu_dynamic' $(dirname "$srcdir/$ac_unique_file")/mtu.c >/dev/null])
+AM_CONDITIONAL([IMPLEMENTED_mtu_2_4],
+    [test -f $(dirname "$srcdir/$ac_unique_file")/mtu.c &&
+    ${GREP} '^frame_init_mssfix' $(dirname "$srcdir/$ac_unique_file")/mtu.c >/dev/null])
+AM_CONDITIONAL([IMPLEMENTED_mtu2], [false])
 # #################### End Feature Implementations ############################
 
 # ######################## Buildable Packages #################################
+AM_CONDITIONAL([INTEGRATED_openvpn_2_0], [expr "$PACKAGE_STRING" : 'OpenVPN 2\.0\.' >/dev/null])
+AM_CONDITIONAL([INTEGRATED_openvpn_2_1], [expr "$PACKAGE_STRING" : 'OpenVPN 2\.1\.' >/dev/null])
+AM_CONDITIONAL([INTEGRATED_openvpn_2_2], [expr "$PACKAGE_STRING" : 'OpenVPN 2\.2\.' >/dev/null])
+AM_CONDITIONAL([INTEGRATED_openvpn_2_3], [expr "$PACKAGE_STRING" : 'OpenVPN 2\.3\.' >/dev/null])
+AM_CONDITIONAL([INTEGRATED_openvpn_2_4], [expr "$PACKAGE_STRING" : 'OpenVPN 2\.4\.' >/dev/null])
+AM_CONDITIONAL([INTEGRATED_openvpn_2_5], [expr "$PACKAGE_STRING" : 'OpenVPN 2\.5\.' >/dev/null])
+
+AM_CONDITIONAL([INTEGRATED_ovpn_1_0], [expr "$PACKAGE_STRING" : 'OVPN 1\.0\.' >/dev/null])
+
+AC_CONFIG_FILES(tests/integration/does-it-build/Makefile)
 # ######################## End Buildable Packages #############################
 
 # ####################### Feature Unit Tests ##################################
@@ -1134,7 +1199,47 @@ dnl # TREE_VERSION conditional.
 #    openvpn_SOURCES += feature.c feature.h
 #   endif
 
+AM_COND_IF([IMPLEMENTED_base64_2_0], [implemented=yes])
+AM_COND_IF([IMPLEMENTED_base64_2_2], [implemented=yes])
+AM_COND_IF([IMPLEMENTED_base64_2_3], [implemented=yes])
+AS_IF([test "$implemented" = "yes"], [AC_CONFIG_FILES(tests/unit/base64/Makefile)])
+AM_CONDITIONAL([UNIT_TESTED_base64], [test "$implemented" = "yes" && unset implemented])
+
+AM_COND_IF([IMPLEMENTED_tls_crypt_2_4], [implemented=yes])
+AM_COND_IF([IMPLEMENTED_tls_crypt_2_5], [implemented=yes])
+#
+# NOTE: It is wrong to not test the tls_crypt implementation if the current build
+# configuration does not enable it. I am only demonstrating a straight-up port
+# of a unit test from tests/unit_tests to tests/unit. This is the old test-suite
+# behaviour, ie, if a feature is not used, it's not tested. If it's broken
+# by a patch, the breakage would only be noticed by whoever builds it with the
+# broken feature enable.
+# The next commit demonstrates how the tests/unit framework tests all the
+# implemented features, regardless if they are used or not in the build, in
+# "maintainer
+#
+AS_IF([test "$implemented" = "yes"], [AC_CONFIG_FILES(tests/unit/tls_crypt/Makefile)])
+AM_CONDITIONAL([UNIT_TESTED_tls_crypt], [test "$implemented" = "yes" && unset implemented])
+
+AM_COND_IF([IMPLEMENTED_rfc4821], [implemented=yes])
+AS_IF([test "$implemented" = "yes"], [AC_CONFIG_FILES(tests/unit/rfc4821/Makefile)])
+AM_CONDITIONAL([UNIT_TESTED_rfc4821], [test "$implemented" = "yes" && unset implemented])
+
+AM_COND_IF([IMPLEMENTED_buffer_2_0], [implemented=yes])
+AM_COND_IF([IMPLEMENTED_buffer_2_2], [implemented=yes])
+AM_COND_IF([IMPLEMENTED_buffer_2_3], [implemented=yes])
+AM_COND_IF([IMPLEMENTED_buffer_2_4], [implemented=yes])
+AM_COND_IF([IMPLEMENTED_buffer_2_5], [implemented=yes])
+AS_IF([test "$implemented" = "yes"], [AC_CONFIG_FILES(tests/unit/buffer/Makefile)])
+AM_CONDITIONAL([UNIT_TESTED_buffer], [test "$implemented" = "yes" && unset implemented])
+
+AM_COND_IF([IMPLEMENTED_mtu_2_0], [implemented=yes])
+AM_COND_IF([IMPLEMENTED_mtu_2_4], [implemented=yes])
+AM_COND_IF([IMPLEMENTED_mtu2],    [implemented=yes])
+AS_IF([test "$implemented" = "yes"], [AC_CONFIG_FILES(tests/unit/mtu/Makefile)])
+AM_CONDITIONAL([UNIT_TESTED_mtu], [test "$implemented" = "yes" && unset implemented])
 # ################### End Feature Unit Tests ##################################
+
 AC_ARG_ENABLE(
      [unit-tests],
      [AS_HELP_STRING([--disable-unit-tests],
@@ -1152,6 +1257,19 @@ AM_CONDITIONAL([ENABLE_UNITTESTS_ALL], [test "${enable_unit_tests}" = "all"])
 # Influential variables: preprocessor and compile flags for all tests.
 AC_ARG_VAR([TEST_CPPFLAGS], [Preprocessor flags applied to all C unit tests])
 AC_ARG_VAR([TEST_CFLAGS], [Compiler flags applied to all C unit tests])
+
+AS_IF([test "${enable_unit_tests}" != "no"], [
+    # Check if cmocka is available - needed for unit testing
+    PKG_CHECK_MODULES(
+            [CMOCKA], [cmocka],,
+            [AC_MSG_ERROR([cmocka (required for unit testing) not found. Install it or --disable-unit-tests])]
+    )
+
+    AX_SEARCH_LIBS(MATH, [log2], [m])
+])
+AC_SUBST([MATH_LIBS])
+
+
 AC_CONFIG_FILES([
 	tests/Makefile
 ])
