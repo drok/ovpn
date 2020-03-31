@@ -302,10 +302,10 @@ AC_ARG_WITH(
 
 AC_ARG_WITH(
 	[crypto-library],
-	[AS_HELP_STRING([--with-crypto-library=library], [build with the given crypto library, TYPE=openssl|polarssl @<:@default=openssl@:>@])],
+	[AS_HELP_STRING([--with-crypto-library=library], [build with the given crypto library, TYPE=openssl|polarssl|mbedtls @<:@default=openssl@:>@])],
 	[
 		case "${withval}" in 
-			openssl|polarssl) ;;
+			openssl|polarssl|mbedtls) ;;
 			*) AC_MSG_ERROR([bad value ${withval} for --with-crypto-library]) ;;
 		esac
 	],
@@ -745,11 +745,19 @@ LIBS="${saved_LIBS}"
 # PolarSSL Detection -----------------------------------------------------------
 AC_ARG_VAR([POLARSSL_CFLAGS], [C compiler flags for polarssl])
 AC_ARG_VAR([POLARSSL_LIBS], [linker flags for polarssl])
-AX_SEARCH_LIBS(POLARSSL, [ssl_init], [polarssl],,,[${PKCS11_HELPER_LIBS}])
-AX_SEARCH_LIBS(POLARSSL, [aes_crypt_cbc], [polarssl],,,[${PKCS11_HELPER_LIBS}])
+AX_SEARCH_LIBS(POLARSSL, [ssl_init], [polarssl mbedtls],,,[${PKCS11_HELPER_LIBS}])
+AX_SEARCH_LIBS(POLARSSL, [aes_crypt_cbc], [polarssl mbedtls],,,[${PKCS11_HELPER_LIBS}])
+AX_SEARCH_LIBS(POLARSSL, [x509_dn_gets], [polarssl mbedtls],,,[${PKCS11_HELPER_LIBS}])
 
 AX_CHECK_HEADER(POLARSSL, polarssl/version.h, [POLARSSL_VERSION_NUMBER > $required_polarssl_ver_min_hex])
 AX_CHECK_HEADER(POLARSSL, polarssl/config.h, [defined(POLARSSL_PKCS11_C)])
+
+# mbedtls Detection ------------------------------------------------------------
+AC_ARG_VAR([MBEDTLS_CFLAGS], [C compiler flags for mbedtls])
+AC_ARG_VAR([MBEDTLS_LIBS], [linker flags for mbedtls])
+AX_SEARCH_LIBS(MBEDTLS, [mbedtls_ssl_init], [mbedtls],,,[${PKCS11_HELPER_LIBS}])
+AX_SEARCH_LIBS(MBEDTLS, [mbedtls_aes_crypt_cbc], [mbedtls],,,[${PKCS11_HELPER_LIBS}])
+AX_SEARCH_LIBS(MBEDTLS, [mbedtls_x509_dn_gets], [mbedtls],,,[${PKCS11_HELPER_LIBS}])
 
 # LZO Compression Detection ----------------------------------------------------
 AC_ARG_VAR([LZO_CFLAGS], [C compiler flags for lzo])
@@ -815,9 +823,12 @@ if test "${enable_crypto}" = "yes" -o "${enable_unit_tests}" = "all" ; then
         AS_IF([test "$ac_cv_header_openssl_evp_h" = "no"],
                     [AC_MSG_ERROR([OpenSSL>=$required_openssl_ver_min Crypto header not found])])
     fi
-    if test "${with_crypto_library}" = "polarssl" -o "${enable_unit_tests}" = "all" ; then
-        AS_IF([test "$ac_cv_search_aes_crypt_cbc" = "no"], [AC_MSG_ERROR([PolarSSL Crypto library not found])])
-        AS_IF([test "$ac_cv_header_polarssl_version_h" = ""], [AC_MSG_ERROR([Compatible PolarSSL >=1.2.5 headers not found])])
+    if test "${with_crypto_library}" = "polarssl" -o "${with_crypto_library}" = "mbedtls" -o "${enable_unit_tests}" = "all" ; then
+        AS_IF([test "$ac_cv_search_aes_crypt_cbc" = "no" -a \
+                    "$ac_cv_search_mbedtls_aes_crypt_cbc" = "no"],
+                    [AC_MSG_ERROR([PolarSSL/mbedtls library not found.])])
+        AS_IF([test "$ac_cv_header_polarssl_version_h" = "no"],
+                    [AC_MSG_ERROR([PolarSSL/mbedtls>=$required_polarssl_ver_min headers not found])])
     fi
 fi
 
@@ -826,9 +837,10 @@ if test "${enable_ssl}" = "yes" -o "${enable_unit_tests}" = "all"; then
         AS_IF([test "$have_openssl_ssl" = "no"],
                     [AC_MSG_ERROR([OpenSSL SSL library not found])])
     fi
-    if test "${with_crypto_library}" = "polarssl" -o "${enable_unit_tests}" = "all" ; then
-        AS_IF([test "$ac_cv_search_ssl_init" != "no"],
-                    [AC_MSG_ERROR([PolarSSL SSL library not found])])
+    if test "${with_crypto_library}" = "polarssl" -o "${with_crypto_library}" = "mbedtls" -o "${enable_unit_tests}" = "all" ; then
+        AS_IF([test "$ac_cv_search_ssl_init" = "no" -a \
+                    "$ac_cv_search_mbedtls_ssl_init" = "no"],
+                    [AC_MSG_ERROR([PolarSSL/mbedtls library not found.])])
                     
       if test "${enable_unit_tests}" != "all" ; then
         AS_IF([test "$ac_cv_header_polarssl_config_h" = "no" -a "${enable_pkcs11}" = "yes"],
@@ -858,10 +870,10 @@ case "${with_crypto_library}" in
 		CRYPTO_SSL_LIBS="${OPENSSL_SSL_LIBS}"
 		AC_DEFINE([ENABLE_CRYPTO_OPENSSL], [1], [Use OpenSSL library])
 		;;
-  polarssl)
-		CRYPTO_CRYPTO_CFLAGS="${POLARSSL_CFLAGS}"
-		CRYPTO_CRYPTO_LIBS="${POLARSSL_LIBS}"
-		AC_DEFINE([ENABLE_CRYPTO_POLARSSL], [1], [Use PolarSSL library])
+  polarssl|mbedtls)
+		CRYPTO_CRYPTO_CFLAGS="${POLARSSL_CFLAGS} ${MBEDTLS_CFLAGS}"
+		CRYPTO_CRYPTO_LIBS="${POLARSSL_LIBS} ${MBEDTLS_LIBS}"
+		AC_DEFINE([ENABLE_CRYPTO_POLARSSL], [1], [Use PolarSSL/mbedtls library])
 		;;
 esac
 
