@@ -53,7 +53,7 @@ buf_printf (struct buffer *buf, const char *format, ...)
 
 #include "socket.h"
 
-const int my_proto_overhead[] = { /* indexed by PROTO_x */
+const int proto_overhead[] = { /* indexed by PROTO_x */
   IPv4_UDP_HEADER_SIZE,
   IPv4_TCP_HEADER_SIZE,
   IPv6_UDP_HEADER_SIZE,
@@ -61,6 +61,7 @@ const int my_proto_overhead[] = { /* indexed by PROTO_x */
   IPv6_TCP_HEADER_SIZE,
 #endif
 };
+#define my_proto_overhead proto_overhead
 
 static const char *
 proto_name_str(int proto)
@@ -164,25 +165,28 @@ buf_rmtail (struct buffer *buf, uint8_t remove)
 #endif
 
 struct mystate {
-  struct frame frame;
-  struct inputs {
-    bool    discovered_pmtu;
-    size_t  PMTU;
-    size_t  TLS_AUTH_SIZE;
-    int     PROTO;
+  /* Frame under test. */
+  struct frame  frame;
 
-    int     num_acks;
-    size_t  link_headroom;
+  /* Test Stimulus */
+  struct inputs {
+    bool        discovered_pmtu;
+    uint16_t    PMTU;
+    uint16_t    TLS_AUTH_SIZE;
+    int         PROTO;
+
+    int         num_acks;
+    uint16_t    link_headroom;
 
 #if defined(ENABLE_LZO)
-    size_t lzo_headroom;
+    uint16_t    lzo_headroom;
 #endif
 #if defined(ENABLE_FRAGMENT)
-    size_t fragment_headroom;
+    uint16_t    fragment_headroom;
 #endif
-    size_t headroom;
-    size_t overhead;
-    size_t alignment;
+    uint16_t    headroom;
+    uint16_t    overhead;
+    uint16_t    alignment;
   } inputs;
 };
 
@@ -222,15 +226,15 @@ static void fuzzit (struct mystate *s)
 void
 show_inputs(struct inputs *inputs)
 {
-    msg (D_TEST_INFO, "Inputs: PMTU=%zd (%s) TLS_AUTH_SIZE=%zd PROTO=%s(%d-byte header) LINK_h/r=%zd"
+    msg (D_TEST_INFO, "Inputs: PMTU=%u (%s) TLS_AUTH_SIZE=%u PROTO=%s(%u-byte header) LINK_h/r=%u"
 
 #if defined(ENABLE_LZO)
-            " LZO_o/h=%zd"
+            " LZO_o/h=%u"
 #endif
 #if defined(ENABLE_FRAGMENT)
-            " FRAG_o/h=%zd"
+            " FRAG_o/h=%u"
 #endif
-            " CRYPTO: headroom=%zd overhead=%zd align=%zd",
+            " CRYPTO: headroom=%u overhead=%u align=%u",
 
             inputs->PMTU,
             inputs->discovered_pmtu ? "discovered" : "default",
@@ -405,7 +409,7 @@ static void test_bufsize_calculations(void **state)
                     sizeof(packet_id_type)
               );
 
-  int payload_pre_padding =
+  uint16_t payload_pre_padding =
                     s->inputs.PMTU -
                     my_proto_overhead[s->inputs.PROTO] -
                     P_OPCODE_LEN -
@@ -414,7 +418,7 @@ static void test_bufsize_calculations(void **state)
 
   msg (D_TEST_DEBUG, "payload_pre_padding %d bytes", payload_pre_padding);
   assert_true (payload_pre_padding > 0);
-  size_t room;
+  uint16_t room;
   if (s->inputs.alignment > 0)
     {
       room = payload_pre_padding -  payload_pre_padding % s->inputs.alignment - 1;
@@ -509,10 +513,10 @@ static void test_overhead_calculations(void **state)
 
 //  msg (D_TEST_INFO, "tun_buf_size=%d expected link_buf_size=%d actual link_buf_size=%d", tun_mtu, link_buf, LINK_RECV_BUFSIZE_STARTUP(&s->frame));
   
-  size_t len;
+  uint16_t len;
   for (len = 1000 ; len < 1070 ; len++) {
 
-    size_t fragmented, to_encrypt;
+    uint16_t fragmented;
 
     fragmented =  len +
 #if defined(ENABLE_LZO)
@@ -522,15 +526,14 @@ static void test_overhead_calculations(void **state)
             s->inputs.fragment_headroom +
 #endif
             0;
-    to_encrypt = fragmented + s->inputs.overhead - s->inputs.headroom;
 
     assert_int_equal (frame_get_data_padding(&s->frame, fragmented),
                       s->inputs.alignment ? 
                         (s->inputs.alignment - 
                           (fragmented + s->inputs.overhead - s->inputs.headroom) %s->inputs.alignment) : 
                         0);
-      
-    msg (D_TEST_DEBUG, "data=%d expect_data_overhead=%d got=%d", len,
+
+    msg (D_TEST_DEBUG, "data=%u expect_data_overhead=%zu got=%u", len,
                         s->inputs.overhead +
                         frame_get_data_padding(&s->frame, fragmented) +
                         SID_SIZE +
@@ -546,7 +549,7 @@ static void test_overhead_calculations(void **state)
                         P_OPCODE_LEN +
                         s->inputs.link_headroom);
 
-    msg (D_TEST_DEBUG, "data=%d expect_data_comp_overhead=%d got=%d", len,
+    msg (D_TEST_DEBUG, "data=%u expect_data_comp_overhead=%zu got=%u", len,
                         fragmented - len + /* compression + fragmentation */
                         s->inputs.overhead +
                         frame_get_data_padding(&s->frame, fragmented) +
