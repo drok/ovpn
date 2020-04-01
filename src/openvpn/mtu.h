@@ -52,13 +52,15 @@
 /*
  * Standard ethernet MTU
  */
-#define ETHERNET_MTU       1500
+// #define ETHERNET_MTU       1500
 
 /*
  * It is a fatal error if mtu is less than
  * this value for tun device.
  */
+#if !defined(TUN_MTU_MIN)
 #define TUN_MTU_MIN        100
+#endif
 
 /*
  * Default MTU of network over which tunnel data will pass by TCP/UDP.
@@ -69,24 +71,90 @@
  */
 #define LINK_MTU_STARTUP   250
 
-/* Initial Receive buffer size.
- * FIXME: Implement auto-resizing
- */
-#define LINK_RECV_BUFSIZE_STARTUP  2000
 /*
  * Default MTU of tunnel device.
  */
+#if !defined(TUN_MTU_DEFAULT)
 #define TUN_MTU_DEFAULT    1500
+#endif
+
+/* Initial Receive buffer size. The largest UDP frame is 65535 - IP - UDP
+ * Since a server may receive both IPv4 and IPv6, a link receive buffer sized
+ * for IPv4 is good for IPv6 also (max datagrams size on IPv6 is smaller than
+ * on IPv4)
+ * 
+ * For practical reasons (traffic over internet is limited to 1500-byte frames),
+ * the size of the receive buffers are limited in configure.ac to 1500-ish
+ * level by default.
+ * 
+ * For deployments on gigabit ethernet, where VPN carries data-plane traffic,
+ * and performance is desirable, limit can be raised to jumbo-frame (9k-ish)
+ * size.
+ * 
+ * For experimental, the arbitrary limit can be eliminated by undefining
+ * LINK_MSS_MAX, which will allow up to 65k datagrams to be received.
+ * 
+ * In any case, inter-operation between peers with different limits is safe.
+ * RFC4821 PMTU discovery will ensure one peer does not send larger UDP frames
+ * than the other can receive.
+ * 
+ * For embedded systems, using smaller buffers will save a lot of RAM,
+ * compared to the unconstrained LINK_MSS.
+ * In that case, these receive buffers can be safely overridden at build time.
+ * If the peer implements the UNRELIABLE_RELIABLE bugfix, or is configured with
+ * appropriately small --link-mtu values, these values can be
+ * as small as desired, even 200 bytes, which would safely limit the tunnel
+ * MTU. In this case, build with -DLINK_MSS=200 (configure with 
+ * --enable-link-mss=200)
+ * 
+ */
+
+#if !defined(LINK_MSS)
+#define LINK_RECV_BUFSIZE_STARTUP(f) (IP_MAXPACKET  - \
+                                    sizeof(struct openvpn_iphdr) - \
+                                    sizeof(struct openvpn_udphdr))
+#else
+/* Oversize the reduced MSS buffers by one byte to detect truncation of
+ * incoming datagrams. 
+ */
+#define LINK_MSS_GUARD 1
+#define LINK_RECV_BUFSIZE_STARTUP(f)  ((LINK_MSS) + LINK_MSS_GUARD)
+#endif
+
+/* TUN read buffer will be oversized by 1 byte to detect when a packet larger
+ * than the configured MTU arrives (ie, if the MTU is manually changed)
+ *
+ */
+#define TUN_MSDU_GUARD 1
+
+/**  Media Access Control service data unit (MSDU) ie, TUN_MTU
+ */
+#define TUN_RECV_BUFSIZE_STARTUP (TUN_MTU_DEFAULT + TUN_MSDU_GUARD)
+
+/* Buffer size reserved for PING, OCC (aux)
+ * The biggest buffer users are:
+ * OCC_REPLY (string)
+ * OCC_MTU_LOAD (up to data payload room)
+ * 
+ * Normally it should be frame_get_data_payload_room (f),
+ * but it is allocated by the top multi context, where there a Path MTU does not
+ * exist.
+ */
+#define LINK_AUX_BUFSIZE(f)    LINK_RECV_BUFSIZE_STARTUP(f)
 
 /*
  * MTU Defaults for TAP devices
  */
 #define TAP_MTU_EXTRA_DEFAULT  32
 
+
+#if !defined(FIXME) || !defined(WORKAROUND_UNRELIABLE_RELIABLE)
 /*
  * Default MSSFIX value, used for reducing TCP MTU size
  */
 #define MSSFIX_DEFAULT     1450
+
+#endif
 
 /*
  * Alignment of payload data such as IP packet or
@@ -101,137 +169,93 @@
  */
 
 struct frame {
-  bool is_init;
-  size_t link_encapsulation;    /* IP + UDP header size, depends on runtime 
+  /* The link struct members are detected after connecting */
+  struct {
+#if !defined(NDEBUG)
+    bool is_init;
+#endif
+
+    /* MTU related parameters */
+    size_t encapsulation;       /* IP + UDP header size, depends on runtime 
                                  * connection proto (ipv4/v6)
                                  */
-  
-  size_t tls_auth_size;         /* Size of AUTH message encapsulation,
+
+    int pmtu;                   /**< Maximum packet size to be sent over
+                                 *   the external network interface. */
+
+  } link;
+
+  /* The config struct members are set at startup */
+  struct {
+#if !defined(NDEBUG)
+    bool is_init;
+#endif
+
+    size_t tls_auth_size;       /* Size of AUTH message encapsulation,
                                  * includes opcode, hmac, packet_id, session_id,
                                  * and tls-auth.
                                  * depends on startup --tls-auth configuration
                                  */
-  size_t crypto_headroom;       /* Size of DATA message encapsulation *header*
-                                 * Includes opcode, hmac, and IV, 
-                                 * Depends on startup 
-                                 * --cipher, --iv
-                                 * depends 
+    size_t headroom;            /* Size needed to wrap link datagrams into
+                                 * other protocols. Used to tunnel vpn link
+                                 * thorugh a SOCKS5 UDP proxy
                                  */
 
-  size_t crypto_overhead_sans_pad;
-                                /* Size of DATA message encapsulation, including
-                                 * header and block-size related padding.
-                                 * Includes opcode, hmac, packetid, IV, but not
-                                 * any block-size related padding.
-                                 * Depends on startup 
-                                 * --cipher, --replay, --iv
-                                 */
-  size_t crypto_alignment;        /**< Encryption block size. DATA payload is a
-                                 * multiple of this block size.
-                                 */
+    /* The crypto struct members are set at startup. In 2.4 they will be set
+     * after connecting, and negotiating a cipher.
+     */
+    struct {
+#if !defined(NDEBUG)
+      bool is_init;
+#endif
 
-  int xxx_link_mtu;             /**< Maximum packet size to be sent over
-                                 *   the external network interface. */
+      /* Crypto related parameters */
+      size_t headroom;            /* Size of DATA message encapsulation *header*
+                                   * Includes opcode, hmac, and IV, 
+                                   * Depends on startup 
+                                   * --cipher, --iv
+                                   * depends 
+                                   */
 
-  int link_mtu;                 /**< Maximum packet size to be sent over
-                                 *   the external network interface. */
+      size_t overhead_sans_pad;
+                                  /* Size of DATA message encapsulation, including
+                                   * header and block-size related padding.
+                                   * Includes opcode, hmac, packetid, IV, but not
+                                   * any block-size related padding.
+                                   * Depends on startup 
+                                   * --cipher, --replay, --iv
+                                   */
+      size_t alignment;           /**< Encryption block size. DATA payload is a
+                                   * multiple of this block size.
+                                   */
+  #if defined(ENABLE_LZO) || defined(ENABLE_FRAGMENT)
+      struct {
+  #if defined(ENABLE_LZO)
+        size_t headroom;          /* Headroom within the DATA message needed for
+                                   * LZO compression. Typically, this is
+                                   * LZO_PREFIX_LEN or 0, depending on startup
+                                   * configuration
+                                   */
+  #endif
+  #if defined(ENABLE_FRAGMENT)
+        struct {
+          size_t headroom;        /* size of one fragmentation header. It is
+                                   * sizeof(fragment_header_type) or 0, depending
+                                   * on startup configuration.
+                                   *  fragmentation header.
+                                   */
+        } fragment;
+  #endif
+      } lzo;
+  #endif
+    } crypto;
+  } config;
 
-  int link_mtu_dynamic;         /**< Dynamic MTU value for the external
-                                 *   network interface. */
-
-  int extra_frame;              /**< Maximum number of bytes that all
-                                 *   processing steps together could add.
-                                 *   @code
-                                 *   frame.link_mtu = "socket MTU" - extra_frame;
-                                 *   @endcode
-                                 */
-
-  int extra_buffer;             /**< Maximum number of bytes that
-                                 *   processing steps could expand the
-                                 *   internal work buffer.
-                                 *
-                                 *   This is used by the \link compression
-                                 *   Data Channel Compression
-                                 *   module\endlink to give enough working
-                                 *   space for worst-case expansion of
-                                 *   incompressible content. */
-
-  int extra_tun;                /**< Maximum number of bytes in excess of
-                                 *   the tun/tap MTU that might be read
-                                 *   from or written to the virtual
-                                 *   tun/tap network interface. */
-
-  int extra_link;               /**< Maximum number of bytes in excess of
-                                 *   external network interface's MTU that
-                                 *   might be read from or written to it. */
-
-  /*
-   * Alignment control
-   */
-# define FRAME_HEADROOM_MARKER_DECRYPT     (1<<0)
-# define FRAME_HEADROOM_MARKER_FRAGMENT    (1<<1)
-# define FRAME_HEADROOM_MARKER_READ_LINK   (1<<2)
-# define FRAME_HEADROOM_MARKER_READ_STREAM (1<<3)
-  unsigned int align_flags;
-  int align_adjust;
 };
-
-/* Routines which read struct frame should use the macros below */
-
-/*
- * Overhead added to packet payload due to encapsulation
- */
-#define EXTRA_FRAME(f)           ((f)->extra_frame)
-
-/*
- * Delta between tun payload size and final TCP/UDP datagram size
- * (not including extra_link additions)
- */
-#define TUN_LINK_DELTA(f)        ((f)->extra_frame + (f)->extra_tun)
-
-/*
- * This is the size to "ifconfig" the tun or tap device.
- */
-#define TUN_MTU_SIZE(f)          ((f)->link_mtu - TUN_LINK_DELTA(f))
-#define TUN_MTU_SIZE_DYNAMIC(f)  ((f)->link_mtu_dynamic - TUN_LINK_DELTA(f))
-
-/*
- * This is the maximum packet size that we need to be able to
- * read from or write to a tun or tap device.  For example,
- * a tap device ifconfiged to an MTU of 1200 might actually want
- * to return a packet size of 1214 on a read().
- */
-#define PAYLOAD_SIZE(f)          ((f)->link_mtu - (f)->extra_frame)
-#define PAYLOAD_SIZE_DYNAMIC(f)  ((f)->link_mtu_dynamic - (f)->extra_frame)
-
-/*
- * Max size of a payload packet after encryption, compression, etc.
- * overhead is added.
- */
-#define EXPANDED_SIZE(f)         ((f)->link_mtu)
-#define EXPANDED_SIZE_DYNAMIC(f) ((f)->link_mtu_dynamic)
-#define EXPANDED_SIZE_MIN(f)     (TUN_MTU_MIN + TUN_LINK_DELTA(f))
-
-/*
- * These values are used as maximum size constraints
- * on read() or write() from TUN/TAP device or TCP/UDP port.
- */
-#define MAX_RW_SIZE_TUN(f)       (PAYLOAD_SIZE(f))
-#define MAX_RW_SIZE_LINK(f)      (EXPANDED_SIZE(f) + (f)->extra_link)
-
-/*
- * Control buffer headroom allocations to allow for efficient prepending.
- */
-#define FRAME_HEADROOM_BASE(f)     (TUN_LINK_DELTA(f) + (f)->extra_buffer + (f)->extra_link)
-#define FRAME_HEADROOM(f)          frame_headroom(f, 0)
-#define FRAME_HEADROOM_ADJ(f, fm)  frame_headroom(f, fm)
 
 
 #define P_OPCODE_LEN                   1
 #define ACK_SIZE(n) (sizeof (uint8_t) + ((n) ? SID_SIZE : 0) + sizeof (packet_id_type) * (n))
-
-
-// #define LINK_ENCAPSULATION_OVERHEAD(proto) (datagram_overhead(proto))
 
 /* The layers are as follows:
  * Maintainers, please document this as structs { }, and rewrite/remove the
@@ -295,37 +319,77 @@ struct frame {
 /* Number of encapsulation bytes added by layer4, transport layer, plus
  * write_control_auth() which adds on a copy of the buffer.
  */
-#define RELIABLE_ENCAPSULATION(f,numacks) \
-                (f)->link_encapsulation + \
+#define RELIABLE_HEADROOM(f,numacks) ( \
+                (f)->config.headroom + \
                 P_OPCODE_LEN + \
                 SID_SIZE + \
-                ACK_SIZE(numacks)
+                ACK_SIZE(numacks))
 
+#define RELIABLE_ENCAPSULATION(f,numacks) \
+                ((f)->link.encapsulation + \
+                RELIABLE_HEADROOM(f,numacks) - \
+                (f)->config.headroom)
+
+#define CONTROL_HEADROOM(f,numacks) \
+                (sizeof (packet_id_type) + \
+                RELIABLE_HEADROOM(f,numacks) + \
+                (f)->config.tls_auth_size)
 
 #define CONTROL_ENCAPSULATION(f,numacks) \
                 (sizeof (packet_id_type) + \
                 RELIABLE_ENCAPSULATION(f, numacks) + \
-                (f)->tls_auth_size)
+                (f)->config.tls_auth_size)
 
 /* a PROBE is CONTROL with 0 acks */
 #define PROBE_ENCAPSULATION(f)  CONTROL_ENCAPSULATION(f,0)
 
-#define DATA_ENCAPSULATION(f) \
-                (f)->link_encapsulation + \
+#define DATA_HEADROOM(f) ( \
+                (f)->config.headroom + \
                 P_OPCODE_LEN + \
                 SID_SIZE + \
-                ((f)->crypto_overhead)
+                ((f)->config.crypto.headroom))
 
+#define DATA_ENCAPSULATION(f) \
+                ((f)->link.encapsulation + \
+                P_OPCODE_LEN + \
+                SID_SIZE + \
+                ((f)->config.crypto.overhead_sans_pad))
 
+/* Give no headroom, this will crash something. Fixme. */
+#define FIXME_HEADROOM(f) (0)
+
+/* Initialize packetization parameters dependent on runtime configuration.
+ */
 void
-frame_init (struct frame *frame, int proto,
-            size_t tls_auth_size,
-            size_t crypto_headroom,
-            size_t crypto_overhead,
-            size_t crypto_alignment);
+frame_init_config (struct frame *frame,
+                   size_t tls_auth_size,
+                   size_t headroom);
+
+/* Initialize packetization parameters dependent on cipher selection.
+ */
+void
+frame_init_crypto (struct frame *frame,
+#if defined(ENABLE_LZO)
+            size_t lzo_headroom,
+#endif
+#if defined(ENABLE_FRAGMENT)
+            size_t fragment_headroom,
+#endif
+            size_t headroom,
+            size_t overhead,
+            size_t alignment);
+
+/* Initialize packetization parameters dependent on the connected link.
+ */
+void
+frame_init_link (struct frame *frame,
+                 int proto);
 
 size_t inline
 frame_get_control_payload_room (const struct frame *frame, int num_acks);
+
+size_t inline
+frame_get_control_headroom (const struct frame *frame, int num_acks);
 
 size_t inline
 frame_get_probe_encapsulation (const struct frame *frame);
@@ -334,56 +398,143 @@ size_t inline
 frame_get_reliable_encapsulation (const struct frame *frame, int num_acks);
 
 size_t inline
+frame_get_reliable_headroom (const struct frame *frame, int num_acks);
+
+size_t inline
 frame_get_control_encapsulation (const struct frame *frame, int num_acks);
+
+size_t inline
+frame_get_link_bufsize (const struct frame *frame);
 
 size_t inline
 frame_get_link_encapsulation (const struct frame *frame);
 
 size_t inline
-frame_get_data_payload_room (const struct frame *frame);
+frame_get_link_pmtu (const struct frame *frame);
 
+
+#if 0
+/* The amount of compressed and fragmented data that can be encrypted such that
+ * the link PMTU would be filled.
+ * 
+ */
+size_t inline
+frame_get_data_payload_room (const struct frame *frame);
+#endif
+
+/* Headroom needed to encrypt the "DATA" layer
+ */
 size_t inline
 frame_get_data_headroom (const struct frame *frame);
+
+/* Headroom needed to compress, fragment and encrypt the "COMP" layer
+ */
+size_t inline
+frame_get_data_comp_headroom (const struct frame *frame);
+
+#if defined(ENABLE_FRAGMENT)
+/* Headroom needed to fragment and encrypt the "FRAG" layer.
+ * 
+ */
+size_t inline
+frame_get_data_frag_headroom (const struct frame *frame);
+
+/* The amount of compressed data that can be sent for outgoing fragmentation
+ */
+size_t inline
+frame_get_data_frag_payload_room (const struct frame *frame);
+#endif
 
 size_t inline
 frame_get_data_overhead (const struct frame *frame, size_t datalen);
 
 size_t inline
-frame_get_data_alignment (const struct frame *frame, size_t datalen);
+frame_get_data_padding (const struct frame *frame, size_t datalen);
 
+size_t inline
+frame_get_data_padding_max (const struct frame *frame);
+
+size_t inline
+frame_get_data_comp_encapsulation (const struct frame *frame);
+
+/* The amount of uncompressed data that can be received from TUN, which after
+ * compression, fragmenting, and encryption would fill the PMTU exactly.
+ * 
+ * If the host were to send datagrams with PMTUDISC_DO flag set, those larger
+ * than this would be rejected with PTB (Packet Too Big) ICMPs.
+ * 
+ * Without the PMTUDISC_DO flag, datagrams larger than this should be fragmented
+ * by the host OS before writing to the TUN device. Otherwise, internet routers
+ * en-route to the destination will fragment the encrypted datagram.
+ * 
+ * In client mode (ie, a single connection using the TUN), the TUN MTU can be
+ * set to this value.
+ */
+
+size_t inline
+frame_get_data_comp_payload_room (const struct frame *frame);
+
+/* Calculate the amount of overhead needed to compress, fragment and encrypt
+ * a TUN packet of a given length.
+ * 
+ */
+size_t inline
+frame_get_data_comp_overhead (const struct frame *frame, size_t datalen);
+
+/* Calculate the minimum amount of overhead needed to compress, fragment and
+ * encrypt a TUN packet of optimal length.
+ * 
+ * This is helpful to calculate the maximum possible TUN MTU given a LINK MTU,
+ * as it returns the minimum amount of overhead by assuming a packet size that
+ * requires the minimum amount of encryption padding for the configured cipher
+ */
+/*
+size_t inline
+frame_get_data_comp_min_overhead (const struct frame *frame);
+*/
+size_t inline
+frame_get_buf_size (const struct frame *frame);
+    
+#define ENCRYPTION_BUFSIZE(f,plaintext_size) \
+            plaintext_size + \
+            frame_get_data_overhead(f, plaintext_size)
+
+#define DECRYPTION_BUFSIZE(f,ciphertext_size) \
+            ciphertext_size - \
+            frame_get_data_headroom(f)
+
+#define LZO_COMPRESSION_BUFSIZE(f,input_size) \
+            input_size + \
+            LZO_PREFIX_LEN + \
+            LZO_EXTRA_BUFFER (input_size) + \
+            frame_get_data_overhead(f, input_size + LZO_PREFIX_LEN + LZO_EXTRA_BUFFER (input_size))
+
+
+#define LZO_DECOMPRESSION_BUFSIZE(f,input_size) \
+            input_size - \
+            LZO_PREFIX_LEN - \
+            LZO_SHRINK_BUFFER (input_size) - \
+            frame_get_data_headroom(f)
+
+
+/* Wherever this macro is used, the related functionality no longer makes sense
+ * and will be cleaned up soon.
+ */
+// #define OBSOLETE_BUFSIZE(f) (TUN_MTU_SIZE(f) + FRAME_HEADROOM_BASE(f) * 2)
 /*
  * Max size of a buffer used to build a packet for output to
  * the TCP/UDP port.
  */
-#define BUF_SIZE(f)              (TUN_MTU_SIZE(f) + FRAME_HEADROOM_BASE(f) * 2)
-
+// #define BUF_SIZE(f)              (TUN_MTU_SIZE(f) + FRAME_HEADROOM_BASE(f) * 2)
+#define BUF_SIZE(f) (frame_get_buf_size(what_purpose))
 /*
  * Function prototypes.
  */
-
-void frame_finalize (struct frame *frame,
-		     bool link_mtu_defined,
-		     int link_mtu,
-		     bool tun_mtu_defined,
-		     int tun_mtu);
-
-void frame_subtract_extra (struct frame *frame, const struct frame *src);
 
 void frame_print (const struct frame *frame,
 		  int level,
 		  const char *prefix);
 
-void set_mtu_discover_type (int sd, int mtu_type);
-int translate_mtu_discover_type_name (const char *name);
-
-/*
- * frame_set_mtu_dynamic and flags
- */
-
-#define SET_MTU_TUN         (1<<0) /* use tun/tap rather than link sizing */
-#define SET_MTU_UPPER_BOUND (1<<1) /* only decrease dynamic MTU */
-
-void frame_set_mtu_dynamic (struct frame *frame, int mtu, unsigned int flags);
 void frame_set_mtu (struct frame *frame, int mtu);
 
 /*
@@ -391,8 +542,7 @@ void frame_set_mtu (struct frame *frame, int mtu);
  */
 void alloc_buf_sock_tun (struct buffer *buf,
 			 const struct frame *frame,
-			 const bool tuntap_buffer,
-			 const unsigned int align_mask);
+			 const bool tuntap_buffer);
 
 /*
  * EXTENDED_SOCKET_ERROR_CAPABILITY functions -- print extra error info
@@ -406,70 +556,5 @@ void set_sock_extended_error_passing (int sd);
 const char *format_extended_socket_error (int fd, int *mtu, struct gc_arena *gc);
 
 #endif
-
-/*
- * Calculate a starting offset into a buffer object, dealing with
- * headroom and alignment issues.
- */
-static inline int
-frame_headroom (const struct frame *f, const unsigned int flag_mask)
-{
-  const int offset = FRAME_HEADROOM_BASE (f);
-  const int adjust = (flag_mask & f->align_flags) ? f->align_adjust : 0;
-  const int delta = ((PAYLOAD_ALIGN << 24) - (offset + adjust)) & (PAYLOAD_ALIGN - 1);
-  return offset + delta;
-}
-
-/*
- * frame member adjustment functions
- */
-
-static inline void
-frame_add_to_extra_frame (struct frame *frame, const int increment)
-{
-  frame->extra_frame += increment;
-}
-
-static inline void
-frame_add_to_extra_tun (struct frame *frame, const int increment)
-{
-  frame->extra_tun += increment;
-}
-
-static inline void
-frame_add_to_extra_link (struct frame *frame, const int increment)
-{
-  frame->extra_link += increment;
-}
-
-static inline void
-frame_add_to_extra_buffer (struct frame *frame, const int increment)
-{
-  frame->extra_buffer += increment;
-}
-
-static inline void
-frame_add_to_align_adjust (struct frame *frame, const int increment)
-{
-  frame->align_adjust += increment;
-}
-
-static inline void
-frame_align_to_extra_frame (struct frame *frame)
-{
-  frame->align_adjust = frame->extra_frame + frame->extra_link;
-}
-
-static inline void
-frame_or_align_flags (struct frame *frame, const unsigned int flag_mask)
-{
-  frame->align_flags |= flag_mask;
-}
-
-static inline bool
-frame_defined (const struct frame *frame)
-{
-  return frame->link_mtu > 0;
-}
 
 #endif
