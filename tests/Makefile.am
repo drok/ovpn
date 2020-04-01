@@ -12,7 +12,7 @@
 MAINTAINERCLEANFILES = \
 	$(srcdir)/Makefile.in
 
-SUBDIRS = unit_tests
+SUBDIRS =
 
 test_scripts = t_client.sh
 if ENABLE_CRYPTO
