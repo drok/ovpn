@@ -757,7 +757,7 @@ key_state_init (struct tls_session *session,
 #else
   ks->ack_write_buf = alloc_buf (BUF_SIZE (frame));
   reliable_send_init (ks->send_reliable, BUF_SIZE (frame),
-		 FRAME_HEADROOM (frame));
+		 frame_get_control_encapsulation(frame, CONTROL_SEND_ACK_MAX));
   reliable_rec_init (ks->rec_reliable, LINK_RECV_BUFSIZE_STARTUP);
 
   /* Tell peer what bugfixes I have implemented

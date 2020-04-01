@@ -3440,18 +3440,6 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
   dmsg(D_MTU_DEBUG, "------------------ CIPHER_ENABLED (c) = %d", CIPHER_ENABLED (c));
   do_init_frame (c);
 
-  /* Init server top tls context and client tls contexts here.
-   * Instance tls contexts on servers are initialized in tls_pre_decrypt based
-   * on link params received from the client.
-   */
-//  if (c->mode == CM_P2P || c->mode == CM_TOP)
-    init_instance_mtu_related (c);
-/*
- *     if (multi->opt.server)
-      {
-        init_instance_mtu_related (c);
-      }
-*/
 #ifdef ENABLE_FRAGMENT
   /* initialize internal fragmentation capability with known frame size */
   if (options->ce.fragment && (c->mode == CM_P2P || child))
@@ -3500,12 +3488,15 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
     do_init_socket_2 (c);
 
   if (c->mode == CM_P2P)
-    frame_init (&c->c2.frame,
-        c->c2.link_socket->info.proto,
-        c->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac ? 
-            hmac_ctx_size (c->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac) :
-            0
-    );
+    {
+      frame_init (&c->c2.frame,
+          c->c2.link_socket->info.proto,
+          c->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac ? 
+              hmac_ctx_size (c->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac) :
+              0
+      );
+      init_instance_mtu_related (c);
+    }
 
   /* initialize timers */
   if (c->mode == CM_P2P || child)
@@ -3700,6 +3691,8 @@ ASSERT(dest->c2.tls_multi != NULL);
             hmac_ctx_size (dest->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac) :
             0
         );
+      init_instance_mtu_related (dest);
+
     }
 }
 
