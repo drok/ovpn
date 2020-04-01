@@ -3536,7 +3536,11 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
                       c->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac ? 
                         hmac_ctx_size (c->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac) :
                         0,
-                      c->c2.link_socket->info.proto);
+                      c->c2.link_socket->info.proto,
+#if defined(ENABLE_SOCKS)
+                      socks_get_headroom(c->c2.link_socket->socks_proxy && c->c2.link_socket->info.proto == PROTO_UDPv4) +
+#endif
+                      0);
       init_instance_mtu_related (c);
     }
 
@@ -3749,7 +3753,12 @@ ASSERT(dest->c2.tls_multi != NULL);
                       dest->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac ? 
                         hmac_ctx_size (dest->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac) :
                         0,
-                      dest->c2.link_socket_info->proto);
+                      dest->c2.link_socket_info->proto,
+#if defined(ENABLE_SOCKS)
+                      socks_get_headroom(dest->c2.link_socket->socks_proxy && dest->c2.link_socket->info.proto == PROTO_UDPv4) +
+#endif
+                      0);
+                      
 
       init_instance_mtu_related (dest);
 
