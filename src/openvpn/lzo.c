@@ -181,7 +181,7 @@ lzo_compress (struct buffer *buf, struct buffer work,
    */
   if (buf->len >= COMPRESS_THRESHOLD && lzo_compression_enabled (lzowork))
     {
-      ASSERT (buf_init (&work, FRAME_HEADROOM (frame)));
+      ASSERT (buf_init (&work, LZO_PREFIX_LEN));
       ASSERT (buf_safe (&work, LZO_EXTRA_BUFFER (PAYLOAD_SIZE (frame))));
 
       if (!(buf->len <= PAYLOAD_SIZE (frame)))
@@ -215,14 +215,14 @@ lzo_compress (struct buffer *buf, struct buffer work,
   /* did compression save us anything ? */
   if (compressed && work.len < buf->len)
     {
-      uint8_t *header = buf_prepend (&work, 1);
+      uint8_t *header = buf_prepend (&work, LZO_PREFIX_LEN);
       *header = YES_COMPRESS;
       *buf = work;
     }
   else
 #endif
     {
-      uint8_t *header = buf_prepend (buf, 1);
+      uint8_t *header = buf_prepend (buf, LZO_PREFIX_LEN);
       *header = NO_COMPRESS;
     }
 }
