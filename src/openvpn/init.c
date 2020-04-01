@@ -2400,6 +2400,20 @@ do_init_frame (struct context *c)
   frame_subtract_extra (&c->c2.frame_fragment, &c->c2.frame_fragment_omit);
 #endif
 
+  if (c->mode == CM_TOP)
+    frame_init_crypto (&c->c2.frame,
+        crypto_get_headroom(&c->c1.ks.key_type,
+                             c->options.ciphername_defined,
+                             c->options.use_iv),
+        crypto_get_overhead(&c->c1.ks.key_type,
+                             c->options.ciphername_defined,
+                             c->options.use_iv,
+                             c->options.replay,
+                             !!c->c2.crypto_options.flags & CO_PACKET_ID_LONG_FORM),
+        crypto_get_alignment(&c->c1.ks.key_type,
+                             c->options.ciphername_defined)
+    );
+
 #if defined(ENABLE_FRAGMENT) && defined(ENABLE_OCC)
   /*
    * MTU advisories
@@ -2525,19 +2539,25 @@ init_context_buffers (const struct frame *frame)
 
   ALLOC_OBJ_CLEAR (b, struct context_buffers);
 
-  b->read_link_buf = alloc_buf (BUF_SIZE (frame));
-  b->read_tun_buf = alloc_buf (BUF_SIZE (frame));
+  /* FIXME: These need to resizeable, new size auto-detected on read()
+   */
+  b->read_link_buf = alloc_buf (LINK_RECV_BUFSIZE_STARTUP);
+  b->read_tun_buf = alloc_buf (LINK_RECV_BUFSIZE_STARTUP);
 
-  b->aux_buf = alloc_buf (BUF_SIZE (frame));
+  b->aux_buf = alloc_buf (LINK_AUX_BUFSIZE (frame));
 
 #ifdef ENABLE_CRYPTO
-  b->encrypt_buf = alloc_buf (BUF_SIZE (frame));
-  b->decrypt_buf = alloc_buf (BUF_SIZE (frame));
+  /* FIXME: This needs to be grown when PMTU is discovered,
+   * and also when link receives a larger datagram than LINK_RECV_BUFSIZE_STARTUP
+   * then also the link
+   */
+  b->encrypt_buf = alloc_buf (ENCRYPTION_BUFSIZE (frame, BCAP(&b->read_tun_buf)));
+  b->decrypt_buf = alloc_buf (DECRYPTION_BUFSIZE (frame, BCAP(&b->read_link_buf)));
 #endif
 
 #ifdef ENABLE_LZO
-  b->lzo_compress_buf = alloc_buf (BUF_SIZE (frame));
-  b->lzo_decompress_buf = alloc_buf (BUF_SIZE (frame));
+  b->lzo_compress_buf = alloc_buf (BCAP(&b->read_tun_buf) + LZO_PREFIX_LEN);
+  b->lzo_decompress_buf = alloc_buf (BCAP(&b->read_link_buf) - LZO_PREFIX_LEN);
 #endif
 
   return b;
@@ -3488,11 +3508,7 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
 
   if (c->mode == CM_P2P)
     {
-      frame_init (&c->c2.frame,
-          c->c2.link_socket->info.proto,
-          c->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac ? 
-              hmac_ctx_size (c->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac) :
-              0,
+      frame_init_crypto (&c->c2.frame,
           crypto_get_headroom(&c->c1.ks.key_type,
                                c->options.ciphername_defined,
                                c->options.use_iv),
@@ -3504,6 +3520,11 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
           crypto_get_alignment(&c->c1.ks.key_type,
                                c->options.ciphername_defined)
       );
+      frame_init_link(&c->c2.frame,
+                      c->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac ? 
+                        hmac_ctx_size (c->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac) :
+                        0,
+                      c->c2.link_socket->info.proto);
       init_instance_mtu_related (c);
     }
 
@@ -3694,11 +3715,7 @@ ASSERT(dest->c2.tls_multi != NULL);
       /* locally override some link_socket_info fields */
       dest->c2.link_socket_info->lsa = &dest->c1.link_socket_addr;
       dest->c2.link_socket_info->connection_established = false;
-      frame_init (&dest->c2.frame,
-         dest->c2.link_socket_info->proto,
-         dest->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac ? 
-            hmac_ctx_size (dest->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac) :
-            0,
+      frame_init_crypto (&dest->c2.frame,
          crypto_get_headroom(&dest->c1.ks.key_type,
                               dest->options.ciphername_defined,
                               dest->options.use_iv),
@@ -3710,6 +3727,12 @@ ASSERT(dest->c2.tls_multi != NULL);
          crypto_get_alignment(&dest->c1.ks.key_type,
                               dest->options.ciphername_defined)
         );
+      frame_init_link(&dest->c2.frame,
+                      dest->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac ? 
+                        hmac_ctx_size (dest->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac) :
+                        0,
+                      dest->c2.link_socket_info->proto);
+
       init_instance_mtu_related (dest);
 
     }
@@ -3804,11 +3827,7 @@ test_crypto_thread (void *arg)
   do_init_crypto_static (c, 0);
 
   frame_finalize_options (c, options);
-  frame_init (&c->c2.frame,
-    c->c2.link_socket ? c->c2.link_socket->info.proto : PROTO_NONE,
-    c->c2.tls_multi && c->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac ? 
-      hmac_ctx_size (c->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac) :
-      0,
+  frame_init_crypto (&c->c2.frame,
       crypto_get_headroom(&c->c1.ks.key_type,
                            c->options.ciphername_defined,
                            c->options.use_iv),

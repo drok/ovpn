@@ -504,6 +504,8 @@ encrypt_sign (struct context *c, bool comp_frag)
   if (c->c2.tls_multi)
     {
       tls_post_encrypt (c->c2.tls_multi, &c->c2.buf);
+      ASSERT (buf_reverse_capacity (&c->c2.buf) == 0 &&
+              "No excess buffer headroom was allocated for TUN->LINK data");
     }
 #endif
 #endif

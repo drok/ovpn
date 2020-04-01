@@ -434,7 +434,8 @@ crypto_get_headroom(const struct key_type* kt,
   size_t iv_len = (cipher_defined && use_iv) ? cipher_kt_iv_size (kt->cipher) : 0;
 
   return iv_len +
-	 kt->hmac_length;
+	 kt->hmac_length +
+         P_OPCODE_LEN;
 }
 
 size_t

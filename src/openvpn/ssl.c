@@ -757,13 +757,14 @@ key_state_init (struct tls_session *session,
   ks->plaintext_write_buf = alloc_buf (TLS_CHANNEL_BUF_SIZE);
 #if defined(DONT_PACK_CONTROL_FRAMES)
   ks->ack_write_buf = alloc_buf (BUF_SIZE (&session->opt->frame));
-  reliable_send_init (ks->send_reliable, BUF_SIZE (&session->opt->frame));
-  reliable_rec_init (ks->rec_reliable, BUF_SIZE (&session->opt->frame),
+  reliable_send_init (ks->send_reliable, frame_get_bufsize (frame),
+		 frame_get_control_encapsulation(frame, CONTROL_SEND_ACK_MAX));
+  reliable_rec_init (ks->rec_reliable, LINK_RECV_BUFSIZE_STARTUP,
 		 FRAME_HEADROOM (&session->opt->frame));
 #else
-  ks->ack_write_buf = alloc_buf (BUF_SIZE (frame));
-  reliable_send_init (ks->send_reliable, BUF_SIZE (frame),
-		 frame_get_control_encapsulation(frame, CONTROL_SEND_ACK_MAX));
+  ks->ack_write_buf = alloc_buf (frame_get_control_encapsulation (frame, RELIABLE_ACK_SIZE));
+  reliable_send_init (ks->send_reliable, frame_get_bufsize (frame),
+		 CONTROL_HEADROOM(frame, CONTROL_SEND_ACK_MAX));
   reliable_rec_init (ks->rec_reliable, LINK_RECV_BUFSIZE_STARTUP);
 
   /* Tell peer what bugfixes I have implemented
@@ -1424,6 +1425,8 @@ write_control_auth (struct tls_session *session,
   struct buffer null = clear_buf ();
 
   ASSERT (link_socket_actual_defined (&ks->remote_addr));
+  size_t required_headroom = RELIABLE_HEADROOM(max_ack);
+  ASSERT (!prepend_ack || buf_reverse_capacity(buf) == RELIABLE_HEADROOM(max_ack));
 
   /* Write acks, except on PMTUD probes */
   bool written = reliable_ack_write
@@ -2612,7 +2615,7 @@ tls_process (struct tls_multi *multi,
 	  if (!to_link->len && !reliable_ack_empty (ks->rec_ack))
 	    {
 	      buf = &ks->ack_write_buf;
-	      ASSERT (buf_init (buf, frame_get_control_payload_room (TLS_FRAME, RELIABLE_ACK_SIZE)));
+	      ASSERT (buf_init (buf, RELIABLE_HEADROOM(0)));
 	      write_control_auth (session, ks, buf, to_link_addr, P_ACK_V1,
 				  RELIABLE_ACK_SIZE, false);
 	      *to_link = *buf;
@@ -2859,7 +2862,8 @@ tls_process (struct tls_multi *multi,
   if (!multi->tls_not_sync && !to_link->len && !reliable_ack_empty (ks->rec_ack))
     {
       buf = &ks->ack_write_buf;
-      ASSERT (buf_init (buf, frame_get_control_payload_room (TLS_FRAME, RELIABLE_ACK_SIZE)));
+      bool success = buf_init (buf, RELIABLE_HEADROOM(0));
+      ASSERT (success && "Dedicated ACK buffer initialized successfully");
       write_control_auth (session, ks, buf, to_link_addr, P_ACK_V1,
 			  RELIABLE_ACK_SIZE, false);
       *to_link = *buf;

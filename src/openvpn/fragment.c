@@ -41,11 +41,11 @@
 #define FRAG_ERR(s) { errmsg = s; goto error; }
 
 static void
-fragment_list_buf_init (struct fragment_list *list, const struct frame *frame)
+fragment_list_buf_init (struct fragment_list *list)
 {
   int i;
   for (i = 0; i < N_FRAG_BUF; ++i)
-    list->fragments[i].buf = alloc_buf (BUF_SIZE (frame));
+    list->fragments[i].buf = alloc_buf (LINK_RECV_BUFSIZE_STARTUP);
 }
 
 static void
@@ -119,9 +119,9 @@ fragment_free (struct fragment_master *f)
 void
 fragment_frame_init (struct fragment_master *f, const struct frame *frame)
 {
-  fragment_list_buf_init (&f->incoming, frame);
-  f->outgoing = alloc_buf (BUF_SIZE (frame));
-  f->outgoing_return = alloc_buf (BUF_SIZE (frame));
+  fragment_list_buf_init (&f->incoming);
+  f->outgoing = alloc_buf (OBSOLETE_BUFSIZE(frame));
+  f->outgoing_return = alloc_buf (OBSOLETE_BUFSIZE(frame));
 }
 
 /*
