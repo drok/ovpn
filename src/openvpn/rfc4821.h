@@ -79,10 +79,10 @@ struct plpmtud
   } active;
 
   /* Search space state */
-  unsigned int  cursor;       /* Search cursor. Next MTU to probe. Valid when RESTING */
-  unsigned int  pmtu;         /* Search lower bound. Current proven Path MTU minimum */
-  unsigned int  upper_bound;  /* Search upper limit. Suspected to exceed Path MTU */
-  unsigned int  max_probe;    /* Largest allowed probe size */
+  uint16_t  cursor;       /* Search cursor. Next MTU to probe. Valid when RESTING */
+  uint16_t  pmtu;         /* Search lower bound. Current proven Path MTU minimum */
+  uint16_t  upper_bound;  /* Search upper limit. Suspected to exceed Path MTU */
+  uint16_t  max_probe;    /* Largest allowed probe size */
 
 #if !defined(NDEBUG)
   /* In-flight state, valid when INFLIGHT. Used only to catch runtime errors
@@ -102,7 +102,7 @@ struct plpmtud
  * @param start_pmtu Initial Path MTU for the first search to start at.
  * 
  */
-void plpmtud_init (struct plpmtud *state, unsigned int start_mtu);
+void plpmtud_init (struct plpmtud *state, uint16_t start_mtu);
 
 /**
  * Set maximum probe size. Used in cases where there is a known limit to the
@@ -118,7 +118,7 @@ void plpmtud_init (struct plpmtud *state, unsigned int start_mtu);
  * @param state PMTU discovery state context to be initialized.
  * @param max_probe Maximum probe size to send
  */
-void plpmtud_set_max_probe (struct plpmtud *state, unsigned int max_probe);
+void plpmtud_set_max_probe (struct plpmtud *state, uint16_t max_probe);
 
 /** @} name Functions for initialization and cleanup */
 
@@ -165,7 +165,7 @@ bool _plpmtud_send_opportunity (struct plpmtud *state,
 #if !defined(NDEBUG)
                                      packet_id_type pid,
 #endif
-                                     int overhead);
+                                     uint16_t overhead);
 
 // EXTRA_FRAME(f)
 #if !defined(NDEBUG)
@@ -188,7 +188,7 @@ bool _plpmtud_send_opportunity (struct plpmtud *state,
 unsigned int
 plpmtud_ack (struct plpmtud *state,
              packet_id_type pid,
-             unsigned int size);
+             uint16_t size);
 
 /** Notification that the timeout for a previously sent probe was reached, w/o
  * acknowledgement, or sending failed due to EMSGSIZE (kernel's tracked PMTU)
@@ -202,7 +202,7 @@ plpmtud_ack (struct plpmtud *state,
 bool
 plpmtud_lostprobe (struct plpmtud *state,
                    packet_id_type pid,
-                   unsigned int size);
+                   uint16_t size);
 
 /**
  * Notification (from the kernel) of an updated path MTU.
@@ -210,7 +210,7 @@ plpmtud_lostprobe (struct plpmtud *state,
  * 
  */
 void
-plpmtud_hint (struct plpmtud *state, unsigned int mtu);
+plpmtud_hint (struct plpmtud *state, uint16_t mtu);
 
 /**
  * Returns discovered Path MTU

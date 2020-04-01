@@ -41,7 +41,7 @@
 #include "memdbg.h"
 
 void
-plpmtud_init (struct plpmtud *state, unsigned int start_mtu)
+plpmtud_init (struct plpmtud *state, uint16_t start_mtu)
 {
   dmsg(D_MTU_DEBUG, "PMTUD: Init MTU Discovery");
 
@@ -68,7 +68,7 @@ plpmtud_init (struct plpmtud *state, unsigned int start_mtu)
 }
 
 void
-plpmtud_set_max_probe (struct plpmtud *state, unsigned int max_probe)
+plpmtud_set_max_probe (struct plpmtud *state, uint16_t max_probe)
 {
   state->max_probe = max_probe;
 }
@@ -93,7 +93,7 @@ plpmtud_start (struct plpmtud *state)
 /* Notification of received (single) probe ack.
  */
 unsigned int
-plpmtud_ack (struct plpmtud *state, packet_id_type pid, unsigned int size)
+plpmtud_ack (struct plpmtud *state, packet_id_type pid, uint16_t size)
 {
   ASSERT (state != NULL);
   ASSERT (IS_INITIALIZED(state));
@@ -145,7 +145,7 @@ plpmtud_ack (struct plpmtud *state, packet_id_type pid, unsigned int size)
 bool
 plpmtud_lostprobe (struct plpmtud *state, 
                    packet_id_type pid, 
-                   unsigned int size)
+                   uint16_t size)
 {
   ASSERT (state != NULL);
   ASSERT (IS_INITIALIZED(state));
@@ -206,7 +206,7 @@ plpmtud_lostprobe (struct plpmtud *state,
  * The application should also cancel the probe timeout. The probe is lost.
  */
 void
-plpmtud_hint (struct plpmtud *state, unsigned int mtu)
+plpmtud_hint (struct plpmtud *state, uint16_t mtu)
 {
   ASSERT (IS_INITIALIZED(state));
 #if defined(TEST_HARNESS)
@@ -274,7 +274,7 @@ _plpmtud_send_opportunity (struct plpmtud *state,
 #if !defined(NDEBUG)
                           packet_id_type pid,
 #endif
-                          int overhead)
+                          uint16_t overhead)
 {
   ASSERT (IS_INITIALIZED(state));
   ASSERT (overhead < state->cursor);
