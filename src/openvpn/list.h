@@ -190,7 +190,11 @@ hash_remove (struct hash *hash, const void *key)
 
   hv = hash_value (hash, key);
   bucket = &hash->buckets[hv & hash->mask];
+<<<<<<< HEAD
   ret = hash_remove_fast (hash, bucket, key, &oldvalue, hv);
+=======
+  ret = hash_remove_fast (hash, bucket, key, hv);
+>>>>>>> edb2af3... Cleanup workarounds
   ASSERT(ret);
   return ret;
 }
