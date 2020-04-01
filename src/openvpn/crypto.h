@@ -288,6 +288,15 @@ void crypto_adjust_frame_parameters(struct frame *frame,
 				    bool packet_id,
 				    bool packet_id_long_form);
 
+size_t
+crypto_get_overhead(const struct key_type* kt,
+                    bool cipher_defined,
+                    bool use_iv,
+                    bool packet_id);
+
+size_t
+crypto_get_alignment(const struct key_type* kt,
+                     bool cipher_defined);
 
 /* Minimum length of the nonce used by the PRNG */
 #define NONCE_SECRET_LEN_MIN 16

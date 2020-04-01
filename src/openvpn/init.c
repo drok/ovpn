@@ -3493,7 +3493,13 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
           c->c2.link_socket->info.proto,
           c->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac ? 
               hmac_ctx_size (c->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac) :
-              0
+              0,
+          crypto_get_overhead(&c->c1.ks.key_type,
+                               c->options.ciphername_defined,
+                               c->options.use_iv,
+                               c->options.replay),
+          crypto_get_alignment(&c->c1.ks.key_type,
+                               c->options.ciphername_defined)
       );
       init_instance_mtu_related (c);
     }
@@ -3689,7 +3695,13 @@ ASSERT(dest->c2.tls_multi != NULL);
          dest->c2.link_socket_info->proto,
          dest->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac ? 
             hmac_ctx_size (dest->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac) :
-            0
+            0,
+         crypto_get_overhead(&dest->c1.ks.key_type,
+                              dest->options.ciphername_defined,
+                              dest->options.use_iv,
+                              dest->options.replay),
+         crypto_get_alignment(&dest->c1.ks.key_type,
+                              dest->options.ciphername_defined)
         );
       init_instance_mtu_related (dest);
 

@@ -662,7 +662,8 @@ read_incoming_link (struct context *c)
   perf_push (PERF_READ_IN_LINK);
 
   c->c2.buf = c->c2.buffers->read_link_buf;
-  ASSERT (buf_init (&c->c2.buf, FRAME_HEADROOM_ADJ (&c->c2.frame, FRAME_HEADROOM_MARKER_READ_LINK)));
+  bool success = buf_init (&c->c2.buf, 0);
+  ASSERT (success && "UDP/TCP receive buffer initialization succeeded");
 
   status = link_socket_read (c->c2.link_socket,
 			     &c->c2.buf,
@@ -945,7 +946,8 @@ read_incoming_tun (struct context *c)
 #ifdef TUN_PASS_BUFFER
   read_tun_buffered (c->c1.tuntap, &c->c2.buf, MAX_RW_SIZE_TUN (&c->c2.frame));
 #else
-  ASSERT (buf_init (&c->c2.buf, FRAME_HEADROOM (&c->c2.frame)));
+  bool success = buf_init (&c->c2.buf, frame_get_data_encapsulation (&c->c2.frame));
+  ASSERT (success && "tun receive buffer initialization succeeded");
   ASSERT (buf_safe (&c->c2.buf, MAX_RW_SIZE_TUN (&c->c2.frame)));
   c->c2.buf.len = read_tun (c->c1.tuntap, BPTR (&c->c2.buf), MAX_RW_SIZE_TUN (&c->c2.frame));
 #endif

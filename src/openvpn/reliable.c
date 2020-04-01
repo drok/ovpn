@@ -681,7 +681,7 @@ reliable_can_send (struct send_reliable *rel, struct frame *frame)
                   }
                 else
                   reliable_update_mtu(rel, frame, plpmtud_get_pmtu(&rel->pmtud_state));
-                buf_init (&e->buf, TUN_LINK_DELTA(frame));
+                buf_init (&e->buf, rel->offset);
                 e->active = REL_ACKED;
             }
           else

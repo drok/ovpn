@@ -38,6 +38,7 @@
 #include "misc.h"
 
 #include "memdbg.h"
+#include "ssl_common.h"
 
 /*
  * Encryption and Compression Routines.
@@ -137,8 +138,8 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
 	      ASSERT (0);
 	    }
 
-	  /* initialize work buffer with FRAME_HEADROOM bytes of prepend capacity */
-	  ASSERT (buf_init (&work, FRAME_HEADROOM (frame)));
+	  /* initialize work buffer with DATA_ENCAPSULATION bytes of prepend capacity */
+	  ASSERT (buf_init (&work, frame_get_data_encapsulation (frame)));
 
 	  /* set the IV pseudo-randomly */
 	  if (opt->flags & CO_USE_IV)
@@ -278,7 +279,8 @@ openvpn_decrypt (struct buffer *buf, struct buffer work,
 	  int outlen;
 
 	  /* initialize work buffer with FRAME_HEADROOM bytes of prepend capacity */
-	  ASSERT (buf_init (&work, FRAME_HEADROOM_ADJ (frame, FRAME_HEADROOM_MARKER_DECRYPT)));
+          bool success = buf_init (&work, 0);
+	  ASSERT (success && "Decryption work buffer initialized successfully");
 
 	  /* use IV if user requested it */
 	  CLEAR (iv_buf);
@@ -410,6 +412,24 @@ crypto_adjust_frame_parameters(struct frame *frame,
 			    ((cipher_defined && use_iv) ? cipher_kt_iv_size (kt->cipher) : 0) +
 			    (cipher_defined ? cipher_kt_block_size (kt->cipher) : 0) + /* worst case padding expansion */
 			    kt->hmac_length);
+}
+
+size_t
+crypto_get_overhead(const struct key_type* kt,
+                    bool cipher_defined,
+                    bool use_iv,
+                    bool packet_id)
+{
+  return (packet_id ? packet_id_size (cfb_ofb_mode(kt)) : 0) +
+	 ((cipher_defined && use_iv) ? cipher_kt_iv_size (kt->cipher) : 0) +
+	 kt->hmac_length;
+}
+
+size_t
+crypto_get_alignment(const struct key_type* kt,
+                     bool cipher_defined)
+{
+  return (cipher_defined ? cipher_kt_block_size (kt->cipher) : 0);
 }
 
 /*

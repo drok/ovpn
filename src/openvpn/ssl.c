@@ -2606,7 +2606,7 @@ tls_process (struct tls_multi *multi,
 	  if (!to_link->len && !reliable_ack_empty (ks->rec_ack))
 	    {
 	      buf = &ks->ack_write_buf;
-	      ASSERT (buf_init (buf, FRAME_HEADROOM (&multi->opt.frame)));
+	      ASSERT (buf_init (buf, frame_get_control_payload_room (TLS_FRAME, RELIABLE_ACK_SIZE)));
 	      write_control_auth (session, ks, buf, to_link_addr, P_ACK_V1,
 				  RELIABLE_ACK_SIZE, false);
 	      *to_link = *buf;
@@ -2853,7 +2853,7 @@ tls_process (struct tls_multi *multi,
   if (!multi->tls_not_sync && !to_link->len && !reliable_ack_empty (ks->rec_ack))
     {
       buf = &ks->ack_write_buf;
-      ASSERT (buf_init (buf, FRAME_HEADROOM (TLS_FRAME)));
+      ASSERT (buf_init (buf, frame_get_control_payload_room (TLS_FRAME, RELIABLE_ACK_SIZE)));
       write_control_auth (session, ks, buf, to_link_addr, P_ACK_V1,
 			  RELIABLE_ACK_SIZE, false);
       *to_link = *buf;
