@@ -222,15 +222,15 @@ static void fuzzit (struct mystate *s)
 void
 show_inputs(struct inputs *inputs)
 {
-    msg (D_TEST_INFO, "Inputs: PMTU=%d (%s) TLS_AUTH_SIZE=%d PROTO=%s(%d-byte header) LINK_h/r=%d"
+    msg (D_TEST_INFO, "Inputs: PMTU=%zd (%s) TLS_AUTH_SIZE=%zd PROTO=%s(%d-byte header) LINK_h/r=%zd"
 
 #if defined(ENABLE_LZO)
-            " LZO_o/h=%d"
+            " LZO_o/h=%zd"
 #endif
 #if defined(ENABLE_FRAGMENT)
-            " FRAG_o/h=%d"
+            " FRAG_o/h=%zd"
 #endif
-            " CRYPTO: headroom=%d overhead=%d align=%d",
+            " CRYPTO: headroom=%zd overhead=%zd align=%zd",
 
             inputs->PMTU,
             inputs->discovered_pmtu ? "discovered" : "default",
