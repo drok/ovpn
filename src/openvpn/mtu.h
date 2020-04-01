@@ -65,6 +65,14 @@
  */
 #define LINK_MTU_DEFAULT   1500
 
+/* Link MTU to initialize with, pre PMTU discovery.
+ */
+#define LINK_MTU_STARTUP   250
+
+/* Initial Receive buffer size.
+ * FIXME: Implement auto-resizing
+ */
+#define LINK_RECV_BUFSIZE_STARTUP  2000
 /*
  * Default MTU of tunnel device.
  */
@@ -91,7 +99,40 @@
 /**
  * Packet geometry parameters.
  */
+
 struct frame {
+  bool is_init;
+  size_t link_encapsulation;    /* IP + UDP header size, depends on runtime 
+                                 * connection proto (ipv4/v6)
+                                 */
+  
+  size_t tls_auth_size;         /* Size of AUTH message encapsulation,
+                                 * includes opcode, hmac, packet_id, session_id,
+                                 * and tls-auth.
+                                 * depends on startup --tls-auth configuration
+                                 */
+  size_t crypto_headroom;       /* Size of DATA message encapsulation *header*
+                                 * Includes opcode, hmac, and IV, 
+                                 * Depends on startup 
+                                 * --cipher, --iv
+                                 * depends 
+                                 */
+
+  size_t crypto_overhead_sans_pad;
+                                /* Size of DATA message encapsulation, including
+                                 * header and block-size related padding.
+                                 * Includes opcode, hmac, packetid, IV, but not
+                                 * any block-size related padding.
+                                 * Depends on startup 
+                                 * --cipher, --replay, --iv
+                                 */
+  size_t crypto_alignment;        /**< Encryption block size. DATA payload is a
+                                 * multiple of this block size.
+                                 */
+
+  int xxx_link_mtu;             /**< Maximum packet size to be sent over
+                                 *   the external network interface. */
+
   int link_mtu;                 /**< Maximum packet size to be sent over
                                  *   the external network interface. */
 
@@ -185,6 +226,131 @@ struct frame {
 #define FRAME_HEADROOM(f)          frame_headroom(f, 0)
 #define FRAME_HEADROOM_ADJ(f, fm)  frame_headroom(f, fm)
 
+
+#define P_OPCODE_LEN                   1
+#define ACK_SIZE(n) (sizeof (uint8_t) + ((n) ? SID_SIZE : 0) + sizeof (packet_id_type) * (n))
+
+
+// #define LINK_ENCAPSULATION_OVERHEAD(proto) (datagram_overhead(proto))
+
+/* The layers are as follows:
+ * Maintainers, please document this as structs { }, and rewrite/remove the
+ * scattered buf_prepends
+ * 
+ * IP               -
+ * +-UDP            -
+ *   +-DATA         - added by ssl.c: tls_post_encrypt()
+ *                  - includes P_OPCODE
+ *      +-PAYLOAD   - added by forward.c: encrypt_sign()
+ *        +-FRAG    - added by fragment.c: fragment_prepend_flags()
+ *                    includes optional startup configuration fragment_header_type.
+ *           +-COMP - compression added by lzo.c lzo_compress()
+ *                    includes optional startup/build configuration header "LZO_PREFIX"
+ *              +-PING      - added by ping.c: check_ping_send_dowork()
+ *                            includes 16-byte hardcoded magic string "ping_string"
+ *              +-OCC       - added by occ.c: check_send_occ_msg_dowork()
+ *                            includes 16-byte hardcoded magic string "occ_magic"
+ *                            optional build/startup configuration + runtime conditions
+ *                +-OP      - added by occ.c: check_send_occ_msg_dowork()
+ *                            includes option strings, exit notification, buffer-size negotiation
+ *
+ *              +-QUEUE     - added by multi,c: multi_get_queue()
+ *                            includes one IP packet with BCAST/MCAST dest.
+ *              +-TRAFFIC   - added by forward.c: process_incoming_tun()
+ *                            added by crypto.c: openvpn_encrypt()
+ *                            optional startup config IV and/or packet_id
+ *                            includes one IP packet received from TUN device.
+ * 
+ *                    
+ *   |
+ *   +-AUTH                 - added by ssl: write_control_auth()
+ *                            includes P_OPCODE, session ID, optional runtime ACKs, 
+ *                            optional startup configuration tls-auth HMAC.
+ *                            *note* the HMAC covers P_OPCODE and session id, as
+ *                            but the fields are reordered in swap_hmac()
+ *
+ *     +-RELIABLE           - added by reliable_mark_active_outgoing()
+ *                            includes packet_id
+ *       +-CONTROL          - added by ssl.c: key_state_read_ciphertext()
+ *                            SSL data stream
+ *       +-HARD_RESET       - scheduled by tls_session_init()
+ *                            no data
+ *       +-SOFT_RESET       - scheduled by key_state_init()
+ *                            no data
+ *       +-ACK              - scheduled by tls_process()
+ *                            no data
+ */
+
+#include "session_id.h"
+#include "packet_id.h"
+
+/* 
+ * All _ENCAPSULATION macros are with respect to MTU as used in RFCs, ie, IP
+ * layer MTU.
+ * Eg, LINK_ENCAPSULATION is the number of bytes the OS will add to encapsulate
+ * a message written to a DGRAM socket into an IP packet. It includes UDP and IP
+ * headers
+ */
+
+/* Number of encapsulation bytes added by layer4, transport layer, plus
+ * write_control_auth() which adds on a copy of the buffer.
+ */
+#define RELIABLE_ENCAPSULATION(f,numacks) \
+                (f)->link_encapsulation + \
+                P_OPCODE_LEN + \
+                SID_SIZE + \
+                ACK_SIZE(numacks)
+
+
+#define CONTROL_ENCAPSULATION(f,numacks) \
+                (sizeof (packet_id_type) + \
+                RELIABLE_ENCAPSULATION(f, numacks) + \
+                (f)->tls_auth_size)
+
+/* a PROBE is CONTROL with 0 acks */
+#define PROBE_ENCAPSULATION(f)  CONTROL_ENCAPSULATION(f,0)
+
+#define DATA_ENCAPSULATION(f) \
+                (f)->link_encapsulation + \
+                P_OPCODE_LEN + \
+                SID_SIZE + \
+                ((f)->crypto_overhead)
+
+
+void
+frame_init (struct frame *frame, int proto,
+            size_t tls_auth_size,
+            size_t crypto_headroom,
+            size_t crypto_overhead,
+            size_t crypto_alignment);
+
+size_t inline
+frame_get_control_payload_room (const struct frame *frame, int num_acks);
+
+size_t inline
+frame_get_probe_encapsulation (const struct frame *frame);
+
+size_t inline
+frame_get_reliable_encapsulation (const struct frame *frame, int num_acks);
+
+size_t inline
+frame_get_control_encapsulation (const struct frame *frame, int num_acks);
+
+size_t inline
+frame_get_link_encapsulation (const struct frame *frame);
+
+size_t inline
+frame_get_data_payload_room (const struct frame *frame);
+
+size_t inline
+frame_get_data_headroom (const struct frame *frame);
+
+size_t inline
+frame_get_data_overhead (const struct frame *frame, size_t datalen);
+
+size_t inline
+frame_get_data_alignment (const struct frame *frame, size_t datalen);
+
 /*
  * Max size of a buffer used to build a packet for output to
  * the TCP/UDP port.
@@ -218,6 +384,7 @@ int translate_mtu_discover_type_name (const char *name);
 #define SET_MTU_UPPER_BOUND (1<<1) /* only decrease dynamic MTU */
 
 void frame_set_mtu_dynamic (struct frame *frame, int mtu, unsigned int flags);
+void frame_set_mtu (struct frame *frame, int mtu);
 
 /*
  * allocate a buffer for socket or tun layer
