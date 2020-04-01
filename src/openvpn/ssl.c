@@ -1417,6 +1417,7 @@ write_control_auth (struct tls_session *session,
 		    struct key_state *ks,
 		    struct buffer *buf,
 		    struct link_socket_actual **to_link_addr,
+                    const struct frame *frame,
 		    int opcode,
 		    int max_ack,
 		    bool prepend_ack)
@@ -1425,8 +1426,7 @@ write_control_auth (struct tls_session *session,
   struct buffer null = clear_buf ();
 
   ASSERT (link_socket_actual_defined (&ks->remote_addr));
-  size_t required_headroom = RELIABLE_HEADROOM(max_ack);
-  ASSERT (!prepend_ack || buf_reverse_capacity(buf) == RELIABLE_HEADROOM(max_ack));
+  ASSERT (!prepend_ack || buf_reverse_capacity(buf) == frame_get_reliable_headroom(frame, max_ack));
 
   /* Write acks, except on PMTUD probes */
   bool written = reliable_ack_write
@@ -2413,6 +2413,12 @@ tls_process (struct tls_multi *multi,
   ASSERT (ks->state != S_ERROR);
   ASSERT (session_id_defined (&session->session_id));
 
+#if defined(DONT_PACK_CONTROL_FRAMES)
+#define TLS_FRAME (&multi->opt.frame)
+#else
+#define TLS_FRAME (frame)
+#endif
+
   /* Should we trigger a soft reset? -- new key, keeps old key for a while */
   if (ks->state >= S_ACTIVE &&
       ((session->opt->renegotiate_seconds
@@ -2584,7 +2590,7 @@ tls_process (struct tls_multi *multi,
                   b = *buf;
                   INCR_SENT;
 
-                  write_control_auth (session, ks, &b, to_link_addr, opcode,
+                  write_control_auth (session, ks, &b, to_link_addr, TLS_FRAME, opcode,
                                       CONTROL_SEND_ACK_MAX, true);
                   *to_link = b;
                   // send in loop or break/return;
@@ -2615,8 +2621,8 @@ tls_process (struct tls_multi *multi,
 	  if (!to_link->len && !reliable_ack_empty (ks->rec_ack))
 	    {
 	      buf = &ks->ack_write_buf;
-	      ASSERT (buf_init (buf, RELIABLE_HEADROOM(0)));
-	      write_control_auth (session, ks, buf, to_link_addr, P_ACK_V1,
+	      ASSERT (buf_init (buf, frame_get_reliable_headroom(TLS_FRAME, 0)));
+	      write_control_auth (session, ks, buf, to_link_addr, TLS_FRAME, P_ACK_V1,
 				  RELIABLE_ACK_SIZE, false);
 	      *to_link = *buf;
 	      active = true;
@@ -2794,11 +2800,6 @@ tls_process (struct tls_multi *multi,
                   reserve_frame_size += reliable_ack_get_frame_extra(acks_to_be_sent);
                   n_acks -= acks_to_be_sent;
 
-#if defined(DONT_PACK_CONTROL_FRAMES)
-#define TLS_FRAME (&multi->opt.frame)
-#else
-#define TLS_FRAME (frame)
-#endif
  
                   /* As client in S_GOT_KEY, we must send a turnaround barrier
                    * for the server to process our key-exchange ACK before our
@@ -2862,9 +2863,9 @@ tls_process (struct tls_multi *multi,
   if (!multi->tls_not_sync && !to_link->len && !reliable_ack_empty (ks->rec_ack))
     {
       buf = &ks->ack_write_buf;
-      bool success = buf_init (buf, RELIABLE_HEADROOM(0));
+      bool success = buf_init (buf, frame_get_reliable_headroom(TLS_FRAME, 0));
       ASSERT (success && "Dedicated ACK buffer initialized successfully");
-      write_control_auth (session, ks, buf, to_link_addr, P_ACK_V1,
+      write_control_auth (session, ks, buf, to_link_addr, TLS_FRAME, P_ACK_V1,
 			  RELIABLE_ACK_SIZE, false);
       *to_link = *buf;
       ret |= TLSMP_ACTIVE;

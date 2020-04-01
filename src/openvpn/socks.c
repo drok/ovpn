@@ -520,7 +520,7 @@ int
 socks_process_outgoing_udp (struct buffer *buf,
 			    const struct link_socket_actual *to)
 {
-  /* 
+  /*
    * Get a 10 byte subset buffer prepended to buf --
    * we expect these bytes will be here because
    * we allocated frame space in socks_adjust_frame_parameters.
