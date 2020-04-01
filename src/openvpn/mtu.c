@@ -35,6 +35,7 @@
 #include "error.h"
 #include "integer.h"
 #include "mtu.h"
+#include "socket.h"
 
 #include "memdbg.h"
 
@@ -115,6 +116,110 @@ frame_set_mtu_dynamic (struct frame *frame, int mtu, unsigned int flags)
 }
 
 /*
+ * Set the tun MTU dynamically.
+ */
+void
+frame_set_mtu (struct frame *frame, int mtu)
+{
+  frame->xxx_link_mtu = mtu;
+  
+}
+
+void
+frame_init (struct frame *frame,
+            int proto,
+            size_t tls_auth_size,
+            size_t crypto_headroom,
+            size_t crypto_overhead,
+            size_t crypto_alignment)
+{
+  ASSERT (!frame->is_init);
+
+  frame->is_init = true;
+  frame->xxx_link_mtu = LINK_MTU_STARTUP;
+  frame->link_encapsulation = datagram_overhead(proto);
+  frame->tls_auth_size      = tls_auth_size;
+  frame->crypto_headroom    = crypto_headroom;
+  frame->crypto_overhead_sans_pad = crypto_overhead;
+  frame->crypto_alignment   = crypto_alignment;
+
+  frame_print (frame, D_MTU_INFO, "Frame Init:");
+}
+
+#include "socket.h"
+
+size_t inline
+frame_get_data_payload_room (const struct frame *frame)
+{
+  ASSERT (frame->is_init);
+  return frame->xxx_link_mtu - frame->link_encapsulation;
+}
+
+size_t inline
+frame_get_data_headroom (const struct frame *frame)
+{
+  ASSERT (frame->is_init);
+  return frame->crypto_headroom;
+}
+
+size_t inline
+frame_get_data_overhead (const struct frame *frame, size_t datalen)
+{
+  ASSERT (frame->is_init);
+
+  return frame->crypto_overhead_sans_pad + 
+           frame_get_data_alignment (frame, datalen + /* ie, data + packet_id */
+                                            frame->crypto_overhead_sans_pad - 
+                                            frame->crypto_headroom);
+}
+
+size_t inline
+frame_get_data_alignment (const struct frame *frame, size_t datalen)
+{
+  ASSERT (frame->is_init);
+  size_t padding_len_pkcs7 = frame->crypto_alignment ? frame->crypto_alignment - 
+          (datalen % frame->crypto_alignment) : 0;
+  return padding_len_pkcs7;
+}
+
+
+size_t inline
+frame_get_link_encapsulation (const struct frame *frame)
+{
+  ASSERT (frame->is_init);
+  return frame->link_encapsulation;
+}
+
+size_t inline
+frame_get_reliable_encapsulation (const struct frame *frame, int num_acks)
+{
+  ASSERT (frame->is_init);
+  return RELIABLE_ENCAPSULATION(frame,num_acks);
+}
+
+size_t inline
+frame_get_control_encapsulation (const struct frame *frame, int num_acks)
+{
+  ASSERT (frame->is_init);
+  return CONTROL_ENCAPSULATION(frame,num_acks);
+}
+
+size_t inline
+frame_get_probe_encapsulation (const struct frame *frame)
+{
+  ASSERT (frame->is_init);
+  return CONTROL_ENCAPSULATION(frame,0);
+}
+
+size_t inline
+frame_get_control_payload_room (const struct frame *frame, int num_acks)
+{
+  ASSERT (frame->is_init);
+  
+  return frame->xxx_link_mtu - CONTROL_ENCAPSULATION(frame, num_acks);
+}
+
+/*
  * Move extra_frame octets into extra_tun.  Used by fragmenting code
  * to adjust frame relative to its position in the buffer processing
  * queue.
@@ -133,9 +238,16 @@ frame_print (const struct frame *frame,
 {
   struct gc_arena gc = gc_new ();
   struct buffer out = alloc_buf_gc (256, &gc);
+//  ASSERT (frame->is_init);
   if (prefix)
     buf_printf (&out, "%s ", prefix);
-  buf_printf (&out, "[");
+  buf_printf (&out, "%s[", frame->is_init ? "" : "????????????????????????????????? ");
+  buf_printf (&out, " PMTU:%d", frame->xxx_link_mtu);   /* path mtu */
+  buf_printf (&out, " P:%d", frame->link_encapsulation);/* proto overhead */
+  buf_printf (&out, " A:%d", frame->tls_auth_size);     /* auth size */
+  buf_printf (&out, " D:%d", frame->crypto_overhead_sans_pad);   /* data overhead */
+  buf_printf (&out, " DA:%d", frame->crypto_alignment); /* data alignment */
+
   buf_printf (&out, " L:%d", frame->link_mtu);
   buf_printf (&out, " D:%d", frame->link_mtu_dynamic);
   buf_printf (&out, " EF:%d", frame->extra_frame);
