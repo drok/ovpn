@@ -758,7 +758,7 @@ key_state_init (struct tls_session *session,
   ks->ack_write_buf = alloc_buf (BUF_SIZE (frame));
   reliable_send_init (ks->send_reliable, BUF_SIZE (frame),
 		 FRAME_HEADROOM (frame));
-  reliable_rec_init (ks->rec_reliable, BUF_SIZE (frame));
+  reliable_rec_init (ks->rec_reliable, LINK_RECV_BUFSIZE_STARTUP);
 
   /* Tell peer what bugfixes I have implemented
    * The packet_id in the initial HARD_RESET = peer's bugfix_map 
@@ -2386,7 +2386,7 @@ tls_process (struct tls_multi *multi,
 	     struct buffer *to_link,
 	     struct link_socket_actual **to_link_addr,
 #if !defined(DONT_PACK_CONTROL_FRAMES)
-             const struct frame *frame,
+             struct frame *frame,
 #endif
 	     struct link_socket_info *to_link_socket_info,
 	     interval_t *wakeup)
@@ -2762,7 +2762,7 @@ tls_process (struct tls_multi *multi,
             {
                 /* Send any pmtu probes before attempting to send TLS data */
                 if (reliable_mark_active_outgoing (ks->send_reliable, buf, P_CONTROL_V1,
-                      REL_PMTUD_PROBE, PROBE_ENCAPSULATION(frame)))
+                      REL_PMTUD_PROBE, frame_get_probe_encapsulation(frame)))
                   {
 		    INCR_GENERATED;
 		    state_change = true; /* do Reliable > Link before returning */
@@ -2804,12 +2804,14 @@ tls_process (struct tls_multi *multi,
                    * the exchange ACK as aggregate. If we have nothing to send,
                    * a P_CONTROL with no data will do.
                    */
- dmsg(D_TLS_ERRORS, "MTU parms key_state_read_ciphertext with maxsize=%d with reserve=%d n_acks=%d pid=%d",
-                  EXPANDED_SIZE_DYNAMIC (TLS_FRAME) - reserve_frame_size, reserve_frame_size, ks->rec_ack->len, ks->send_reliable->packet_id);
+ dmsg(D_TLS_ERRORS, "MTU parms key_state_read_ciphertext with maxsize=%d/%d with reserve=%d n_acks=%d pid=%d",
+                  EXPANDED_SIZE_DYNAMIC (TLS_FRAME) - reserve_frame_size,
+                  frame_get_control_payload_room(TLS_FRAME, acks_to_be_sent),
+                  reserve_frame_size, ks->rec_ack->len, ks->send_reliable->packet_id);
  
 		  int status = key_state_read_ciphertext (
                     &ks->ks_ssl, buf,
-                    EXPANDED_SIZE_DYNAMIC (TLS_FRAME) - reserve_frame_size);
+                    frame_get_control_payload_room(TLS_FRAME, acks_to_be_sent));
 
 		  if (status == -1)
 		    {
@@ -2903,7 +2905,7 @@ tls_multi_process (struct tls_multi *multi,
 		   struct buffer *to_link,
 		   struct link_socket_actual **to_link_addr,
 #if !defined(DONT_PACK_CONTROL_FRAMES)
-                   const struct frame *frame,
+                   struct frame *frame,
 #endif
 		   struct link_socket_info *to_link_socket_info,
 		   interval_t *wakeup)
@@ -3514,25 +3516,7 @@ tls_pre_decrypt (struct tls_multi *multi,
 		  goto error;
 		}
 
-              int mtu = reliable_send_purge (ks->send_reliable, &send_ack, frame);
-	      if (mtu)
-                {
-                  /* Previous Path MTU size */
-                  int orig_mtu = EXPANDED_SIZE (frame) +
-                                 DATA_ENCAPSULATION_FIXME(frame);
-
-
-                  if (mtu != orig_mtu)
-                    {
-                      frame_set_mtu_dynamic (frame,
-                             mtu - DATA_ENCAPSULATION_FIXME(frame), 0);
-
-                      msg (D_MTU_DEBUG, "Realloc send buffers for new MTU %d -> %d",
-                              orig_mtu, mtu);
-                      realloc_buf(&ks->ack_write_buf, BUF_SIZE (frame));
-                      reliable_realloc(ks->send_reliable, BUF_SIZE (frame));
-                    }
-                }
+              reliable_send_purge (ks->send_reliable, &send_ack, frame);
               if (new_link)
                 {
                   do_new_link_startup(multi, session, bugfixes, !!send_ack.len);

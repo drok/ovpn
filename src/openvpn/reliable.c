@@ -276,6 +276,15 @@ reliable_ack_get_frame_extra(int n_acks)
 {
   return ACK_SIZE(n_acks);
 }
+
+static void
+reliable_update_mtu(struct send_reliable *rel, struct frame *frame, size_t mtu)
+{
+    frame_set_mtu (frame, mtu);
+    reliable_realloc(rel, BUF_SIZE (frame));
+    frame_print (frame, D_MTU_INFO, "Updated PMTU:");
+}
+
 /*
  * struct reliable member functions.
  */
@@ -294,8 +303,7 @@ reliable_send_init (struct send_reliable *rel, int buf_size, int offset)
       e->buf = alloc_buf (buf_size);
       ASSERT (buf_init (&e->buf, offset));
     }
-#define FIXME_IMPLEMENT_GETSOCKOPT_IP_MTU  100
-  plpmtud_init (&rel->pmtud_state, FIXME_IMPLEMENT_GETSOCKOPT_IP_MTU);
+  plpmtud_init (&rel->pmtud_state, LINK_MTU_STARTUP);
 }
 
 void
@@ -371,7 +379,7 @@ reliable_update_rtt(struct send_reliable *rel, const struct send_reliable_entry 
 
 bool
 reliable_send_lost (struct send_reliable *rel, struct buffer *buf,
-                    const struct frame *frame)
+                    struct frame *frame)
 {
   int i;
   bool done = false;
@@ -383,9 +391,13 @@ reliable_send_lost (struct send_reliable *rel, struct buffer *buf,
           /* In this version of openvpn, only probes can be lost. */
           ASSERT (e->active == REL_PMTUD_PROBE);
           done = plpmtud_lostprobe (&rel->pmtud_state, e->packet_id,
-                 buf->len + LINK_ENCAPSULATION_OVERHEAD_FIXME(frame));
+                 buf->len + frame_get_link_encapsulation(frame));
           /* only ACKED buffers can be used as PROBE, revert to ack
            when lost, so they can be reused for another probe */
+
+          if (done)
+            reliable_update_mtu(rel, frame, plpmtud_get_pmtu(&rel->pmtud_state));
+
           e->active = REL_ACKED;
           return done;
 	}
@@ -394,7 +406,7 @@ reliable_send_lost (struct send_reliable *rel, struct buffer *buf,
 }
 
 /* del acknowledged items from send buf */
-int
+void
 reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack,
                      struct frame *frame)
 {
@@ -412,17 +424,16 @@ reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack,
               if (e->active == REL_PMTUD_PROBE)
                 {
                   unsigned int pmtu;
-//                  ASSERT (e->buf.offset == 0 && "Frame headroom calculation is exact");
                   /* e->buf does not contain the auth data added by the auth layer in
                    * write_control_auth(), but contains the packet_id added by
                    * the reliable layer in reliable_mark_active_outgoing().
                    * compensate by adding to the acked size the IP, UDP and AUTH
                    * layer bytes, but not the packet_id
                    */
-                  pmtu = plpmtud_ack(&rel->pmtud_state, e->packet_id,
-                                    e->buf.len + RELIABLE_ENCAPSULATION_FIXME(f,0));
-                  frame_set_mtu_dynamic (frame, pmtu, 0);
-                  reliable_realloc(rel, BUF_SIZE (frame));
+                  pmtu = plpmtud_ack (&rel->pmtud_state, e->packet_id,
+                                    e->buf.len + frame_get_reliable_encapsulation(frame,0));
+
+                  reliable_update_mtu(rel, frame, pmtu);
                 }
 	      dmsg (D_REL_DEBUG,
 		   "ACK received for pid %s" packet_id_format ", deleting from send buffer",
@@ -644,7 +655,7 @@ void reliable_renumber (struct send_reliable *rel, int offset)
 
 /* return true if reliable_send would return a non-NULL result */
 bool
-reliable_can_send (struct send_reliable *rel, const struct frame *frame)
+reliable_can_send (struct send_reliable *rel, struct frame *frame)
 {
   struct gc_arena gc = gc_new ();
   int i;
@@ -668,6 +679,8 @@ reliable_can_send (struct send_reliable *rel, const struct frame *frame)
                     ++n_active;
                     ++n_current;
                   }
+                else
+                  reliable_update_mtu(rel, frame, plpmtud_get_pmtu(&rel->pmtud_state));
                 buf_init (&e->buf, TUN_LINK_DELTA(frame));
                 e->active = REL_ACKED;
             }

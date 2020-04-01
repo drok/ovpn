@@ -249,7 +249,7 @@ int tls_multi_process (struct tls_multi *multi,
 		       struct buffer *to_link,
 		       struct link_socket_actual **to_link_addr,
 #if !defined(DONT_PACK_CONTROL_FRAMES)
-                       const struct frame *frame,
+                       struct frame *frame,
 #endif
 		       struct link_socket_info *to_link_socket_info,
 		       interval_t *wakeup);

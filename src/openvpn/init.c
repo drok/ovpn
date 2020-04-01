@@ -43,6 +43,7 @@
 #include "lladdr.h"
 #include "ping.h"
 #include "mstats.h"
+#include "socket.h"
 
 #include "memdbg.h"
 
@@ -3498,6 +3499,14 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
   if (c->mode == CM_P2P || c->mode == CM_TOP || c->mode == CM_CHILD_TCP)
     do_init_socket_2 (c);
 
+  if (c->mode == CM_P2P)
+    frame_init (&c->c2.frame,
+        c->c2.link_socket->info.proto,
+        c->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac ? 
+            hmac_ctx_size (c->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac) :
+            0
+    );
+
   /* initialize timers */
   if (c->mode == CM_P2P || child)
     do_init_timers (c, false);
@@ -3685,6 +3694,12 @@ ASSERT(dest->c2.tls_multi != NULL);
       /* locally override some link_socket_info fields */
       dest->c2.link_socket_info->lsa = &dest->c1.link_socket_addr;
       dest->c2.link_socket_info->connection_established = false;
+      frame_init (&dest->c2.frame,
+         dest->c2.link_socket_info->proto,
+         dest->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac ? 
+            hmac_ctx_size (dest->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac) :
+            0
+        );
     }
 }
 

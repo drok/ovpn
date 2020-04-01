@@ -169,11 +169,8 @@ bool reliable_ack_read (struct reliable_ack *ack,
  * @param rel The reliable structure storing sent packets.
  * @param ack The acknowledgment structure containing received
  *     acknowledgments.
- * @return zero if Path MTU is unchanged, or new Path MTU if non-zero
- * @li True, if this purge caused Path MTU discovery to complete.
- * @li False, if Path MTU discovery is still active.
  */
-int reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack,
+void reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack,
                          struct frame *frame);
 
 /**
@@ -189,7 +186,7 @@ int reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack,
 bool
 reliable_send_lost (struct send_reliable *rel,
                     struct buffer *buf,
-                    const struct frame *frame);
+                    struct frame *frame);
 
 /** @} name Functions for processing incoming acknowledgments */
 
@@ -490,7 +487,7 @@ bool reliable_mark_active_outgoing (struct send_reliable *rel,
  * @li False, if there are no active entries, or the active entries
  *     are not yet ready for resending.
  */
-bool reliable_can_send (struct send_reliable *rel, const struct frame *frame);
+bool reliable_can_send (struct send_reliable *rel, struct frame *frame);
 
 /**
  * Get the next packet to send to the remote peer.
