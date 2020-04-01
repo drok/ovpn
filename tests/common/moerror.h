@@ -39,7 +39,7 @@
     } \
   }
 
-#define ASSERT(x)  mock_assert((int)(x), #x, __FILE__, __LINE__)
+#define ASSERT(x)  mock_assert(!!(x), #x, __FILE__, __LINE__)
 #define static_assert(expr, diagnostic) assert_true( (expr) && (diagnostic))
 #define IS_INITIALIZED(x) ((x)->is_init)
 #else
