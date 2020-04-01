@@ -383,7 +383,7 @@ reliable_send_lost (struct send_reliable *rel, struct buffer *buf,
           /* In this version of openvpn, only probes can be lost. */
           ASSERT (e->active == REL_PMTUD_PROBE);
           done = plpmtud_lostprobe (&rel->pmtud_state, e->packet_id,
-                            buf->len + buf->offset + CONTROL_FRAME_OVERHEAD(frame));
+                 buf->len + LINK_ENCAPSULATION_OVERHEAD(frame));
           buf_init (buf, TUN_LINK_DELTA(frame));
           /* only ACKED buffers can be used as PROBE, revert to ack
            when lost, so they can be reused for another probe */
@@ -413,8 +413,14 @@ reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack,
               if (e->active == REL_PMTUD_PROBE)
                 {
 //                  ASSERT (e->buf.offset == 0 && "Frame headroom calculation is exact");
+                  /* e->buf does not contain the auth data added by the auth layer in
+                   * write_control_auth(), but contains the packet_id added by
+                   * the reliable layer in reliable_mark_active_outgoing().
+                   * compensate by adding to the acked size the IP, UDP and AUTH
+                   * layer bytes, but not the packet_id
+                   */
                   ret = plpmtud_ack(&rel->pmtud_state, e->packet_id,
-                      e->buf.len + e->buf.offset + CONTROL_FRAME_OVERHEAD(frame));
+                                    e->buf.len + CONTROL_FRAME_AUTH_ENCAPSULATION(f));
                 }
 	      dmsg (D_REL_DEBUG,
 		   "ACK received for pid %s" packet_id_format ", deleting from send buffer",
@@ -653,8 +659,7 @@ reliable_can_send (struct send_reliable *rel, const struct frame *frame)
         {
           if (e->next_try != 0 && now >= e->next_try)
             {
-                if (!plpmtud_lostprobe(&rel->pmtud_state, e->packet_id,
-                                  e->buf.len + CONTROL_FRAME_OVERHEAD(frame)))
+                if (!plpmtud_lostprobe(&rel->pmtud_state, e->packet_id, e->buf.len))
                   {
                     /* Discovery not done, can send another probe right away */
                     ++n_active;

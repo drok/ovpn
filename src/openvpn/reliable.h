@@ -58,11 +58,6 @@
 #define RELIABLE_N_SEND_BUFFERS  4
 #define RELIABLE_N_REC_BUFFERS   8
 
-#define P_OPCODE_LEN                   1
-#define ACK_SIZE(n) (sizeof (uint8_t) + ((n) ? SID_SIZE : 0) + sizeof (packet_id_type) * (n))
-
-// #define CONTROL_FRAME_OVERHEAD(f)  (P_OPCODE_LEN +  SID_SIZE + ACK_SIZE(0))
-#define CONTROL_FRAME_OVERHEAD(f) EXTRA_FRAME(f)
 
 
 
