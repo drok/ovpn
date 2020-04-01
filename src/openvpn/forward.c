@@ -503,7 +503,7 @@ encrypt_sign (struct context *c, bool comp_frag)
   if (c->c2.tls_multi)
     {
       tls_post_encrypt (c->c2.tls_multi, &c->c2.buf);
-      ASSERT (buf_reverse_capacity (&c->c2.buf) == 0 &&
+      ASSERT (buf_reverse_capacity (&c->c2.buf) <= frame_get_data_padding_max(&c->c2.frame) &&
               "No excess buffer headroom was allocated for TUN->LINK data");
     }
 #endif
@@ -949,7 +949,9 @@ read_incoming_tun (struct context *c)
 #else
   bool success = buf_init (&c->c2.buf, frame_get_data_comp_headroom (&c->c2.frame));
   ASSERT (success && "tun receive buffer initialization succeeded");
-  ASSERT (BCAP (&c->c2.buf) == TUN_RECV_BUFSIZE_STARTUP &&
+  size_t replay = frame_get_data_comp_overhead(&c->c2.frame, TUN_RECV_BUFSIZE_STARTUP);
+  replay -= frame_get_data_comp_headroom(&c->c2.frame);
+  ASSERT (BCAP (&c->c2.buf) == TUN_RECV_BUFSIZE_STARTUP + replay &&
           "Max tun read is exactly the expected, tun MTU");
   c->c2.buf.len = read_tun (c->c1.tuntap, BPTR (&c->c2.buf), BCAP (&c->c2.buf));
 #endif

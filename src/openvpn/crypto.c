@@ -153,11 +153,11 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
 
 	  /* Buffer overflow check */
 #if defined(ASSERT_ON_WORKAROUNDS)
-          ASSERT (frame_get_data_alignment(frame, 0) == cipher_ctx_block_size(ctx->cipher));
-          ASSERT (buf_safe (&work, buf->len + frame_get_data_alignment(frame, buf->len)) &&
+          ASSERT (frame_get_data_padding(frame, 0) == cipher_ctx_block_size(ctx->cipher));
+          ASSERT (buf_safe (&work, buf->len + frame_get_data_padding(frame, buf->len)) &&
                   "Work buffer has enough room for plaintext, IV and ciphertext padding");
 #else
-	  if (!buf_safe (&work, buf->len + frame_get_data_alignment(frame, buf->len)))
+	  if (!buf_safe (&work, buf->len + frame_get_data_padding(frame, buf->len)))
 	    {
 	      msg (D_CRYPT_ERRORS, "ENCRYPT: buffer size error, bc=%d bo=%d bl=%d wc=%d wo=%d wl=%d cbs=%d",
 		   buf->capacity,
@@ -410,8 +410,7 @@ crypto_get_headroom(const struct key_type* kt,
   size_t iv_len = (cipher_defined && use_iv) ? cipher_kt_iv_size (kt->cipher) : 0;
 
   return iv_len +
-	 kt->hmac_length +
-         P_OPCODE_LEN;
+	 kt->hmac_length;
 }
 
 size_t

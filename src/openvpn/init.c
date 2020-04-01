@@ -2447,7 +2447,7 @@ init_context_buffers (const struct frame *frame)
   /* FIXME: These need to resizeable, new size auto-detected on read()
    */
   b->read_link_buf = alloc_buf (LINK_RECV_BUFSIZE_STARTUP(frame));
-  b->read_tun_buf = alloc_buf (TUN_RECV_BUFSIZE_STARTUP);
+  b->read_tun_buf = alloc_buf (ENCRYPTION_BUFSIZE (frame, TUN_RECV_BUFSIZE_STARTUP));
 
   b->aux_buf = alloc_buf (LINK_AUX_BUFSIZE (frame));
 
@@ -2456,7 +2456,7 @@ init_context_buffers (const struct frame *frame)
    * and also when link receives a larger datagram than LINK_RECV_BUFSIZE_STARTUP
    * then also the link
    */
-  b->encrypt_buf = alloc_buf (ENCRYPTION_BUFSIZE (frame, BCAP(&b->read_tun_buf)));
+  b->encrypt_buf = alloc_buf (BCAP(&b->read_tun_buf));
   b->decrypt_buf = alloc_buf (DECRYPTION_BUFSIZE (frame, BCAP(&b->read_link_buf)));
 #endif
 
