@@ -946,7 +946,7 @@ read_incoming_tun (struct context *c)
 #ifdef TUN_PASS_BUFFER
   read_tun_buffered (c->c1.tuntap, &c->c2.buf, MAX_RW_SIZE_TUN (&c->c2.frame));
 #else
-  bool success = buf_init (&c->c2.buf, frame_get_data_encapsulation (&c->c2.frame));
+  bool success = buf_init (&c->c2.buf, frame_get_data_headroom (&c->c2.frame));
   ASSERT (success && "tun receive buffer initialization succeeded");
   ASSERT (buf_safe (&c->c2.buf, MAX_RW_SIZE_TUN (&c->c2.frame)));
   c->c2.buf.len = read_tun (c->c1.tuntap, BPTR (&c->c2.buf), MAX_RW_SIZE_TUN (&c->c2.frame));

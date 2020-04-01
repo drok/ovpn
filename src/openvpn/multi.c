@@ -3097,7 +3097,7 @@ gremlin_flood_clients (struct multi_context *m)
       struct packet_flood_parms parm = get_packet_flood_parms (level);
       int i;
 
-      bool success = buf_init (&buf, frame_get_data_encapsulation (&m->top.c2.frame));
+      bool success = buf_init (&buf, frame_get_data_headroom (&m->top.c2.frame));
       ASSERT (success && "gremlin flood buffer initialization succeeded");
       parm.packet_size = min_int (parm.packet_size, MAX_RW_SIZE_TUN (&m->top.c2.frame));
 

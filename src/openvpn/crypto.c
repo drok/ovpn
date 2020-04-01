@@ -139,7 +139,7 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
 	    }
 
 	  /* initialize work buffer with DATA_ENCAPSULATION bytes of prepend capacity */
-	  ASSERT (buf_init (&work, frame_get_data_encapsulation (frame)));
+	  ASSERT (buf_init (&work, frame_get_data_headroom (frame)));
 
 	  /* set the IV pseudo-randomly */
 	  if (opt->flags & CO_USE_IV)
@@ -426,14 +426,28 @@ crypto_adjust_frame_parameters(struct frame *frame,
 }
 
 size_t
+crypto_get_headroom(const struct key_type* kt,
+                    bool cipher_defined,
+                    bool use_iv)
+{
+
+  size_t iv_len = (cipher_defined && use_iv) ? cipher_kt_iv_size (kt->cipher) : 0;
+
+  return iv_len +
+	 kt->hmac_length;
+}
+
+size_t
 crypto_get_overhead(const struct key_type* kt,
                     bool cipher_defined,
                     bool use_iv,
-                    bool packet_id)
+                    bool packet_id,
+                    bool packet_id_long_form)
 {
-  return (packet_id ? packet_id_size (cfb_ofb_mode(kt)) : 0) +
-	 ((cipher_defined && use_iv) ? cipher_kt_iv_size (kt->cipher) : 0) +
-	 kt->hmac_length;
+  size_t packet_id_len  = packet_id ? packet_id_size (packet_id_long_form || cfb_ofb_mode(kt)) : 0;
+
+  return crypto_get_headroom(kt, cipher_defined, use_iv) +
+	 packet_id_len;
 }
 
 size_t

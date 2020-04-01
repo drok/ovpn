@@ -3493,10 +3493,14 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
           c->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac ? 
               hmac_ctx_size (c->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac) :
               0,
+          crypto_get_headroom(&c->c1.ks.key_type,
+                               c->options.ciphername_defined,
+                               c->options.use_iv),
           crypto_get_overhead(&c->c1.ks.key_type,
                                c->options.ciphername_defined,
                                c->options.use_iv,
-                               c->options.replay),
+                               c->options.replay,
+                               !!c->c2.crypto_options.flags & CO_PACKET_ID_LONG_FORM),
           crypto_get_alignment(&c->c1.ks.key_type,
                                c->options.ciphername_defined)
       );
@@ -3695,10 +3699,14 @@ ASSERT(dest->c2.tls_multi != NULL);
          dest->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac ? 
             hmac_ctx_size (dest->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac) :
             0,
+         crypto_get_headroom(&dest->c1.ks.key_type,
+                              dest->options.ciphername_defined,
+                              dest->options.use_iv),
          crypto_get_overhead(&dest->c1.ks.key_type,
                               dest->options.ciphername_defined,
                               dest->options.use_iv,
-                              dest->options.replay),
+                              dest->options.replay,
+                              !!dest->c2.crypto_options.flags & CO_PACKET_ID_LONG_FORM),
          crypto_get_alignment(&dest->c1.ks.key_type,
                               dest->options.ciphername_defined)
         );
@@ -3796,6 +3804,22 @@ test_crypto_thread (void *arg)
   do_init_crypto_static (c, 0);
 
   frame_finalize_options (c, options);
+  frame_init (&c->c2.frame,
+    c->c2.link_socket ? c->c2.link_socket->info.proto : PROTO_NONE,
+    c->c2.tls_multi && c->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac ? 
+      hmac_ctx_size (c->c2.tls_multi->opt.tls_auth.key_ctx_bi->encrypt.hmac) :
+      0,
+      crypto_get_headroom(&c->c1.ks.key_type,
+                           c->options.ciphername_defined,
+                           c->options.use_iv),
+      crypto_get_overhead(&c->c1.ks.key_type,
+                           c->options.ciphername_defined,
+                           c->options.use_iv,
+                           c->options.replay,
+                           !!c->c2.crypto_options.flags & CO_PACKET_ID_LONG_FORM),
+      crypto_get_alignment(&c->c1.ks.key_type,
+                           c->options.ciphername_defined)
+  );
 
   test_crypto (&c->c2.crypto_options, &c->c2.frame);
 
