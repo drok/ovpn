@@ -692,7 +692,9 @@ bool string_defined_equal (const char *s1, const char *s2);
 
 const char *options_string_version (const char* s, struct gc_arena *gc);
 
+struct quirks;
 char *options_string (const struct options *o,
+                      const struct quirks *bugfixes,
 		      const struct frame *frame,
 		      struct tuntap *tt,
 		      bool remote,

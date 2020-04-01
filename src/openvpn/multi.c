@@ -3093,13 +3093,13 @@ gremlin_flood_clients (struct multi_context *m)
   if (level)
     {
       struct gc_arena gc = gc_new ();
-      struct buffer buf = alloc_buf_gc (ENCRYPTION_BUFSIZE(&m->top.c2.frame, LINK_RECV_BUFSIZE_STARTUP), &gc);
+      struct buffer buf = alloc_buf_gc (frame_get_data_comp_payload_room(&m->top.c2.frame), &gc);
       struct packet_flood_parms parm = get_packet_flood_parms (level);
       int i;
 
       bool success = buf_init (&buf, frame_get_data_headroom (&m->top.c2.frame));
       ASSERT (success && "gremlin flood buffer initialization succeeded");
-      parm.packet_size = min_int (parm.packet_size, LINK_RECV_BUFSIZE_STARTUP);
+      parm.packet_size = min_int (parm.packet_size, BCAP(&buf));
 
       msg (D_GREMLIN, "GREMLIN_FLOOD_CLIENTS: flooding clients with %d packets of size %d",
 	   parm.n_packets,

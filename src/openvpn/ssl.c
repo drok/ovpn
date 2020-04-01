@@ -757,15 +757,15 @@ key_state_init (struct tls_session *session,
   ks->plaintext_write_buf = alloc_buf (TLS_CHANNEL_BUF_SIZE);
 #if defined(DONT_PACK_CONTROL_FRAMES)
   ks->ack_write_buf = alloc_buf (BUF_SIZE (&session->opt->frame));
-  reliable_send_init (ks->send_reliable, frame_get_bufsize (frame),
+  reliable_send_init (ks->send_reliable, frame_get_link_bufsize (frame),
 		 frame_get_control_encapsulation(frame, CONTROL_SEND_ACK_MAX));
   reliable_rec_init (ks->rec_reliable, LINK_RECV_BUFSIZE_STARTUP,
 		 FRAME_HEADROOM (&session->opt->frame));
 #else
   ks->ack_write_buf = alloc_buf (frame_get_control_encapsulation (frame, RELIABLE_ACK_SIZE));
-  reliable_send_init (ks->send_reliable, frame_get_bufsize (frame),
+  reliable_send_init (ks->send_reliable, frame_get_link_bufsize (frame),
 		 CONTROL_HEADROOM(frame, CONTROL_SEND_ACK_MAX));
-  reliable_rec_init (ks->rec_reliable, LINK_RECV_BUFSIZE_STARTUP);
+  reliable_rec_init (ks->rec_reliable, LINK_RECV_BUFSIZE_STARTUP(frame));
 
   /* Tell peer what bugfixes I have implemented
    * The packet_id in the initial HARD_RESET = peer's bugfix_map 

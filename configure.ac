@@ -1227,7 +1227,7 @@ AM_CONDITIONAL([IMPLEMENTED_mtu_2_0],
 AM_CONDITIONAL([IMPLEMENTED_mtu_2_4],
     [test -f $(dirname "$srcdir/$ac_unique_file")/mtu.c &&
     ${GREP} '^frame_init_mssfix' $(dirname "$srcdir/$ac_unique_file")/mtu.c])
-AM_CONDITIONAL([IMPLEMENTED_mtu2], [false])
+AM_CONDITIONAL([IMPLEMENTED_mtu2], [true])
 # #################### End Feature Implementations ############################
 
 # ####################### Feature Unit Tests ##################################

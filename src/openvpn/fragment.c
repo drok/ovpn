@@ -41,11 +41,11 @@
 #define FRAG_ERR(s) { errmsg = s; goto error; }
 
 static void
-fragment_list_buf_init (struct fragment_list *list)
+fragment_list_buf_init (struct fragment_list *list, const struct frame *frame)
 {
   int i;
   for (i = 0; i < N_FRAG_BUF; ++i)
-    list->fragments[i].buf = alloc_buf (LINK_RECV_BUFSIZE_STARTUP);
+    list->fragments[i].buf = alloc_buf (LINK_RECV_BUFSIZE_STARTUP(frame));
 }
 
 static void
@@ -107,6 +107,19 @@ fragment_init (struct frame *frame)
   return ret;
 }
 
+size_t
+fragment_get_headroom(bool config)
+{
+  return config ? sizeof(fragment_header_type) : 0;
+}
+
+size_t
+fragment_get_overhead(bool config, size_t datalen)
+{
+  (void) sizeof(datalen);
+  return fragment_get_headroom(config);
+}
+
 void
 fragment_free (struct fragment_master *f)
 {
@@ -119,7 +132,7 @@ fragment_free (struct fragment_master *f)
 void
 fragment_frame_init (struct fragment_master *f, const struct frame *frame)
 {
-  fragment_list_buf_init (&f->incoming);
+  fragment_list_buf_init (&f->incoming, frame);
   f->outgoing = alloc_buf (OBSOLETE_BUFSIZE(frame));
   f->outgoing_return = alloc_buf (OBSOLETE_BUFSIZE(frame));
 }
@@ -348,19 +361,19 @@ fragment_outgoing (struct fragment_master *f, struct buffer *buf,
 	msg (D_FRAG_ERRORS, "FRAG: outgoing buffer is not empty, len=[%d,%d]",
 	     buf->len, f->outgoing.len);
 #endif
-      if (buf->len > PAYLOAD_SIZE_DYNAMIC(frame)) /* should we fragment? */
+      if (buf->len > frame_get_data_comp_payload_room(frame)) /* should we fragment? */
 	{
 	  /*
 	   * Send the datagram as a series of 2 or more fragments.
 	   */
-	  f->outgoing_frag_size = optimal_fragment_size (buf->len, PAYLOAD_SIZE_DYNAMIC(frame));
+	  f->outgoing_frag_size = optimal_fragment_size (buf->len, frame_get_data_comp_payload_room(frame));
 #if defined(ASSERT_ON_WORKAROUNDS)
           ASSERT(buf->len <= f->outgoing_frag_size * MAX_FRAGS);
 #else
 	  if (buf->len > f->outgoing_frag_size * MAX_FRAGS)
 	    FRAG_ERR ("too many fragments would be required to send datagram");
 #endif
-	  ASSERT (buf_init (&f->outgoing, FRAME_HEADROOM (frame)));
+	  ASSERT (buf_init (&f->outgoing, frame_get_data_comp_headroom (frame)));
 	  ASSERT (buf_copy (&f->outgoing, buf));
 	  f->outgoing_seq_id = modulo_add (f->outgoing_seq_id, 1, N_SEQ_ID);
 	  f->outgoing_frag_id = 0;

@@ -2848,14 +2848,16 @@ pre_pull_restore (struct options *o)
  *
  * --dev tun|tap [unit number need not match]
  * --dev-type tun|tap
- * --link-mtu
+ * --link-mtu (deprecated, UNRELIABLE_RELIABLE_V2)
  * --udp-mtu
- * --tun-mtu
- * --proto udp
+ * --tun-mtu (deprecated, UNRELIABLE_RELIABLE_V2)
+ * --proto udp (deprecated, UNRELIABLE_RELIABLE_V2)
  * --proto tcp-client [matched with --proto tcp-server
  *                     on the other end of the connection]
+ *                    (deprecated, UNRELIABLE_RELIABLE_V2)
  * --proto tcp-server [matched with --proto tcp-client on
  *                     the other end of the connection]
+ *                    (deprecated, UNRELIABLE_RELIABLE_V2)
  * --tun-ipv6
  * --ifconfig x y [matched with --ifconfig y x on
  *                 the other end of the connection]
@@ -2883,6 +2885,7 @@ pre_pull_restore (struct options *o)
 
 char *
 options_string (const struct options *o,
+                const struct quirks *bugfixes,
 		const struct frame *frame,
 		struct tuntap *tt,
 		bool remote,
@@ -2898,9 +2901,15 @@ options_string (const struct options *o,
    */
 
   buf_printf (&out, ",dev-type %s", dev_type_string (o->dev, o->dev_type));
-  buf_printf (&out, ",link-mtu %d", EXPANDED_SIZE (frame));
-  buf_printf (&out, ",tun-mtu %d", PAYLOAD_SIZE (frame));
-  buf_printf (&out, ",proto %s", proto2ascii (proto_remote (o->ce.proto, remote), true));
+
+#if defined (UNRELIABLE_RELIABLE_V2)
+  WORKAROUND(bugfixes, UNRELIABLE_RELIABLE)
+    {
+      buf_printf (&out, ",link-mtu %d", frame_get_link_mtu (frame));
+      buf_printf (&out, ",tun-mtu %d", frame_get_data_comp_payload_room (frame));
+      buf_printf (&out, ",proto %s", proto2ascii (proto_remote (o->ce.proto, remote), true));
+    }
+#endif
 
   /* send tun_ipv6 only in peer2peer mode - in client/server mode, it
    * is usually pushed by the server, triggering a non-helpful warning

@@ -669,7 +669,7 @@ read_incoming_link (struct context *c)
 
   status = link_socket_read (c->c2.link_socket,
 			     &c->c2.buf,
-			     MAX_RW_SIZE_LINK (&c->c2.frame),
+			     BCAP(&c->c2.buf),
 			     &c->c2.from);
 
   if (socket_connection_reset (c->c2.link_socket, status))
@@ -946,12 +946,13 @@ read_incoming_tun (struct context *c)
 
   c->c2.buf = c->c2.buffers->read_tun_buf;
 #ifdef TUN_PASS_BUFFER
-  read_tun_buffered (c->c1.tuntap, &c->c2.buf, MAX_RW_SIZE_TUN (&c->c2.frame));
+  read_tun_buffered (c->c1.tuntap, &c->c2.buf, BCAP (&c->c2.buf));
 #else
-  bool success = buf_init (&c->c2.buf, frame_get_data_headroom (&c->c2.frame));
+  bool success = buf_init (&c->c2.buf, frame_get_data_comp_headroom (&c->c2.frame));
   ASSERT (success && "tun receive buffer initialization succeeded");
-  ASSERT (buf_safe (&c->c2.buf, MAX_RW_SIZE_TUN (&c->c2.frame)));
-  c->c2.buf.len = read_tun (c->c1.tuntap, BPTR (&c->c2.buf), MAX_RW_SIZE_TUN (&c->c2.frame));
+  ASSERT (BCAP (&c->c2.buf) == TUN_RECV_BUFSIZE_STARTUP &&
+          "Max tun read is exactly the expected, tun MTU");
+  c->c2.buf.len = read_tun (c->c1.tuntap, BPTR (&c->c2.buf), BCAP (&c->c2.buf));
 #endif
 
 #ifdef PACKET_TRUNCATION_CHECK
@@ -1327,7 +1328,9 @@ process_outgoing_tun (struct context *c)
    */
   process_ip_header (c, PIP_MSSFIX|PIPV4_EXTRACT_DHCP_ROUTER|PIPV4_CLIENT_NAT|PIPV4_OUTGOING, &c->c2.to_tun);
 
-  if (c->c2.to_tun.len <= MAX_RW_SIZE_TUN (&c->c2.frame))
+#if 0
+  if (c->c2.to_tun.len <= frame_get_payload_comp_room(&c->c2.frame))
+#endif
     {
       /*
        * Write to TUN/TAP device.
@@ -1375,6 +1378,7 @@ process_outgoing_tun (struct context *c)
 	  register_activity (c, size);
 	}
     }
+#if 0
   else
     {
       /*
@@ -1385,6 +1389,7 @@ process_outgoing_tun (struct context *c)
 	   c->c2.to_tun.len,
 	   MAX_RW_SIZE_TUN (&c->c2.frame));
     }
+#endif
 
   buf_reset (&c->c2.to_tun);
 

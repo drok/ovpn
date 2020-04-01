@@ -261,13 +261,13 @@ void warn_on_use_of_common_subnets (void);
 /*
  * Inline functions
  */
-
+#if 0
 static inline void
 tun_adjust_frame_parameters (struct frame* frame, int size)
 {
   frame_add_to_extra_tun (frame, size);
 }
-
+#endif
 /*
  * Should ifconfig be called before or after
  * tun dev open?

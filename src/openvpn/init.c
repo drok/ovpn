@@ -1448,7 +1448,7 @@ do_open_tun (struct context *c)
       if (!c->options.ifconfig_noexec
 	  && ifconfig_order () == IFCONFIG_AFTER_TUN_OPEN)
 	{
-	  do_ifconfig (c->c1.tuntap, c->c1.tuntap->actual_name, TUN_MTU_SIZE (&c->c2.frame), c->c2.es);
+	  do_ifconfig (c->c1.tuntap, c->c1.tuntap->actual_name, TUN_RECV_BUFSIZE_STARTUP, c->c2.es);
 	}
 
       /* run the up script */
@@ -1457,7 +1457,7 @@ do_open_tun (struct context *c)
 		   OPENVPN_PLUGIN_UP,
 		   c->c1.tuntap->actual_name,
 		   dev_type_string (c->options.dev, c->options.dev_type),
-		   TUN_MTU_SIZE (&c->c2.frame),
+		   TUN_RECV_BUFSIZE_STARTUP,
 		   print_in_addr_t (c->c1.tuntap->local, IA_EMPTY_IF_UNDEF, &gc),
 		   print_in_addr_t (c->c1.tuntap->remote_netmask, IA_EMPTY_IF_UNDEF, &gc),
 		   "init",
@@ -1493,7 +1493,7 @@ do_open_tun (struct context *c)
 		     OPENVPN_PLUGIN_UP,
 		     c->c1.tuntap->actual_name,
 		     dev_type_string (c->options.dev, c->options.dev_type),
-		     TUN_MTU_SIZE (&c->c2.frame),
+		     TUN_RECV_BUFSIZE_STARTUP,
 		     print_in_addr_t (c->c1.tuntap->local, IA_EMPTY_IF_UNDEF, &gc),
 		     print_in_addr_t (c->c1.tuntap->remote_netmask, IA_EMPTY_IF_UNDEF, &gc),
 		     "restart",
@@ -1552,7 +1552,7 @@ do_close_tun (struct context *c, bool force)
                            OPENVPN_PLUGIN_ROUTE_PREDOWN,
                            tuntap_actual,
                            NULL,
-                           TUN_MTU_SIZE (&c->c2.frame),
+                           TUN_RECV_BUFSIZE_STARTUP,
                            print_in_addr_t (local, IA_EMPTY_IF_UNDEF, &gc),
                            print_in_addr_t (remote_netmask, IA_EMPTY_IF_UNDEF, &gc),
                            "init",
@@ -1576,7 +1576,7 @@ do_close_tun (struct context *c, bool force)
 		       OPENVPN_PLUGIN_DOWN,
 		       tuntap_actual,
 		       NULL,
-		       TUN_MTU_SIZE (&c->c2.frame),
+		       TUN_RECV_BUFSIZE_STARTUP,
 		       print_in_addr_t (local, IA_EMPTY_IF_UNDEF, &gc),
 		       print_in_addr_t (remote_netmask, IA_EMPTY_IF_UNDEF, &gc),
 		       "init",
@@ -1598,7 +1598,7 @@ do_close_tun (struct context *c, bool force)
 			 OPENVPN_PLUGIN_DOWN,
 			 tuntap_actual,
 			 NULL,
-			 TUN_MTU_SIZE (&c->c2.frame),
+			 TUN_RECV_BUFSIZE_STARTUP,
 			 print_in_addr_t (local, IA_EMPTY_IF_UNDEF, &gc),
 			 print_in_addr_t (remote_netmask, IA_EMPTY_IF_UNDEF, &gc),
 			 "restart",
@@ -1880,6 +1880,7 @@ do_startup_pause (struct context *c)
     do_hold (NULL); /* do management hold on first context initialization */
 }
 
+#if 0
 /*
  * Finalize MTU parameters based on command line or config file options.
  */
@@ -1908,6 +1909,7 @@ frame_finalize_options (struct context *c, const struct options *o)
 		  o->ce.tun_mtu_defined,
 		  o->ce.tun_mtu);
 }
+#endif
 
 /*
  * Free a key schedule, including OpenSSL components.
@@ -2330,6 +2332,7 @@ do_init_crypto (struct context *c, const unsigned int flags)
 static void
 do_init_frame (struct context *c)
 {
+#if 0
 #ifdef ENABLE_LZO
   /*
    * Initialize LZO compression library.
@@ -2384,6 +2387,7 @@ do_init_frame (struct context *c)
    * make sure values are rational, etc.
    */
   frame_finalize_options (c, NULL);
+#endif
 
 #ifdef ENABLE_FRAGMENT
   /*
@@ -2397,6 +2401,12 @@ do_init_frame (struct context *c)
 
   if (c->mode == CM_TOP)
     frame_init_crypto (&c->c2.frame,
+#ifdef ENABLE_LZO
+        lzo_get_headroom(!!(c->options.lzo & LZO_SELECTED)),
+#endif
+#ifdef ENABLE_FRAGMENT
+        fragment_get_headroom(!!c->options.ce.fragment),
+#endif
         crypto_get_headroom(&c->c1.ks.key_type,
                              c->options.ciphername_defined,
                              c->options.use_iv),
@@ -2536,8 +2546,8 @@ init_context_buffers (const struct frame *frame)
 
   /* FIXME: These need to resizeable, new size auto-detected on read()
    */
-  b->read_link_buf = alloc_buf (LINK_RECV_BUFSIZE_STARTUP);
-  b->read_tun_buf = alloc_buf (LINK_RECV_BUFSIZE_STARTUP);
+  b->read_link_buf = alloc_buf (LINK_RECV_BUFSIZE_STARTUP(frame));
+  b->read_tun_buf = alloc_buf (TUN_RECV_BUFSIZE_STARTUP);
 
   b->aux_buf = alloc_buf (LINK_AUX_BUFSIZE (frame));
 
@@ -2551,8 +2561,8 @@ init_context_buffers (const struct frame *frame)
 #endif
 
 #ifdef ENABLE_LZO
-  b->lzo_compress_buf = alloc_buf (BCAP(&b->read_tun_buf) + LZO_PREFIX_LEN);
-  b->lzo_decompress_buf = alloc_buf (BCAP(&b->read_link_buf) - LZO_PREFIX_LEN);
+  b->lzo_compress_buf = alloc_buf (LZO_COMPRESSION_BUFSIZE(frame, BCAP(&b->read_tun_buf)));
+  b->lzo_decompress_buf = alloc_buf (LZO_DECOMPRESSION_BUFSIZE(frame, BCAP(&b->read_link_buf)));
 #endif
 
   return b;
@@ -2714,9 +2724,9 @@ do_compute_occ_strings (struct context *c)
   struct gc_arena gc = gc_new ();
 
   c->c2.options_string_local =
-    options_string (&c->options, &c->c2.frame, c->c1.tuntap, false, &gc);
+    options_string (&c->options, &c->c2.bugfixes, &c->c2.frame, c->c1.tuntap, false, &gc);
   c->c2.options_string_remote =
-    options_string (&c->options, &c->c2.frame, c->c1.tuntap, true, &gc);
+    options_string (&c->options, &c->c2.bugfixes, &c->c2.frame, c->c1.tuntap, true, &gc);
 
   msg (D_SHOW_OCC, "Local Options String: '%s'", c->c2.options_string_local);
   msg (D_SHOW_OCC, "Expected Remote Options String: '%s'",
@@ -3504,6 +3514,13 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
   if (c->mode == CM_P2P)
     {
       frame_init_crypto (&c->c2.frame,
+#ifdef ENABLE_LZO
+          lzo_get_headroom(!!(c->options.lzo & LZO_SELECTED)),
+#endif
+#ifdef ENABLE_LZO
+          fragment_get_headroom(!!c->options.ce.fragment),
+#endif
+                         
           crypto_get_headroom(&c->c1.ks.key_type,
                                c->options.ciphername_defined,
                                c->options.use_iv),
@@ -3711,6 +3728,12 @@ ASSERT(dest->c2.tls_multi != NULL);
       dest->c2.link_socket_info->lsa = &dest->c1.link_socket_addr;
       dest->c2.link_socket_info->connection_established = false;
       frame_init_crypto (&dest->c2.frame,
+#ifdef ENABLE_LZO
+         lzo_get_headroom(!!(dest->options.lzo & LZO_SELECTED)),
+#endif
+#ifdef ENABLE_FRAGMENT
+         fragment_get_headroom(!!dest->options.ce.fragment),
+#endif
          crypto_get_headroom(&dest->c1.ks.key_type,
                               dest->options.ciphername_defined,
                               dest->options.use_iv),
@@ -3821,8 +3844,16 @@ test_crypto_thread (void *arg)
   context_init_1 (c);
   do_init_crypto_static (c, 0);
 
+#if 0
   frame_finalize_options (c, options);
+#endif
   frame_init_crypto (&c->c2.frame,
+#ifdef ENABLE_LZO
+      lzo_get_headroom(!!(c->options.lzo & LZO_SELECTED)),
+#endif
+#ifdef ENABLE_FRAGMENT
+      fragment_get_headroom(!!c->options.ce.fragment),
+#endif
       crypto_get_headroom(&c->c1.ks.key_type,
                            c->options.ciphername_defined,
                            c->options.use_iv),
