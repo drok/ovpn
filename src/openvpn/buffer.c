@@ -76,6 +76,7 @@ alloc_buf (size_t size)
   buf.data = calloc (1, size);
 #endif
   check_malloc_return(buf.data);
+  dmsg (2, "Allocated a buffer with size %zd @%p", size, buf.data);
 #ifdef BUF_INIT_TRACKING
   buf.debug_file = NULL;
   buf.debug_line = 0;
