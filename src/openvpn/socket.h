@@ -200,6 +200,7 @@ struct link_socket
   int connect_retry_seconds;
   int connect_timeout;
   int connect_retry_max;
+  /* FIXME: Remove mtu_discover_type */
   int mtu_discover_type;
 
   struct socket_buffer_size socket_buffer_sizes;

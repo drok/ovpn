@@ -608,6 +608,7 @@ init_static (void)
 #endif
 
   time_init ();
+  srand (now); /* pseudorandom data used to fill MTU probe packets */
 
 #ifdef ENABLE_CRYPTO
   init_ssl_lib ();
@@ -2402,6 +2403,8 @@ do_init_frame (struct context *c)
 #if defined(ENABLE_FRAGMENT) && defined(ENABLE_OCC)
   /*
    * MTU advisories
+   * FIXME: Remove this warning, and the mtu_test
+   * use fragment as pmtu ceiling in init call
    */
   if (c->options.ce.fragment && c->options.mtu_test)
     msg (M_WARN,
@@ -2591,6 +2594,7 @@ do_init_fragment (struct context *c)
 
 /*
  * Set the --mssfix option.
+ * FIXME: Remove mssfix?
  */
 static void
 do_init_mssfix (struct context *c)

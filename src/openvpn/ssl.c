@@ -2456,7 +2456,8 @@ tls_process (struct tls_multi *multi,
 		  ks->auth_deferred_expire = now + auth_deferred_expire_window (session->opt);
 
 		  /* null buffer */
-		  reliable_mark_active_outgoing (ks->send_reliable, buf, ks->initial_opcode);
+		  reliable_mark_active_outgoing (ks->send_reliable, buf, ks->initial_opcode, 
+                                           REL_ACTIVE, TUN_LINK_DELTA(frame));
 		  INCR_GENERATED;
 	      
 		  dmsg (D_TLS_DEBUG_MED, "STATE S_PRE_START");
@@ -2740,7 +2741,36 @@ tls_process (struct tls_multi *multi,
         int n_acks = ks->rec_ack->len;
 	    while ( (buf = reliable_get_buf_output_sequenced (ks->send_reliable)) != NULL)
             {
-		  int status = key_state_read_ciphertext (&ks->ks_ssl, buf, PAYLOAD_SIZE_DYNAMIC (&multi->opt.frame));
+                /* Send any pmtu probes before attempting to send TLS data */
+                if (reliable_mark_active_outgoing (ks->send_reliable, buf, P_CONTROL_V1,
+                                                   REL_PMTUD_PROBE, TUN_LINK_DELTA(frame)))
+                  {
+		    INCR_GENERATED;
+		    state_change = true; /* do Reliable > Link before returning */
+                    dmsg (D_TLS_DEBUG, "Outgoing Ciphertext -> Reliable");
+                    continue;
+                  }
+                  /* Pack Control frames to fill the link MTU.
+                   * This should cause initial negotiation to fail if tun-mtu
+                   * settings are too large on either server or client size.
+                   * The alternative is that negotiation succeeds with small(ish)
+                   * handshake packets, but the data channel fails to be useful
+                   * due to larger packets.
+                   * TODO: If the handshake can be accomplishes with 1 packet
+                   * (eg, very small server certificate), the handshake will
+                   * still use packets smaller than the data channel. In this case,
+                   * pad the first packet to link-mtu.
+                   */
+                  int reserve_frame_size = sizeof (packet_id_type) + SID_SIZE + 1;
+                  int acks_to_be_sent = MIN(n_acks, CONTROL_SEND_ACK_MAX);
+                  reserve_frame_size += reliable_ack_get_frame_extra(acks_to_be_sent);
+                  n_acks -= acks_to_be_sent;
+
+#if defined(DONT_PACK_CONTROL_FRAMES)
+#define TLS_FRAME (&multi->opt.frame)
+#else
+#define TLS_FRAME (frame)
+#endif
  
                   /* As client in S_GOT_KEY, we must send a turnaround barrier
                    * for the server to process our key-exchange ACK before our
@@ -2755,6 +2785,12 @@ tls_process (struct tls_multi *multi,
                    * the exchange ACK as aggregate. If we have nothing to send,
                    * a P_CONTROL with no data will do.
                    */
+ dmsg(D_TLS_ERRORS, "MTU parms key_state_read_ciphertext with maxsize=%d with reserve=%d n_acks=%d pid=%d",
+                  EXPANDED_SIZE_DYNAMIC (TLS_FRAME) - reserve_frame_size, reserve_frame_size, ks->rec_ack->len, ks->send_reliable->packet_id);
+ 
+		  int status = key_state_read_ciphertext (
+                    &ks->ks_ssl, buf,
+                    EXPANDED_SIZE_DYNAMIC (TLS_FRAME) - reserve_frame_size);
 
 		  if (status == -1)
 		    {
@@ -2764,7 +2800,8 @@ tls_process (struct tls_multi *multi,
 		    }
                   else if (status == 1 || ks->state == S_GOT_KEY)
 		    {
-		      reliable_mark_active_outgoing (ks->send_reliable, buf, P_CONTROL_V1);
+		      reliable_mark_active_outgoing (ks->send_reliable, buf, P_CONTROL_V1,
+                                               REL_ACTIVE, 0);
 		      INCR_GENERATED;
 		      state_change = true; /* do Reliable > Link before returning */
 		      dmsg (D_TLS_DEBUG, "Outgoing Ciphertext -> Reliable");

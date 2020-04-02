@@ -39,6 +39,7 @@
 #include "packet_id.h"
 #include "session_id.h"
 #include "mtu.h"
+#include "rfc4821.h"
 
 /** @addtogroup reliable
  *  @{ */
@@ -80,9 +81,14 @@ struct rec_reliable_entry
 
 struct send_reliable_entry
 {
-  bool active;
+#define REL_INACTIVE     0 /* never been sent */
+#define REL_ACKED        1 /* previously sent and acked */
+#define REL_ACTIVE       2 /* real packet in flight */
+#define REL_PMTUD_PROBE  3 /* probe packet in flight */
+  int active;
   interval_t timeout;
   time_t next_try;
+  struct timeval sent_time;
   packet_id_type packet_id;
   int opcode;
   struct buffer buf;
@@ -98,7 +104,28 @@ struct send_reliable
   interval_t initial_timeout;
   packet_id_type packet_id;
   int offset;
+  interval_t rtt;
   struct send_reliable_entry array[RELIABLE_N_SEND_BUFFERS];
+
+  /* Packetization Layer Path MTU discovery state */
+  /* FIXME: This does not belong here, but in the client's c2 context
+   * maybe inside c2.frame, but there are 2 sets of reliable buffers, one for
+   * each keystate[0,1]
+   * That also seems wrong, as there should be one packet_id sequence, regardless
+   * which keystate is active, thus one set of reliable buffers.
+   * Maybe the reliable structure should also live in c2.
+   * When the PMTU is updated, the buffers in the send_reliable need to be
+   * reallocated. Not just the active send_reliable set, but both sets??
+   * What happens the active keyset changes, and say, packets arrived in the order
+   * 
+   * pid=10[key1], pid=12[key2], pid=11[key1] ... are they handled in the correct order?
+   * ie, pids 10, 11, 12 with keys 1, 1, 2 respectively? If yes, and they should,
+   * then there should be one reliable struct under the context, not under the
+   * keyset.
+   * 
+   * Path MTU discovery should not need to be redone when keys get renegotiated.
+   */
+  struct plpmtud pmtud_state;
 };
 
 struct rec_reliable
@@ -138,8 +165,11 @@ bool reliable_ack_read (struct reliable_ack *ack,
  * @param rel The reliable structure storing sent packets.
  * @param ack The acknowledgment structure containing received
  *     acknowledgments.
+ * @return zero if Path MTU is unchanged, or new Path MTU if non-zero
+ * @li True, if this purge caused Path MTU discovery to complete.
+ * @li False, if Path MTU discovery is still active.
  */
-void reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack);
+int reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack);
 
 /** @} name Functions for processing incoming acknowledgments */
 
@@ -232,6 +262,9 @@ void reliable_ack_adjust_frame_parameters (struct frame* frame, int max);
 
 /* How many bytes will it take to transmit n acks in one frame? */
 int reliable_ack_get_frame_extra (int n_acks);
+
+/* Change the buffer size */
+void reliable_realloc (struct send_reliable *rel, int buf_size);
 
 /** @} name Functions for initialization and cleanup */
 
@@ -414,10 +447,22 @@ struct buffer *reliable_get_buf_output_sequenced (struct send_reliable *rel);
  *     reliable_get_buf_output_sequenced() into which the packet has been
  *     copied.
  * @param opcode The packet's opcode.
+ * @param activation Whether this packet will be a regular control packet
+ *              (REL_ACTIVE) or an MTU probe packet (REL_PMTUD_PROBE)
+ * @param overhead The amount of packetization overhead bytes: TUN_LINK_DELTA(frame)
+ * @return true if the packet was successfully marked, false if not marked.
  */
-void reliable_mark_active_outgoing (struct send_reliable *rel, struct buffer *buf, int opcode);
+bool reliable_mark_active_outgoing (struct send_reliable *rel,
+                                    struct buffer *buf,
+                                    int opcode,
+                                    int activation,
+                                    int overhead);
 
 /** @} name Functions for inserting outgoing packets */
+
+
+
+
 
 
 /**************************************************************************/
@@ -449,6 +494,7 @@ bool reliable_can_send (const struct send_reliable *rel);
  * @param rel The reliable structure to check.
  * @param opcode A pointer to an integer in which this function will
  *     store the opcode of the next packet to be sent.
+ * @param pmtud Path MTU discovery state
  *
  * @return A pointer to the buffer of the next entry to be sent, or
  *     NULL if there are no entries ready for (re)sending present in the
@@ -477,7 +523,6 @@ struct buffer *reliable_send (struct send_reliable *rel, int *opcode);
 void reliable_renumber (struct send_reliable *rel, int offset);
 
 /** @} name Functions for extracting outgoing packets */
-
 
 /**************************************************************************/
 /** @name Miscellaneous functions
