@@ -96,6 +96,10 @@ check_tls_dowork (struct context *c)
 
       const int tmp_status = tls_multi_process
 	(c->c2.tls_multi, &c->c2.to_link, &c->c2.to_link_addr,
+#if !defined(DONT_PACK_CONTROL_FRAMES)
+         &c->c2.frame,
+#endif
+
 	 get_link_socket_info (c), &wakeup);
   /*
    * Since this is called on a timer, to check if previously scheduled work
@@ -385,6 +389,7 @@ check_fragment_dowork (struct context *c)
   interval_t wakeup = BIG_TIMEOUT;
   struct link_socket_info *lsi = get_link_socket_info (c);
 
+#if EXTENDED_SOCKET_ERROR_CAPABILITY
   /* OS MTU Hint? */
   if (lsi->mtu_changed && c->c2.ipv4_tun)
     {
@@ -392,6 +397,7 @@ check_fragment_dowork (struct context *c)
 			     c->options.ce.proto);
       lsi->mtu_changed = false;
     }
+#endif
 
   fragment_housekeeping (c->c2.fragment, &wakeup);
   if (wakeup != BIG_TIMEOUT)
