@@ -368,19 +368,6 @@ bool reliable_ack_read_packet_id (struct buffer *buf, packet_id_type *pid);
 struct buffer *reliable_get_rec_buf (struct rec_reliable *rel);
 
 /**
- * Get the buffer of a free %reliable entry in which to store a
- *     outgoing packet.
- *
- * @param rel The reliable structure in which to search for a free
- *     entry.
- *
- * @return A pointer to a buffer of a free entry in the \a rel
- *     reliable structure.  If there are no free entries available, this
- *     function returns NULL.
- */
-struct buffer *reliable_get_send_buf (struct send_reliable *rel);
-
-/**
  * Mark the %reliable entry associated with the given buffer as active
  * incoming.
  *

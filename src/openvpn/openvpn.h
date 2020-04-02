@@ -305,6 +305,10 @@ struct context_2
   struct event_timeout inactivity_interval;
   int inactivity_bytes;
 
+  /* Path MTU Discovery Interval
+   */
+  struct event_timeout pmtud_interval;
+
 #ifdef ENABLE_OCC
   /* the option strings must match across peers */
   char *options_string_local;

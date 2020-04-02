@@ -671,6 +671,23 @@ create_socket_udp (const unsigned int flags)
 #endif
     }
 #endif
+
+  if (sd != -1)
+    { /* Setup path MTU discovery */
+      /* Request IP fragmentation by default. Path MTU discovery will
+       * lower or raise the transmit unit size per peer in order to avoid
+       * the need for fragmentation.
+       * When the network topology changes, lowering the Path MTU, traffic
+       * will be fragmented as needed until the next time Path MTU discovery
+       * runs (every 10 minutes). If the Path MTU increases, discovery will
+       * detect it and increase the transmit buffer sizes.
+       */
+      ssize_t mtudisc = IP_PMTUDISC_DONT;
+      if (setsockopt(sd, IPPROTO_IP, IP_MTU_DISCOVER, &mtudisc,
+                       sizeof(mtudisc)))
+        msg (M_WARN, "UDP: Failed to set default MTU discovery to DONT");
+    }
+
   return sd;
 }
 

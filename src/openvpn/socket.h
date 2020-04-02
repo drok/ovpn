@@ -923,6 +923,7 @@ link_socket_write_win32 (struct link_socket *sock,
 {
   int err = 0;
   int status = 0;
+  TODO: Implement the equivalent to IP_MTU_DISCOVER from the posix version
   if (overlapped_io_active (&sock->writes))
     {
       status = socket_finalize (sock->sd, &sock->writes, NULL, NULL);
@@ -950,7 +951,6 @@ link_socket_write_udp_posix (struct link_socket *sock,
   
   if (buf->ip_pmtudisc == BUF_PMTUDISC_DO)
     {
-      ASSERT (BUF_PMTUDISC_DO == IP_PMTUDISC_DO);
       if (setsockopt(sock->sd, IPPROTO_IP, IP_MTU_DISCOVER, &buf->ip_pmtudisc,
                      sizeof(buf->ip_pmtudisc)))
         return -1;

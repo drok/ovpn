@@ -2749,7 +2749,7 @@ tls_process (struct tls_multi *multi,
             {
                 /* Send any pmtu probes before attempting to send TLS data */
                 if (reliable_mark_active_outgoing (ks->send_reliable, buf, P_CONTROL_V1,
-                      REL_PMTUD_PROBE, CONTROL_FRAME_OVERHEAD(frame)))
+                      REL_PMTUD_PROBE, PROBE_ENCAPSULATION(frame)))
                   {
 		    INCR_GENERATED;
 		    state_change = true; /* do Reliable > Link before returning */

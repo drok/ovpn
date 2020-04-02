@@ -92,7 +92,7 @@ reliable_pid_in_range2 (const packet_id_type test,
  * verify that p1 < p2  while allowing for p1 or p2 wraparound
  */
 static inline bool
-reliable_pid_min (const packet_id_type p1,
+reliable_pid_lt (const packet_id_type p1,
 		  const packet_id_type p2)
 {
   return !reliable_pid_in_range1 (p1, p2, 0x80000000u);
@@ -383,7 +383,7 @@ reliable_send_lost (struct send_reliable *rel, struct buffer *buf,
           /* In this version of openvpn, only probes can be lost. */
           ASSERT (e->active == REL_PMTUD_PROBE);
           done = plpmtud_lostprobe (&rel->pmtud_state, e->packet_id,
-                 buf->len + LINK_ENCAPSULATION_OVERHEAD(frame));
+                 buf->len + LINK_ENCAPSULATION_OVERHEAD_FIXME(frame));
           buf_init (buf, TUN_LINK_DELTA(frame));
           /* only ACKED buffers can be used as PROBE, revert to ack
            when lost, so they can be reused for another probe */
@@ -420,7 +420,7 @@ reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack,
                    * layer bytes, but not the packet_id
                    */
                   ret = plpmtud_ack(&rel->pmtud_state, e->packet_id,
-                                    e->buf.len + CONTROL_FRAME_AUTH_ENCAPSULATION(f));
+                                    e->buf.len + RELIABLE_ENCAPSULATION_FIXME(f,0));
                 }
 	      dmsg (D_REL_DEBUG,
 		   "ACK received for pid %s" packet_id_format ", deleting from send buffer",
@@ -502,7 +502,7 @@ reliable_not_replay (const struct rec_reliable *rel, packet_id_type id)
 {
   struct gc_arena gc = gc_new ();
   int i;
-  if (reliable_pid_min (id, rel->packet_id))
+  if (reliable_pid_lt (id, rel->packet_id))
     goto bad;
   for (i = 0; i < SIZE(rel->array); ++i)
     {
@@ -556,48 +556,49 @@ reliable_get_rec_buf (struct rec_reliable *rel)
   return NULL;
 }
 
-struct buffer *
-reliable_get_send_buf (struct send_reliable *rel)
-{
-  int i;
-  for (i = 0; i < SIZE(rel->array); ++i)
-    {
-      struct send_reliable_entry *e = &rel->array[i];
-      if (e->active < REL_ACTIVE)
-	{
-	  ASSERT (buf_init (&e->buf, rel->offset));
-	  return &e->buf;
-	}
-    }
-  return NULL;
-}
-
-/* grab a free buffer, fail if buffer clogged by unacknowledged low packet IDs */
+/* grab a free buffer, fail if buffer clogged by unacknowledged low packet IDs
+ * Will reuse an ACKED buffer that is still in ackable range.
+ */
 struct buffer *
 reliable_get_buf_output_sequenced (struct send_reliable *rel)
 {
-  int i;
-  packet_id_type min_id = 0;
-  bool min_id_defined = false;
+  unsigned int i;
+  unsigned int freshest_ack_age = SIZE(rel->array);
   struct buffer *ret = NULL;
 
-  /* find minimum active packet_id */
   for (i = 0; i < SIZE(rel->array); ++i)
     {
       const struct send_reliable_entry *e = &rel->array[i];
+
       if (e->active >= REL_ACTIVE)
 	{
-	  if (!min_id_defined || reliable_pid_min (e->packet_id, min_id))
-	    {
-	      min_id_defined = true;
-	      min_id = e->packet_id;
-	    }
+          ASSERT (rel->packet_id - e->packet_id >= SIZE(rel->array) &&
+              "No packets older than RELIABLE_N_SEND_BUFFERS can linger in the resend queue");
+          if (rel->packet_id - e->packet_id == SIZE(rel->array))
+            return NULL;
 	}
+      else if (e->active == REL_ACKED)
+        {
+          /* Use up freshest ACKED buffers first, so if they're needed for PMTU
+           * probing, reliable traffic is not held up until the probe is
+           * resolved.
+           * This leaves the other, older ACKED buffers available for reliable
+           * traffic.
+           */
+          if (rel->packet_id - e->packet_id < freshest_ack_age)
+            {
+              ret = &e->buf;
+              freshest_ack_age = rel->packet_id - e->packet_id;
+            }
+        }
+      else if (ret == NULL)
+        ret = &e->buf;
     }
 
-  if (!min_id_defined || reliable_pid_in_range1 (rel->packet_id, min_id, rel->size))
+  if (ret != NULL)
     {
-      ret = reliable_get_send_buf (rel);
+      bool success = buf_init (ret, rel->offset);
+      ASSERT (success);
     }
   return ret;
 }
@@ -733,7 +734,7 @@ reliable_send (struct send_reliable *rel, int *opcode)
       struct send_reliable_entry *e = &rel->array[i];
       if (e->active >= REL_ACTIVE && local_now >= e->next_try)
 	{
-	  if (!best || reliable_pid_min (e->packet_id, best->packet_id))
+	  if (!best || reliable_pid_lt (e->packet_id, best->packet_id))
 	    best = e;
 	}
     }
@@ -812,7 +813,7 @@ reliable_mark_active_incoming (struct rec_reliable *rel, struct buffer *buf,
 	  e->packet_id = pid;
 
 	  /* check for replay */
-	  ASSERT (!reliable_pid_min (pid, rel->packet_id));
+	  ASSERT (!reliable_pid_lt (pid, rel->packet_id));
 
 	  dmsg (D_REL_DEBUG, "ACK mark active incoming ID " packet_id_format, (packet_id_print_type)e->packet_id);
 	  return;
@@ -839,16 +840,21 @@ reliable_mark_active_outgoing (struct send_reliable *rel, struct buffer *buf, in
               /* Look for a previously acked packet, and reuse it.
                * When probes get lost, there is no uncertainty about what
                * packet_id the peer expects next.
-               * If this packet is not previously acked, send it to be acked,
-               * so it can be used as probe in the future.
                */
               ASSERT (overhead != 0);
               if ( e->active == REL_ACKED && 
                   plpmtud_send_opportunity(&rel->pmtud_state, buf, e->packet_id, 
                           overhead) )
+                {
                   e->active = REL_PMTUD_PROBE;
+                }
               else
-                return false;
+                {
+                    /* If this buffer was not previously acked, send it to be
+                     * acked, so it can be used as probe in the future.
+                     */
+                    return false;
+                }
             }
           else
             {
@@ -864,9 +870,9 @@ reliable_mark_active_outgoing (struct send_reliable *rel, struct buffer *buf, in
           e->opcode = opcode;
 	  e->next_try = 0;
           e->sent_time = timeref;
-	  dmsg (D_REL_DEBUG, "ACK mark active outgoing ID %s" packet_id_format,
-           e->active == REL_PMTUD_PROBE ? "p" : "",
-           (packet_id_print_type)e->packet_id);
+	  dmsg (D_REL_DEBUG, "ACK mark active outgoing ID " packet_id_format "%s",
+           (packet_id_print_type)e->packet_id,
+            e->active == REL_PMTUD_PROBE ? " (PMTU probe)" : "");
 	  return true;
 	}
     }

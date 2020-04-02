@@ -212,6 +212,18 @@ connection_established_dowork (struct context *c)
 	      do_up (c, false, 0);
 	    }
 
+#if defined(WORKAROUND_UNRELIABLE_RELIABLE)
+  /* Initialize Path MTU Discovery timer */
+  event_timeout_init (&c->c2.pmtud_interval, PMTUD_INTERVAL, 0);
+  /* Start the first Path discovery right after connection.
+   * It needs max_recv_size_local to be primed to something reasonable. The
+   * authentication and key exchange will do just that. As time goes on,
+   * max_recv_size_local will get closer to the actual remote's buffer size,
+   * and PMTUD will be more accurate.
+   */
+  check_pmtud (c);
+#endif
+
   /* set flag so we don't get called again */
   c->c2.connection_established_flag = true;
 }
@@ -559,6 +571,9 @@ process_coarse_timers (struct context *c)
 
   /* Should we ping the remote? */
   check_ping_send (c);
+  
+  /* Should we do Path MTU Discovery? */
+  check_pmtud (c);
 }
 
 static void
@@ -786,6 +801,8 @@ process_incoming_link (struct context *c)
       if (!link_socket_verify_incoming_addr (&c->c2.buf, lsi, &c->c2.from))
 	link_socket_bad_incoming_addr (&c->c2.buf, lsi, &c->c2.from);
 
+      c->c2.max_recv_size_local = max_int (c->c2.original_recv_size, c->c2.max_recv_size_local);
+
 #ifdef ENABLE_CRYPTO
 #ifdef ENABLE_SSL
       if (c->c2.tls_multi)
@@ -871,7 +888,6 @@ process_incoming_link (struct context *c)
       if (c->c2.buf.len > 0)
 	{
 	  c->c2.link_read_bytes_auth += c->c2.buf.len;
-	  c->c2.max_recv_size_local = max_int (c->c2.original_recv_size, c->c2.max_recv_size_local);
 	}
 
       /* Did we just receive an openvpn ping packet? */
