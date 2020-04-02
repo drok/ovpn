@@ -2736,7 +2736,7 @@ link_socket_read_udp_posix_recvmsg (struct link_socket *sock,
 }
 #endif
 
-int
+ssize_t
 link_socket_read_udp_posix (struct link_socket *sock,
 			    struct buffer *buf,
 			    int maxsize,
@@ -2765,7 +2765,7 @@ link_socket_read_udp_posix (struct link_socket *sock,
  * Socket Write Routines
  */
 
-int
+ssize_t
 link_socket_write_tcp (struct link_socket *sock,
 		       struct buffer *buf,
 		       struct link_socket_actual *to)
@@ -2773,6 +2773,7 @@ link_socket_write_tcp (struct link_socket *sock,
   packet_size_type len = BLEN (buf);
   dmsg (D_STREAM_DEBUG, "STREAM: WRITE %d offset=%d", (int)len, buf->offset);
   ASSERT (len <= sock->stream_buf.maxlen);
+  ASSERT (buf->ip_pmtudisc == BUF_PMTUDISC_DONT);
   len = htonps (len);
   ASSERT (buf_write_prepend (buf, &len, sizeof (len)));
 #ifdef WIN32

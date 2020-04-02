@@ -1080,13 +1080,13 @@ process_outgoing_link (struct context *c)
 
   while (c->c2.to_link.len || c->c2.tls_multi->tls_not_sync)
     {
-  if (c->c2.to_link.len > 0 && c->c2.to_link.len <= EXPANDED_SIZE (&c->c2.frame))
+  if (c->c2.to_link.len > 0)
     {
       /*
        * Setup for call to send/sendto which will send
        * packet to remote over the TCP/UDP port.
        */
-      int size = 0;
+      ssize_t size = 0;
       ASSERT (link_socket_actual_defined (c->c2.to_link_addr));
 
 #ifdef ENABLE_DEBUG
@@ -1136,16 +1136,28 @@ process_outgoing_link (struct context *c)
 	    /* If Socks5 over UDP, prepend header */
 	    socks_preprocess_outgoing_link (c, &to_addr, &size_delta);
 #endif
+//            ASSERT (c->c2.to_link.offset == 0 &&
+//                    "Headroom calculation is exact, no padding");
 	    /* Send packet */
 	    size = link_socket_write (c->c2.link_socket,
 				      &c->c2.to_link,
 				      to_addr);
+/* FIXME: Enable this */
+/*
+ *             ASSERT (c->c2.to_link.len <= EXPANDED_SIZE_DYNAMIC(&c->c2.frame) &&
+ *                  "Send packets no larger than detected PMTU");
+ */
 
 #ifdef ENABLE_SOCKS
 	    /* Undo effect of prepend */
 	    link_socket_write_post_size_adjust (&size, size_delta, &c->c2.to_link);
 #endif
 	  }
+
+          /* Check return status */
+          check_status (size, 
+            c->c2.to_link.ip_pmtudisc == BUF_PMTUDISC_DO ? "pmtu-probe" : "write", 
+            c->c2.link_socket, NULL);
 
 	  if (size > 0)
 	    {
@@ -1166,21 +1178,43 @@ process_outgoing_link (struct context *c)
 		}
 #endif
 	    }
+          else if (size == -1)
+            {
+#if defined (CONNECTED_SOCKETS)
+              int pmtu = link_socket_get_pmtu(c->c2.link_socket);
+
+              check_status (size, "getpmtu", c->c2.link_socket, NULL);
+
+              if (plpmtud_hint(&c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state,
+                       pmtu))
+#else
+              /* Only PMTU probes can be lost. */
+              if (!reliable_send_lost (c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable,
+                                  &c->c2.to_link, &c->c2.frame))
+#endif
+                {
+                  /* if not done PMTUD, send another probe. */
+                   c->c2.tls_multi->tls_not_sync = true;
+                }
+              /* lost probe is expected and handled, return write complete */
+              size = BLEN(&c->c2.to_link);
+            }
+
 	}
 
-      /* Check return status */
-      check_status (size, "write", c->c2.link_socket, NULL);
       ret = (size == BLEN (&c->c2.to_link));
 
       if (size > 0)
 	{
 	  /* Did we write a different size packet than we intended? */
 	  if (!ret)
+            {
 	    msg (D_LINK_ERRORS,
 		 "TCP/UDP packet was truncated/expanded on write to %s (tried=%d,actual=%d)",
 		 print_link_socket_actual (c->c2.to_link_addr, &gc),
 		 BLEN (&c->c2.to_link),
 		 size);
+            }
 	}
       if (!ret) /* OS is not accepting any more writes. Wait. */
         break;
@@ -1196,6 +1230,9 @@ process_outgoing_link (struct context *c)
 	     print_link_socket_actual (c->c2.to_link_addr, &gc),
 	     c->c2.to_link.len,
 	     EXPANDED_SIZE (&c->c2.frame));
+      plpmtud_hint(&c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state,
+                   );
+
     }
 
   buf_reset (&c->c2.to_link);

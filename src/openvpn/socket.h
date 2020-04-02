@@ -876,7 +876,7 @@ int link_socket_read_udp_posix (struct link_socket *sock,
 #endif
 
 /* read a TCP or UDP packet from link */
-static inline int
+static inline ssize_t
 link_socket_read (struct link_socket *sock,
 		  struct buffer *buf,
 		  int maxsize,
@@ -910,7 +910,7 @@ link_socket_read (struct link_socket *sock,
  * Socket Write routines
  */
 
-int link_socket_write_tcp (struct link_socket *sock,
+ssize_t link_socket_write_tcp (struct link_socket *sock,
 			   struct buffer *buf,
 			   struct link_socket_actual *to);
 
@@ -941,11 +941,20 @@ link_socket_write_win32 (struct link_socket *sock,
 
 #else
 
-static inline int
+static inline ssize_t
 link_socket_write_udp_posix (struct link_socket *sock,
 			     struct buffer *buf,
 			     struct link_socket_actual *to)
 {
+  ssize_t result;
+  
+  if (buf->ip_pmtudisc == BUF_PMTUDISC_DO)
+    {
+      ASSERT (BUF_PMTUDISC_DO == IP_PMTUDISC_DO);
+      if (setsockopt(sock->sd, IPPROTO_IP, IP_MTU_DISCOVER, &buf->ip_pmtudisc,
+                     sizeof(buf->ip_pmtudisc)))
+        return -1;
+    }
 #if ENABLE_IP_PKTINFO
   int link_socket_write_udp_posix_sendmsg (struct link_socket *sock,
 					   struct buffer *buf,
@@ -953,15 +962,24 @@ link_socket_write_udp_posix (struct link_socket *sock,
 
   if (proto_is_udp(sock->info.proto) && (sock->sockflags & SF_USE_IP_PKTINFO)
 	  && addr_defined_ipi(to))
-    return link_socket_write_udp_posix_sendmsg (sock, buf, to);
+    result = link_socket_write_udp_posix_sendmsg (sock, buf, to);
   else
 #endif
-    return sendto (sock->sd, BPTR (buf), BLEN (buf), 0,
+    result= sendto (sock->sd, BPTR (buf), BLEN (buf), 0,
 		   (struct sockaddr *) &to->dest.addr.sa,
 		   (socklen_t) af_addr_size(to->dest.addr.sa.sa_family));
+
+  if (buf->ip_pmtudisc == BUF_PMTUDISC_DO)
+    {
+      int val = IP_PMTUDISC_DONT;
+      if (setsockopt(sock->sd, IPPROTO_IP, IP_MTU_DISCOVER, &val, sizeof(val)))
+        return -1;
+    }
+
+  return result;
 }
 
-static inline int
+static inline ssize_t
 link_socket_write_tcp_posix (struct link_socket *sock,
 			     struct buffer *buf,
 			     struct link_socket_actual *to)
@@ -971,7 +989,7 @@ link_socket_write_tcp_posix (struct link_socket *sock,
 
 #endif
 
-static inline int
+static inline ssize_t
 link_socket_write_udp (struct link_socket *sock,
 		       struct buffer *buf,
 		       struct link_socket_actual *to)
@@ -984,7 +1002,7 @@ link_socket_write_udp (struct link_socket *sock,
 }
 
 /* write a TCP or UDP packet to link */
-static inline int
+static inline ssize_t
 link_socket_write (struct link_socket *sock,
 		   struct buffer *buf,
 		   struct link_socket_actual *to)
@@ -1003,6 +1021,30 @@ link_socket_write (struct link_socket *sock,
       return -1; /* NOTREACHED */
     }
 }
+
+#if defined (CONNECTED_SOCKETS)
+/* Get the link's Path MTU 
+ * This only works for connected sockets, which is not how openvpn is currently
+ * implemented.
+ */
+static inline ssize_t
+link_socket_get_pmtu (struct link_socket *sock,
+		   struct link_socket_actual *to)
+{
+  ssize_t pmtu = -1; /* error */
+#ifdef WIN32
+  /* FIXME: Implement this */
+  return link_socket_get_pmtu_win32 (sock, buf, to);
+#else
+  /* Posix */
+  size_t optlen = sizeof(pmtu);
+  if (getsockopt(sock->sd, IPPROTO_IP, IP_MTU, &pmtu, &optlen))
+    return -1;
+#endif
+
+  return pmtu;
+}
+#endif
 
 #if PASSTOS_CAPABILITY
 

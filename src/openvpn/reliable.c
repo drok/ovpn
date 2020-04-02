@@ -188,8 +188,6 @@ error:
   return false;
 }
 
-#define ACK_SIZE(n) (sizeof (uint8_t) + ((n) ? SID_SIZE : 0) + sizeof (packet_id_type) * (n))
-
 /* write a packet ID acknowledgement record to buf, */
 /* removing all acknowledged entries from ack */
 bool
@@ -398,7 +396,8 @@ reliable_send_lost (struct send_reliable *rel, struct buffer *buf,
 
 /* del acknowledged items from send buf */
 int
-reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack)
+reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack,
+                     const struct frame *frame)
 {
   int i, j;
   int ret = 0;
@@ -412,7 +411,11 @@ reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack)
 	    {
               reliable_update_rtt(rel, e);
               if (e->active == REL_PMTUD_PROBE)
-                ret = plpmtud_ack(&rel->pmtud_state, e->packet_id, e->buf.len);
+                {
+//                  ASSERT (e->buf.offset == 0 && "Frame headroom calculation is exact");
+                  ret = plpmtud_ack(&rel->pmtud_state, e->packet_id,
+                      e->buf.len + e->buf.offset + CONTROL_FRAME_OVERHEAD(frame));
+                }
 	      dmsg (D_REL_DEBUG,
 		   "ACK received for pid %s" packet_id_format ", deleting from send buffer",
                    e->active == REL_PMTUD_PROBE ? "p" : "",
@@ -632,20 +635,54 @@ void reliable_renumber (struct send_reliable *rel, int offset)
 
 /* return true if reliable_send would return a non-NULL result */
 bool
-reliable_can_send (const struct send_reliable *rel)
+reliable_can_send (struct send_reliable *rel, const struct frame *frame)
 {
   struct gc_arena gc = gc_new ();
   int i;
   int n_active = 0, n_current = 0;
   for (i = 0; i < SIZE(rel->array); ++i)
     {
-      const struct send_reliable_entry *e = &rel->array[i];
-      if (e->active >= REL_ACTIVE)
+      struct send_reliable_entry *e = &rel->array[i];
+      if (e->active == REL_ACTIVE)
 	{
 	  ++n_active;
 	  if (now >= e->next_try)
 	    ++n_current;
 	}
+      else if (e->active == REL_PMTUD_PROBE)
+        {
+          if (e->next_try != 0 && now >= e->next_try)
+            {
+                if (!plpmtud_lostprobe(&rel->pmtud_state, e->packet_id,
+                                  e->buf.len + CONTROL_FRAME_OVERHEAD(frame)))
+                  {
+                    /* Discovery not done, can send another probe right away */
+                    ++n_active;
+                    ++n_current;
+                  }
+                buf_init (&e->buf, TUN_LINK_DELTA(frame));
+                e->active = REL_ACKED;
+            }
+          else
+            {
+              ++n_active;
+              if (now >= e->next_try)
+                ++n_current;
+            }
+        }
+
+      if (e->active == REL_ACKED)
+        {
+          if (plpmtud_can_send(&rel->pmtud_state))
+            {
+              /* a probe is not in queue now, but PMTUD wants and can send one
+               * Tell the caller to not send anything else before this probe.
+               * note: n_active counter will be off, it's only used for dmsg
+               */
+              n_current = 0;
+              break;
+            }
+        }
     }
   dmsg (D_REL_DEBUG, "ACK reliable_can_send active=%d current=%d : %s",
        n_active,
@@ -720,7 +757,7 @@ interval_t
 reliable_send_timeout (const struct send_reliable *rel)
 {
   struct gc_arena gc = gc_new ();
-  interval_t ret = plpmtud_timeout(&rel->pmtud_state);
+  interval_t ret = BIG_TIMEOUT;
   int i;
   const time_t local_now = now;
 
@@ -800,8 +837,10 @@ reliable_mark_active_outgoing (struct send_reliable *rel, struct buffer *buf, in
                * If this packet is not previously acked, send it to be acked,
                * so it can be used as probe in the future.
                */
+              ASSERT (overhead != 0);
               if ( e->active == REL_ACKED && 
-                  (e->timeout = plpmtud_send_opportunity(&rel->pmtud_state, buf, e->packet_id, rel->rtt, overhead)) != 0 )
+                  plpmtud_send_opportunity(&rel->pmtud_state, buf, e->packet_id, 
+                          overhead) )
                   e->active = REL_PMTUD_PROBE;
               else
                 return false;
@@ -810,23 +849,24 @@ reliable_mark_active_outgoing (struct send_reliable *rel, struct buffer *buf, in
             {
               /* Write mode, increment packet_id (i.e. sequence number)
                 linearly and prepend id to packet */
-              packet_id_type net_pid;
               e->packet_id = rel->packet_id++;
-              net_pid = htonpid (e->packet_id);
-              ASSERT (buf_write_prepend (buf, &net_pid, sizeof (net_pid)));
               e->active = REL_ACTIVE;
-              e->timeout = rel->initial_timeout;
             }
+          packet_id_type net_pid;
+          net_pid = htonpid (e->packet_id);
+          ASSERT (buf_write_prepend (buf, &net_pid, sizeof (net_pid)));
+          e->timeout = rel->initial_timeout;
           e->opcode = opcode;
 	  e->next_try = 0;
           e->sent_time = timeref;
-	  dmsg (D_REL_DEBUG, "ACK mark active outgoing ID %s" packet_id_format, 
+	  dmsg (D_REL_DEBUG, "ACK mark active outgoing ID %s" packet_id_format,
            e->active == REL_PMTUD_PROBE ? "p" : "",
            (packet_id_print_type)e->packet_id);
 	  return true;
 	}
     }
   ASSERT (0);			/* buf not found in rel */
+  return false;
 }
 
 /* delete a buffer previously activated by reliable_mark_active() */

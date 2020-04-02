@@ -1405,8 +1405,14 @@ write_control_auth (struct tls_session *session,
   struct buffer null = clear_buf ();
 
   ASSERT (link_socket_actual_defined (&ks->remote_addr));
-  ASSERT (reliable_ack_write
-	  (ks->rec_ack, buf, &ks->session_id_remote, max_ack, prepend_ack));
+
+  /* Write acks, except on PMTUD probes */
+  bool written = reliable_ack_write
+    (ks->rec_ack, buf, &ks->session_id_remote,
+     (buf->ip_pmtudisc == BUF_PMTUDISC_DONT) ? max_ack : 0, prepend_ack);
+
+  ASSERT (written && "ACK field filled successfully");
+
   ASSERT (session_id_write_prepend (&session->session_id, buf));
   ASSERT (header = buf_prepend (buf, P_OPCODE_LEN));
   *header = ks->key_id | (opcode << P_OPCODE_SHIFT);
@@ -2457,7 +2463,7 @@ tls_process (struct tls_multi *multi,
 
 		  /* null buffer */
 		  reliable_mark_active_outgoing (ks->send_reliable, buf, ks->initial_opcode, 
-                                           REL_ACTIVE, TUN_LINK_DELTA(frame));
+                                           REL_ACTIVE, 0);
 		  INCR_GENERATED;
 	      
 		  dmsg (D_TLS_DEBUG_MED, "STATE S_PRE_START");
@@ -2543,7 +2549,7 @@ tls_process (struct tls_multi *multi,
 
 	  /* Reliable buffer to outgoing TCP/UDP (send up to CONTROL_SEND_ACK_MAX ACKs
 	     for previously received packets) */
-	  if (reliable_can_send (ks->send_reliable))
+	  if (reliable_can_send (ks->send_reliable, frame))
             {
               ret |= TLSMP_ACTIVE;
               if (!to_link->len)
@@ -2562,7 +2568,7 @@ tls_process (struct tls_multi *multi,
                   // send in loop or break/return;
                   // multi_set_pending(queue, this);
 
-                  multi->tls_not_sync = reliable_can_send (ks->send_reliable);
+                  multi->tls_not_sync = reliable_can_send (ks->send_reliable, frame);
                   dmsg (D_TLS_DEBUG, "Reliable -> TCP/UDP");
                   break;
                 }
@@ -2743,7 +2749,7 @@ tls_process (struct tls_multi *multi,
             {
                 /* Send any pmtu probes before attempting to send TLS data */
                 if (reliable_mark_active_outgoing (ks->send_reliable, buf, P_CONTROL_V1,
-                                                   REL_PMTUD_PROBE, TUN_LINK_DELTA(frame)))
+                      REL_PMTUD_PROBE, CONTROL_FRAME_OVERHEAD(frame)))
                   {
 		    INCR_GENERATED;
 		    state_change = true; /* do Reliable > Link before returning */

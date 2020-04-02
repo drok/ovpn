@@ -58,6 +58,14 @@
 #define RELIABLE_N_SEND_BUFFERS  4
 #define RELIABLE_N_REC_BUFFERS   8
 
+#define P_OPCODE_LEN                   1
+#define ACK_SIZE(n) (sizeof (uint8_t) + ((n) ? SID_SIZE : 0) + sizeof (packet_id_type) * (n))
+
+// #define CONTROL_FRAME_OVERHEAD(f)  (P_OPCODE_LEN +  SID_SIZE + ACK_SIZE(0))
+#define CONTROL_FRAME_OVERHEAD(f) EXTRA_FRAME(f)
+
+
+
 /**
  * The acknowledgment structure in which packet IDs are stored for later
  * acknowledgment.
@@ -81,11 +89,12 @@ struct rec_reliable_entry
 
 struct send_reliable_entry
 {
-#define REL_INACTIVE     0 /* never been sent */
-#define REL_ACKED        1 /* previously sent and acked */
-#define REL_ACTIVE       2 /* real packet in flight */
-#define REL_PMTUD_PROBE  3 /* probe packet in flight */
-  int active;
+  enum {
+    REL_INACTIVE = 0,      /* never been sent */
+    REL_ACKED,             /* previously sent and acked */
+    REL_ACTIVE,            /* real packet in flight */
+    REL_PMTUD_PROBE,       /* probe packet in flight */
+  } active;
   interval_t timeout;
   time_t next_try;
   struct timeval sent_time;
@@ -169,7 +178,23 @@ bool reliable_ack_read (struct reliable_ack *ack,
  * @li True, if this purge caused Path MTU discovery to complete.
  * @li False, if Path MTU discovery is still active.
  */
-int reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack);
+int reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack,
+                         const struct frame *frame);
+
+/**
+ * Remove lost packets from a reliable structure. Used for PMTU discovery.
+ * Assumes that only PMTU probes will be lost.
+ *
+ * @param rel The reliable structure storing sent packets.
+ * @param buf The buffer that was lost
+ * @param frame The MTU frame parameters associated with this reliable struct
+ *
+ * @return true if discovery is finished.
+ */
+bool
+reliable_send_lost (struct send_reliable *rel,
+                    struct buffer *buf,
+                    const struct frame *frame);
 
 /** @} name Functions for processing incoming acknowledgments */
 
@@ -472,8 +497,10 @@ bool reliable_mark_active_outgoing (struct send_reliable *rel,
 /**
  * Check whether a reliable structure has any active entries
  *     ready to be (re)sent.
+ * Also handles expired PMTU probes.
  *
  * @param rel The reliable structure to check.
+ * @param frame MTU parameters associated with this link.
  *
  * @return
  * @li True, if there are active entries ready to be (re)sent
@@ -481,7 +508,7 @@ bool reliable_mark_active_outgoing (struct send_reliable *rel,
  * @li False, if there are no active entries, or the active entries
  *     are not yet ready for resending.
  */
-bool reliable_can_send (const struct send_reliable *rel);
+bool reliable_can_send (struct send_reliable *rel, const struct frame *frame);
 
 /**
  * Get the next packet to send to the remote peer.
