@@ -515,8 +515,6 @@ socks_process_outgoing_udp (struct buffer *buf,
 {
   /*
    * Get a 10 byte subset buffer prepended to buf --
-   * we expect these bytes will be here because
-   * we allocated frame space in socks_adjust_frame_parameters.
    */
   struct buffer head = buf_sub (buf, 10, true);
 

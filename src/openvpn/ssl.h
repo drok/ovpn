@@ -202,7 +202,7 @@ struct tls_auth_standalone *tls_auth_standalone_init (struct tls_options *tls_op
 /*
  * Finalize a standalone tls-auth verification object.
  */
-void tls_auth_standalone_finalize (struct tls_auth_standalone *tas,
+void XXX_tls_auth_standalone_finalize (struct tls_auth_standalone *tas,
 				   const struct frame *frame);
 
 /*
@@ -421,11 +421,6 @@ void ssl_set_auth_token (const char *token);
 void ssl_purge_auth_challenge (void);
 void ssl_put_auth_challenge (const char *cr_str);
 #endif
-
-/*
- * Reserve any extra space required on frames.
- */
-void tls_adjust_frame_parameters(struct frame *frame);
 
 /*
  * Send a payload over the TLS control channel

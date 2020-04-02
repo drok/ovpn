@@ -1125,8 +1125,7 @@ socket_frame_init (const struct frame *frame, struct link_socket *sock)
 #else
       alloc_buf_sock_tun (&sock->stream_buf_data,
 			  frame,
-			  false,
-			  FRAME_HEADROOM_MARKER_READ_STREAM);
+			  false);
 
       stream_buf_init (&sock->stream_buf,
 		       &sock->stream_buf_data,
@@ -1134,16 +1133,6 @@ socket_frame_init (const struct frame *frame, struct link_socket *sock)
 		       sock->info.proto);
 #endif
     }
-}
-
-/*
- * Adjust frame structure based on a Path MTU value given
- * to us by the OS.
- */
-void
-frame_adjust_path_mtu (struct frame *frame, int pmtu, int proto)
-{
-  frame_set_mtu_dynamic (frame, pmtu - datagram_overhead (proto), SET_MTU_UPPER_BOUND);
 }
 
 static void
@@ -1387,7 +1376,6 @@ link_socket_init_phase1 (struct link_socket *sock,
 			 int connect_retry_seconds,
 			 int connect_timeout,
 			 int connect_retry_max,
-			 int mtu_discover_type,
 			 int rcvbuf,
 			 int sndbuf,
 			 int mark,
@@ -1416,7 +1404,6 @@ link_socket_init_phase1 (struct link_socket *sock,
   sock->connect_retry_seconds = connect_retry_seconds;
   sock->connect_timeout = connect_timeout;
   sock->connect_retry_max = connect_retry_max;
-  sock->mtu_discover_type = mtu_discover_type;
 
 #ifdef ENABLE_DEBUG
   sock->gremlin = gremlin;
@@ -1753,9 +1740,6 @@ link_socket_init_phase2 (struct link_socket *sock,
     set_cloexec (sock->ctrl_sd);
 #endif
 
-  /* set Path MTU discovery options on the socket */
-  set_mtu_discover_type (sock->sd, sock->mtu_discover_type);
-
 #if EXTENDED_SOCKET_ERROR_CAPABILITY
   /* if the OS supports it, enable extended error passing on the socket */
   set_sock_extended_error_passing (sock->sd);
@@ -1837,14 +1821,6 @@ link_socket_close (struct link_socket *sock)
       if (!gremlin)
 	free (sock);
     }
-}
-
-/* for stream protocols, allow for packet length prefix */
-void
-socket_adjust_frame_parameters (struct frame *frame, int proto)
-{
-  if (link_socket_proto_connection_oriented (proto))
-    frame_add_to_extra_frame (frame, sizeof (packet_size_type));
 }
 
 void

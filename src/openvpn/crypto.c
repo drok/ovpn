@@ -401,30 +401,6 @@ openvpn_decrypt (struct buffer *buf, struct buffer work,
   return false;
 }
 
-/*
- * How many bytes will we add to frame buffer for a given
- * set of crypto options?
- */
-void
-crypto_adjust_frame_parameters(struct frame *frame,
-			       const struct key_type* kt,
-			       bool cipher_defined,
-			       bool use_iv,
-			       bool packet_id,
-			       bool packet_id_long_form)
-{
-  /* Don't attempt to calculate extra_frame without knowing the tun mtu size.
-   * The cipher block-size alignment will be wrong.
-   */
-  ASSERT(frame->link_mtu < EXPANDED_SIZE_MIN(frame));
-  
-  frame_add_to_extra_frame (frame,
-			    (packet_id ? packet_id_size (packet_id_long_form) : 0) +
-			    ((cipher_defined && use_iv) ? cipher_kt_iv_size (kt->cipher) : 0) +
-			    (cipher_defined ? cipher_kt_block_size (kt->cipher) : 0) + /* worst case padding expansion */
-			    kt->hmac_length);
-}
-
 size_t
 crypto_get_headroom(const struct key_type* kt,
                     bool cipher_defined,

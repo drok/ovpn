@@ -276,17 +276,12 @@ static const char usage_message[] =
 #if PASSTOS_CAPABILITY
   "--passtos       : TOS passthrough (applies to IPv4 only).\n"
 #endif
-  "--tun-mtu n     : Take the tun/tap device MTU to be n and derive the\n"
-  "                  TCP/UDP MTU from it (default=%d).\n"
+  "--tun-mtu n     : MTU for the tun/tap interface (default=%d)\n"
   "--tun-mtu-extra n : Assume that tun/tap device might return as many\n"
   "                  as n bytes more than the tun-mtu size on read\n"
   "                  (default TUN=0 TAP=%d).\n"
   "--link-mtu n    : Take the TCP/UDP device MTU to be n and derive the tun MTU\n"
   "                  from it.\n"
-  "--mtu-disc type : Should we do Path MTU discovery on TCP/UDP channel?\n"
-  "                  'no'    -- Never send DF (Don't Fragment) frames\n"
-  "                  'maybe' -- Use per-route hints\n"
-  "                  'yes'   -- Always DF (Don't Fragment)\n"
 #ifdef ENABLE_OCC
   "--mtu-test      : Empirically measure and report MTU.\n"
 #endif
@@ -295,9 +290,11 @@ static const char usage_message[] =
   "                  datagrams are sent which are larger than max bytes.\n"
   "                  Adds 4 bytes of overhead per datagram.\n"
 #endif
+#if !defined(FIXME) || !defined(WORKAROUND_UNRELIABLE_RELIABLE)
   "--mssfix [n]    : Set upper bound on TCP MSS, default = tun-mtu size\n"
   "                  or --fragment max value, whichever is lower.\n"
-  "--sndbuf size   : Set the TCP/UDP send buffer size.\n"
+#endif
+"--sndbuf size   : Set the TCP/UDP send buffer size.\n"
   "--rcvbuf size   : Set the TCP/UDP receive buffer size.\n"
 #if defined(TARGET_LINUX) && HAVE_DECL_SO_MARK
   "--mark value    : Mark encrypted packets being sent with value. The mark value\n"
@@ -778,7 +775,6 @@ init_options (struct options *o, const bool init_gc)
   o->ce.bind_local = true;
   o->ce.tun_mtu = TUN_MTU_DEFAULT;
   o->ce.link_mtu = LINK_MTU_DEFAULT;
-  o->ce.mtu_discover_type = -1;
   o->ce.mssfix = MSSFIX_DEFAULT;
   o->route_delay_window = 30;
   o->max_routes = MAX_ROUTES_DEFAULT;
@@ -1363,10 +1359,8 @@ show_connection_entry (const struct connection_entry *o)
   SHOW_BOOL (tun_mtu_defined);
   SHOW_INT (link_mtu);
   SHOW_BOOL (link_mtu_defined);
-  SHOW_INT (tun_mtu_extra);
-  SHOW_BOOL (tun_mtu_extra_defined);
-
-  SHOW_INT (mtu_discover_type);
+  SHOW_INT (UNUSED_tun_mtu_extra);
+  SHOW_BOOL (UNUSED_tun_mtu_extra_defined);
 
 #ifdef ENABLE_FRAGMENT
   SHOW_INT (fragment);
@@ -2407,10 +2401,10 @@ options_postprocess_mutate_ce (struct options *o, struct connection_entry *ce)
       {
 	ce->tun_mtu_defined = true;
       }
-    if ((dev == DEV_TYPE_TAP) && !ce->tun_mtu_extra_defined)
+    if ((dev == DEV_TYPE_TAP) && !ce->UNUSED_tun_mtu_extra_defined)
       {
-	ce->tun_mtu_extra_defined = true;
-	ce->tun_mtu_extra = TAP_MTU_EXTRA_DEFAULT;
+	ce->UNUSED_tun_mtu_extra_defined = true;
+	ce->UNUSED_tun_mtu_extra = TAP_MTU_EXTRA_DEFAULT;
       }
   }
 
@@ -2905,7 +2899,7 @@ options_string (const struct options *o,
 #if defined (UNRELIABLE_RELIABLE_V2)
   WORKAROUND(bugfixes, UNRELIABLE_RELIABLE)
     {
-      buf_printf (&out, ",link-mtu %d", frame_get_link_mtu (frame));
+      buf_printf (&out, ",link-mtu %d", frame_get_link_pmtu (frame));
       buf_printf (&out, ",tun-mtu %d", frame_get_data_comp_payload_room (frame));
       buf_printf (&out, ",proto %s", proto2ascii (proto_remote (o->ce.proto, remote), true));
     }
@@ -4749,8 +4743,8 @@ add_option (struct options *options,
   else if (streq (p[0], "tun-mtu-extra") && p[1])
     {
       VERIFY_PERMISSION (OPT_P_MTU|OPT_P_CONNECTION);
-      options->ce.tun_mtu_extra = positive_atoi (p[1]);
-      options->ce.tun_mtu_extra_defined = true;
+      options->ce.UNUSED_tun_mtu_extra = positive_atoi (p[1]);
+      options->ce.UNUSED_tun_mtu_extra_defined = true;
     }
 #ifdef ENABLE_FRAGMENT
   else if (streq (p[0], "mtu-dynamic"))
@@ -4769,7 +4763,7 @@ add_option (struct options *options,
   else if (streq (p[0], "mtu-disc") && p[1])
     {
       VERIFY_PERMISSION (OPT_P_MTU|OPT_P_CONNECTION);
-      options->ce.mtu_discover_type = translate_mtu_discover_type_name (p[1]);
+      msg (msglevel, "--mtu-disc is ignored (obsolete)");
     }
 #ifdef ENABLE_OCC
   else if (streq (p[0], "mtu-test"))

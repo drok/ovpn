@@ -268,8 +268,6 @@ struct context_2
 #ifdef ENABLE_FRAGMENT
   /* Object to handle advanced MTU negotiation and datagram fragmentation */
   struct fragment_master *fragment;
-  struct frame frame_fragment;
-  struct frame frame_fragment_omit;
 #endif
 
 #ifdef ENABLE_FEATURE_SHAPER
@@ -334,10 +332,10 @@ struct context_2
 
 #ifdef ENABLE_OCC
   /* remote wants us to send back a load test packet of this size */
-  int occ_mtu_load_size;
+  int XXX_occ_mtu_load_size;
 
-  struct event_timeout occ_mtu_load_test_interval;
-  int occ_mtu_load_n_tries;
+  struct event_timeout XXX_occ_mtu_load_test_interval;
+  int XXX_occ_mtu_load_n_tries;
 #endif
 
 #ifdef ENABLE_CRYPTO

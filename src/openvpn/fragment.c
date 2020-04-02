@@ -91,9 +91,6 @@ fragment_init (struct frame *frame)
      fragment_master assume an initial CLEAR */
   ALLOC_OBJ_CLEAR (ret, struct fragment_master);
 
-  /* add in the size of our contribution to the expanded frame size */
-  frame_add_to_extra_frame (frame, sizeof(fragment_header_type));
-
   /*
    * Outgoing sequence ID is randomized to reduce
    * the probability of sequence number collisions
@@ -133,8 +130,8 @@ void
 fragment_frame_init (struct fragment_master *f, const struct frame *frame)
 {
   fragment_list_buf_init (&f->incoming, frame);
-  f->outgoing = alloc_buf (OBSOLETE_BUFSIZE(frame));
-  f->outgoing_return = alloc_buf (OBSOLETE_BUFSIZE(frame));
+  f->outgoing = alloc_buf (frame_get_data_frag_payload_room(frame));
+  f->outgoing_return = alloc_buf (frame_get_data_frag_payload_room(frame));
 }
 
 /*
@@ -159,7 +156,7 @@ fragment_incoming (struct context *c)
    */
   struct fragment_master *f = c->c2.fragment;
   struct buffer *buf = &c->c2.buf;
-  const struct frame* frame = &c->c2.frame_fragment;
+  const struct frame* frame = &c->c2.frame;
   const char *errmsg = NULL;
   fragment_header_type flags = 0;
   int frag_type = 0;
@@ -227,7 +224,7 @@ fragment_incoming (struct context *c)
 	      frag->defined = true;
 	      frag->max_frag_size = size;
 	      frag->map = 0;
-	      ASSERT (buf_init (&frag->buf, FRAME_HEADROOM_ADJ (frame, FRAME_HEADROOM_MARKER_FRAGMENT)));
+	      ASSERT (buf_init (&frag->buf, FIXME_HEADROOM (frame)));
 	    }
 
 	  /* copy the data to fragment buffer */
@@ -423,7 +420,7 @@ fragment_ready_to_send (struct fragment_master *f, struct buffer *buf,
 
       /* initialize return buffer */
       *buf = f->outgoing_return;
-      ASSERT (buf_init (buf, FRAME_HEADROOM (frame)));
+      ASSERT (buf_init (buf, frame_get_data_frag_headroom (frame)));
       ASSERT (buf_copy_n (buf, &f->outgoing, size));
 
       /* fragment flags differ based on whether or not we are sending the last fragment */

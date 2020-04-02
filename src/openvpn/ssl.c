@@ -263,50 +263,6 @@ tls_get_cipher_name_pair (const char * cipher_name, size_t len) {
   return NULL;
 }
 
-/*
- * Max number of bytes we will add
- * for data structures common to both
- * data and control channel packets.
- * (opcode only). 
- */
-void
-tls_adjust_frame_parameters(struct frame *frame)
-{
-  frame_add_to_extra_frame (frame, P_OPCODE_LEN); /* space for opcode */
-}
-
-/*
- * Max number of bytes we will add
- * to control channel packet. 
- */
-static void
-tls_init_control_channel_frame_parameters(const struct frame *data_channel_frame,
-					  struct frame *frame)
-{
-  /*
-   * frame->extra_frame is already initialized with tls_auth buffer requirements,
-   * if --tls-auth is enabled.
-   */
-  int extra_frame = frame->extra_frame;
-
-  /* inherit link MTU and extra_link from data channel */
-  frame->link_mtu = data_channel_frame->link_mtu;
-  frame->extra_link = data_channel_frame->extra_link;
-
-  /* set extra_frame */
-  reliable_ack_adjust_frame_parameters (frame, CONTROL_SEND_ACK_MAX);
-  frame_add_to_extra_frame (frame, SID_SIZE + sizeof (packet_id_type));
-
-  /* set dynamic link MTU to minimum value */
-  frame_set_mtu_dynamic (frame, 0, SET_MTU_TUN);
-
-  /* Reduce space available for payload by the tls_auth requirement */
-  frame_add_to_extra_frame (frame, extra_frame);
-
-  /* Add TLS opcode */
-  tls_adjust_frame_parameters (frame);
-}
-
 void
 init_ssl_lib ()
 {
@@ -736,13 +692,11 @@ key_state_init (struct tls_session *session,
   if (!session->key_id)
     session->key_id = 1;
 
-  msg (D_MTU_DEBUG, "%s : ===================== Allocate reliable for link-mtu=%d",
+  msg (D_MTU_DEBUG, "%s : ===================== link-mtu=%d - Allocate send_reliable (bufsize=%d) rec_reliable (bufsize=%d)",
                   __FUNCTION__,
-#if defined(DONT_PACK_CONTROL_FRAMES)
-                  EXPANDED_SIZE_DYNAMIC (&session->opt->frame));
-#else
-                  EXPANDED_SIZE_DYNAMIC (frame));
-#endif
+                  frame_get_link_pmtu(frame),
+                  frame_get_link_bufsize (frame),
+                  LINK_RECV_BUFSIZE_STARTUP(frame));
 
   /* allocate key source material object */
   ALLOC_OBJ_CLEAR (ks->key_src, struct key_source2);
@@ -1114,23 +1068,12 @@ tls_multi_init (struct tls_options *tls_options)
 void
 tls_multi_init_finalize (struct tls_multi* multi, const struct frame* frame)
 {
-#if defined(DONT_PACK_CONTROL_FRAMES)
-  tls_init_control_channel_frame_parameters (frame, &multi->opt.frame);
-  
-  /* initialize the active and untrusted sessions */
-
-  tls_session_init (multi, &multi->session[TM_ACTIVE]);
-
-  if (!multi->opt.single_session)
-    tls_session_init (multi, &multi->session[TM_UNTRUSTED]);
-#else
   /* initialize the active and untrusted sessions */
 
   tls_session_init (multi, &multi->session[TM_ACTIVE], frame);
 
   if (!multi->opt.single_session)
     tls_session_init (multi, &multi->session[TM_UNTRUSTED], frame);
-#endif
 }
 
 /*
@@ -1157,15 +1100,6 @@ tls_auth_standalone_init (struct tls_options *tls_options,
 
   return tas;
 }
-
-#if defined(DONT_PACK_CONTROL_FRAMES)
-void
-tls_auth_standalone_finalize (struct tls_auth_standalone *tas,
-			      const struct frame *frame)
-{
-  tls_init_control_channel_frame_parameters (frame, &tas->frame);
-}
-#endif
 
 /*
  * Set local and remote option compatibility strings.
@@ -2319,6 +2253,15 @@ key_method_2_read (struct buffer *buf, struct tls_multi *multi, struct tls_sessi
   if (!session->opt->disable_occ &&
       !options_cmp_equal (options, session->opt->remote_options))
     {
+
+#if defined(FIXME) && defined(WORKAROUND_UNRELIABLE_RELIABLE)
+      WORKAROUND(bugfixes, UNRELIABLE_RELIABLE) */
+        {
+        /* FIXME: Use the peer's --fragment option to hint plpmtud_set_max_probe()
+         * To more quicky converge on the PMTU, if
+         */
+        }
+#endif
       options_warning (options, session->opt->remote_options);
       if (session->opt->ssl_flags & SSLF_OPT_VERIFY)
 	{
@@ -2814,10 +2757,6 @@ tls_process (struct tls_multi *multi,
                    * the exchange ACK as aggregate. If we have nothing to send,
                    * a P_CONTROL with no data will do.
                    */
- dmsg(D_TLS_ERRORS, "MTU parms key_state_read_ciphertext with maxsize=%d/%d with reserve=%d n_acks=%d pid=%d",
-                  EXPANDED_SIZE_DYNAMIC (TLS_FRAME) - reserve_frame_size,
-                  frame_get_control_payload_room(TLS_FRAME, acks_to_be_sent),
-                  reserve_frame_size, ks->rec_ack->len, ks->send_reliable->packet_id);
  
 		  int status = key_state_read_ciphertext (
                     &ks->ks_ssl, buf,

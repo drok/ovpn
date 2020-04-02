@@ -189,22 +189,6 @@ struct lzo_compress_workspace
 /**************************************************************************/
 /** @name Functions for initialization and cleanup *//** @{ *//************/
 
-#if 0
-/**
- * Adjust %frame parameters for data channel payload compression.
- *
- * Data channel packet compression requires a single-byte header to
- * indicate whether a packet has been compressed or not. The packet
- * handling buffers must also allow for worst-case payload compression
- * where the compressed content size is actually larger than the original
- * content size. This function adjusts the parameters of a given frame
- * structure to include the header and allow for worst-case compression
- * expansion.
- *
- * @param frame        - The frame structure to adjust.
- */
-void lzo_adjust_frame_parameters(struct frame *frame);
-#endif
 /* How much headroom does LZO require in the output buffer if enabled/disabled?
  * 
  */

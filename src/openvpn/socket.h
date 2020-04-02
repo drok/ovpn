@@ -200,8 +200,6 @@ struct link_socket
   int connect_retry_seconds;
   int connect_timeout;
   int connect_retry_max;
-  /* FIXME: Remove mtu_discover_type */
-  int mtu_discover_type;
 
   struct socket_buffer_size socket_buffer_sizes;
 
@@ -329,7 +327,6 @@ link_socket_init_phase1 (struct link_socket *sock,
 			 int connect_retry_seconds,
 			 int connect_timeout,
 			 int connect_retry_max,
-			 int mtu_discover_type,
 			 int rcvbuf,
 			 int sndbuf,
 			 int mark,
@@ -338,10 +335,6 @@ link_socket_init_phase1 (struct link_socket *sock,
 void link_socket_init_phase2 (struct link_socket *sock,
 			      const struct frame *frame,
 			      volatile int *signal_received);
-
-void socket_adjust_frame_parameters (struct frame *frame, int proto);
-
-void frame_adjust_path_mtu (struct frame *frame, int pmtu, int proto);
 
 void link_socket_close (struct link_socket *sock);
 

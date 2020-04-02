@@ -107,7 +107,7 @@ check_tls_dowork (struct context *c)
    * has occurred, the result can only be KILL or ACTIVE (retry a reliable send)
    * or TLSMP_INACTIVE if a Transition window expires and the old key is removed
    */
-  ASSERT(tmp_status == TLSMP_ACTIVE || tmp_status == TLSMP_KILL 
+  ASSERT(tmp_status == TLSMP_ACTIVE || tmp_status == TLSMP_KILL
           || tmp_status == TLSMP_INACTIVE);
       if (unlikely(tmp_status == TLSMP_KILL))
 	{
@@ -381,10 +381,10 @@ check_status_file_dowork (struct context *c)
 void
 send_next_fragment (struct context *c)
 {
-  if (c->c2.fragment && 
+  if (c->c2.fragment &&
       fragment_outgoing_defined (c->c2.fragment))
     {
-        ASSERT(fragment_ready_to_send (c->c2.fragment, &c->c2.buf, &c->c2.frame_fragment));
+        ASSERT(fragment_ready_to_send (c->c2.fragment, &c->c2.buf, &c->c2.frame));
         ASSERT(!c->c2.to_link.len);
 
         /* encrypt a fragment for output to TCP/UDP port */
@@ -405,8 +405,7 @@ check_fragment_dowork (struct context *c)
   /* OS MTU Hint? */
   if (lsi->mtu_changed && c->c2.ipv4_tun)
     {
-      frame_adjust_path_mtu (&c->c2.frame_fragment, c->c2.link_socket->mtu,
-			     c->options.ce.proto);
+      frame_set_mtu(&c->c2.frame, c->c2.link_socket->mtu);
       lsi->mtu_changed = false;
     }
 #endif
@@ -465,7 +464,7 @@ encrypt_sign (struct context *c, bool comp_frag)
 #endif
 #ifdef ENABLE_FRAGMENT
       if (c->c2.fragment)
-	fragment_outgoing (c->c2.fragment, &c->c2.buf, &c->c2.frame_fragment);
+	fragment_outgoing (c->c2.fragment, &c->c2.buf, &c->c2.frame);
 #endif
     }
 
@@ -565,7 +564,7 @@ process_coarse_timers (struct context *c)
   check_send_occ_req (c);
 
   /* Should we send an MTU load test? */
-  check_send_occ_load_test (c);
+  XXX_check_send_occ_load_test (c);
 
   /* Should we send an OCC_EXIT message to remote? */
   if (c->c2.explicit_exit_notification_time_wait)
@@ -574,7 +573,7 @@ process_coarse_timers (struct context *c)
 
   /* Should we ping the remote? */
   check_ping_send (c);
-  
+
   /* Should we do Path MTU Discovery? */
   check_pmtud (c);
 }
@@ -586,7 +585,7 @@ check_coarse_timers_dowork (struct context *c)
   c->c2.timeval.tv_sec = BIG_TIMEOUT;
   c->c2.timeval.tv_usec = 0;
   process_coarse_timers (c);
-  c->c2.coarse_timer_wakeup = now + c->c2.timeval.tv_sec; 
+  c->c2.coarse_timer_wakeup = now + c->c2.timeval.tv_sec;
 
   dmsg (D_INTERVAL, "TIMER: coarse timer wakeup %d seconds", (int) c->c2.timeval.tv_sec);
 
@@ -772,7 +771,7 @@ process_incoming_link (struct context *c)
     }
   else
     c->c2.original_recv_size = 0;
-  
+
 #ifdef ENABLE_DEBUG
   /* take action to corrupt packet if we are in gremlin test mode */
   if (c->options.gremlin) {
@@ -827,7 +826,7 @@ WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
 	   * and return false.
 	   */
           is_control_msg = tls_pre_decrypt (c->c2.tls_multi, &c->c2.from,
-                                            &c->c2.buf, 
+                                            &c->c2.buf,
 #if !defined(DONT_PACK_CONTROL_FRAMES)
                                             &c->c2.frame,
                                             &c->c2.bugfixes,
@@ -969,7 +968,7 @@ read_incoming_tun (struct context *c)
       register_signal (c, SIGTERM, "tun-stop");
       msg (M_INFO, "TUN/TAP interface has been stopped, exiting");
       perf_pop ();
-      return;		  
+      return;
     }
 
   /* Check the status return from read() */
@@ -1060,10 +1059,10 @@ process_ip_header (struct context *c, unsigned int flags, struct buffer *buf)
 	      if (flags & PIPV4_PASSTOS)
 		link_socket_extract_tos (c->c2.link_socket, &ipbuf);
 #endif
-			  
+
 	      /* possibly alter the TCP MSS */
 	      if (flags & PIP_MSSFIX)
-		mss_fixup_ipv4 (&ipbuf, MTU_TO_MSS (TUN_MTU_SIZE_DYNAMIC (&c->c2.frame)));
+		mss_fixup_ipv4 (&ipbuf, MTU_TO_MSS (frame_get_data_comp_payload_room (&c->c2.frame)));
 
 #ifdef ENABLE_CLIENT_NAT
 	      /* possibly do NAT on packet */
@@ -1085,7 +1084,7 @@ process_ip_header (struct context *c, unsigned int flags, struct buffer *buf)
 	    {
 	      /* possibly alter the TCP MSS */
 	      if (flags & PIP_MSSFIX)
-		mss_fixup_ipv6 (&ipbuf, MTU_TO_MSS (TUN_MTU_SIZE_DYNAMIC (&c->c2.frame)));
+		mss_fixup_ipv6 (&ipbuf, MTU_TO_MSS (frame_get_data_comp_payload_room (&c->c2.frame)));
 	    }
 	}
     }
@@ -1182,8 +1181,8 @@ process_outgoing_link (struct context *c)
 	  }
 
           /* Check return status */
-          check_status (size, 
-            c->c2.to_link.ip_pmtudisc == BUF_PMTUDISC_DO ? "pmtu-probe" : "write", 
+          check_status (size,
+            c->c2.to_link.ip_pmtudisc == BUF_PMTUDISC_DO ? "pmtu-probe" : "write",
             c->c2.link_socket, NULL);
 
 	  if (size > 0)
@@ -1250,14 +1249,6 @@ process_outgoing_link (struct context *c)
       /* if not a ping/control message, indicate activity regarding --inactive parameter */
       if (c->c2.buf.len > 0 )
         register_activity (c, size);
-    }
-  else
-    {
-      if (c->c2.to_link.len > 0)
-	msg (D_LINK_ERRORS, "TCP/UDP packet too large on write to %s (tried=%d,max=%d)",
-	     print_link_socket_actual (c->c2.to_link_addr, &gc),
-	     c->c2.to_link.len,
-	     EXPANDED_SIZE (&c->c2.frame));
     }
 
   buf_reset (&c->c2.to_link);
@@ -1394,7 +1385,7 @@ process_outgoing_tun (struct context *c)
   buf_reset (&c->c2.to_tun);
 
   perf_pop ();
-  
+
   return ret;
 }
 
@@ -1499,7 +1490,7 @@ io_wait_dowork (struct context *c, const unsigned int flags)
 	  /* set traffic shaping delay in microseconds */
 	  if (c->options.shaper)
 	    delay = max_int (delay, shaper_delay (&c->c2.shaper));
-	  
+
 	  if (delay < 1000)
 	    {
 	      socket |= EVENT_WRITE;
@@ -1687,16 +1678,16 @@ process_io (struct context *c)
                  process_outgoing_link (c);
                if (r & TLSMP_KILL)
                 {
-                  if (c->c2.tls_multi->session[TM_ACTIVE].verification_result 
+                  if (c->c2.tls_multi->session[TM_ACTIVE].verification_result
                       > SSL_VERIFICATION_ALL_GOOD)
                     {
                     /* Back off reconnecting. Backs off fairly quickly, because cert failures
                      * are not typically automatically healing temporary errors, but they
                      * are probably temporary.
                      */
-                      
-                      if ((c->options.connection_list == NULL || c->options.connection_list->n_cycles > 1) && 
-                          c->persist.restart_sleep_seconds <= 70) 
+
+                      if ((c->options.connection_list == NULL || c->options.connection_list->n_cycles > 1) &&
+                          c->persist.restart_sleep_seconds <= 70)
                         c->persist.restart_sleep_seconds += 15;
 
                     }
@@ -1711,12 +1702,12 @@ process_io (struct context *c)
                       register_signal (c, c->c2.tls_exit_signal, "auth-control-exit");
                     }
                 }
-             } 
-            else /* DATA PATH STARTS HERE */ 
+             }
+            else /* DATA PATH STARTS HERE */
              {
                if (!tun_was_already_pending && !!c->c2.to_tun.len)
                  process_outgoing_tun (c);
-                
+
              }
 
         }

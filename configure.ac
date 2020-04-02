@@ -295,7 +295,24 @@ AC_ARG_WITH(
 	,
 	[with_plugindir="\$(libdir)/openvpn/plugins"]
 )
-
+AC_ARG_ENABLE(
+	[link-mss],
+	[AS_HELP_STRING([--enable-link-mss@<:@=<MSS>@:>@], [Enable limiting
+                                permitted TCP/UDP link MSS size. Default: not
+				limited (MSS will be @<:@default=65507@:>@
+				To limit buffering requirements and enable jumbo
+				frames, set to >=8972. To enable regular
+				ethernet, and no larger packets, set to 1472.
+				This option is useful for embedded systems with
+				limited RAM.])
+]
+)
+set -x
+AS_IF([test "x$enable_link_mss" != "x"],
+    [AC_DEFINE_UNQUOTED([LINK_MSS], [${enable_link_mss}],
+				[Maximum allowed UDP Link Segment Size])]
+)
+set +x
 
 AC_DEFINE_UNQUOTED([TARGET_ALIAS], ["${host}"], [A string representing our host])
 case "$host" in
@@ -1188,45 +1205,43 @@ AM_CONDITIONAL([TREE_VERSION_FUTURE_EXAMPLE], [test "$tree_structure_version" = 
 
 AM_CONDITIONAL([IMPLEMENTED_base64_2_0],
     [test -f $(dirname "$srcdir/$ac_unique_file")/base64.c &&
-    ${GREP} '^base64_decode(const char \*str, void \*data)$' $(dirname "$srcdir/$ac_unique_file")/base64.c])
+    ${GREP} '^base64_decode(const char \*str, void \*data)$' $(dirname "$srcdir/$ac_unique_file")/base64.c >/dev/null])
 AM_CONDITIONAL([IMPLEMENTED_base64_2_2],
     [test -f $(dirname "$srcdir/$ac_unique_file")/base64.c &&
-    ${GREP} '^base64_decode(const char \*str, void \*data, int size)$' $(dirname "$srcdir/$ac_unique_file")/base64.c])
+    ${GREP} '^base64_decode(const char \*str, void \*data, int size)$' $(dirname "$srcdir/$ac_unique_file")/base64.c >/dev/null])
 AM_CONDITIONAL([IMPLEMENTED_base64_2_3],
     [test -f $(dirname "$srcdir/$ac_unique_file")/base64.c &&
-    ${GREP} '^openvpn_base64_decode(const char \*str, void \*data, int size)$' $(dirname "$srcdir/$ac_unique_file")/base64.c])
+    ${GREP} '^openvpn_base64_decode(const char \*str, void \*data, int size)$' $(dirname "$srcdir/$ac_unique_file")/base64.c >/dev/null])
 
 AM_CONDITIONAL([IMPLEMENTED_tls_crypt_2_4],
     [test -f $(dirname "$srcdir/$ac_unique_file")/tls_crypt.c &&
-    ! ${GREP} '^tls_crypt_v2_write_client_key_file(const char \*filename$' $(dirname "$srcdir/$ac_unique_file")/tls_crypt.c])
+    ! ${GREP} '^tls_crypt_v2_write_client_key_file(const char \*filename$' $(dirname "$srcdir/$ac_unique_file")/tls_crypt.c >/dev/null])
 AM_CONDITIONAL([IMPLEMENTED_tls_crypt_2_5],
     [test -f $(dirname "$srcdir/$ac_unique_file")/tls_crypt.c &&
-    ${GREP} '^tls_crypt_v2_write_client_key_file(const char \*filename$' $(dirname "$srcdir/$ac_unique_file")/tls_crypt.c])
+    ${GREP} '^tls_crypt_v2_write_client_key_file(const char \*filename$' $(dirname "$srcdir/$ac_unique_file")/tls_crypt.c >/dev/null])
 
 AM_CONDITIONAL([IMPLEMENTED_rfc4821], [true])
 
 AM_CONDITIONAL([IMPLEMENTED_buffer_2_0],
     [test -f $(dirname "$srcdir/$ac_unique_file")/base64.c &&
-    ${GREP} '^char_class (const char c, const unsigned int flags)$' $(dirname "$srcdir/$ac_unique_file")/buffer.c])
+    ${GREP} '^char_class (const char c, const unsigned int flags)$' $(dirname "$srcdir/$ac_unique_file")/buffer.c >/dev/null])
 AM_CONDITIONAL([IMPLEMENTED_buffer_2_2],
     [test -f $(dirname "$srcdir/$ac_unique_file")/base64.c &&
-    ${GREP} '^char_class (const unsigned char c, const unsigned int flags)$' $(dirname "$srcdir/$ac_unique_file")/buffer.c])
+    ${GREP} '^char_class (const unsigned char c, const unsigned int flags)$' $(dirname "$srcdir/$ac_unique_file")/buffer.c >/dev/null])
 AM_CONDITIONAL([IMPLEMENTED_buffer_2_3],
     [test -f $(dirname "$srcdir/$ac_unique_file")/base64.c &&
-    ${GREP} '^buf_puts(struct buffer \*buf, const char \*str)$' $(dirname "$srcdir/$ac_unique_file")/buffer.c])
+    ${GREP} '^buf_puts(struct buffer \*buf, const char \*str)$' $(dirname "$srcdir/$ac_unique_file")/buffer.c >/dev/null])
 AM_CONDITIONAL([IMPLEMENTED_buffer_2_4],
     [test -f $(dirname "$srcdir/$ac_unique_file")/base64.c &&
-    ${GREP} '^gc_addspecial(void \*addr, void(free_function)(void \*), struct gc_arena \*a)$' $(dirname "$srcdir/$ac_unique_file")/buffer.c])
+    ${GREP} '^gc_addspecial(void \*addr, void(free_function)(void \*), struct gc_arena \*a)$' $(dirname "$srcdir/$ac_unique_file")/buffer.c >/dev/null])
 AM_CONDITIONAL([IMPLEMENTED_buffer_2_5],
     [test -f $(dirname "$srcdir/$ac_unique_file")/base64.c &&
-    ${GREP} '^buffer_write_file(const char \*filename, const struct buffer \*buf)$' $(dirname "$srcdir/$ac_unique_file")/buffer.c])
+    ${GREP} '^buffer_write_file(const char \*filename, const struct buffer \*buf)$' $(dirname "$srcdir/$ac_unique_file")/buffer.c >/dev/null])
 
-AM_CONDITIONAL([IMPLEMENTED_mtu_2_0],
-    [test -f $(dirname "$srcdir/$ac_unique_file")/mtu.c &&
-    ${GREP} '^frame_set_mtu_dynamic' $(dirname "$srcdir/$ac_unique_file")/mtu.c])
+AM_CONDITIONAL([IMPLEMENTED_mtu_2_0], [false])
 AM_CONDITIONAL([IMPLEMENTED_mtu_2_4],
     [test -f $(dirname "$srcdir/$ac_unique_file")/mtu.c &&
-    ${GREP} '^frame_init_mssfix' $(dirname "$srcdir/$ac_unique_file")/mtu.c])
+    ${GREP} '^frame_init_mssfix' $(dirname "$srcdir/$ac_unique_file")/mtu.c >/dev/null])
 AM_CONDITIONAL([IMPLEMENTED_mtu2], [true])
 # #################### End Feature Implementations ############################
 

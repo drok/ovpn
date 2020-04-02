@@ -185,9 +185,11 @@ struct tuntap
   /* used for printing status info only */
   unsigned int rwflags_debug;
 
+#ifdef WIN32
   /* Some TUN/TAP drivers like to be ioctled for mtu
      after open */
   int post_open_mtu;
+#endif
 };
 
 static inline bool
@@ -258,16 +260,6 @@ void check_subnet_conflict (const in_addr_t ip,
 
 void warn_on_use_of_common_subnets (void);
 
-/*
- * Inline functions
- */
-#if 0
-static inline void
-tun_adjust_frame_parameters (struct frame* frame, int size)
-{
-  frame_add_to_extra_tun (frame, size);
-}
-#endif
 /*
  * Should ifconfig be called before or after
  * tun dev open?
