@@ -477,13 +477,15 @@ struct buffer buf_sub (struct buffer *buf, int size, bool prepend);
  * Check if sufficient space to append to buffer.
  */
 
-#if !defined(NDEBUG)
+#if !defined(NDEBUG) || !defined(ASSERT_ON_WORKAROUNDS)
+
 static inline bool
 buf_safe (const struct buffer *buf, int len)
 {
   return buf_valid (buf) && buf_size_valid (len)
     && buf->offset + buf->len + len <= buf->capacity;
 }
+#endif
 
 static inline bool
 buf_safe_bidir (const struct buffer *buf, int len)
@@ -496,7 +498,6 @@ buf_safe_bidir (const struct buffer *buf, int len)
   else
     return false;
 }
-#endif
 
 #if !defined(NDEBUG)
 static inline bool

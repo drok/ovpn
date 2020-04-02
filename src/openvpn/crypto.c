@@ -222,13 +222,11 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
   gc_free (&gc);
   return;
 
-#if !defined(ASSERT_ON_WORKAROUNDS)
 err:
   crypto_clear_error();
   buf->len = 0;
   gc_free (&gc);
   return;
-#endif
 }
 
 /*
