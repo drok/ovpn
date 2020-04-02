@@ -229,8 +229,10 @@ FILE *msg_fp(const unsigned int flags);
         } \
     } while (false)
 #endif
+#define IS_INITIALIZED(x) ((x)->is_init)
 #else
-#define ASSERT(x) do { (void)sizeof(x); } while(0) 
+#define IS_INITIALIZED(x) 1
+#define ASSERT(x) do { (void)sizeof(x); } while(0)
 #endif
 
 #define HARNESS_ASSERT(x) ASSERT(x)
