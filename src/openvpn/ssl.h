@@ -318,7 +318,8 @@ bool tls_pre_decrypt (struct tls_multi *multi,
 		      const struct link_socket_actual *from,
 		      struct buffer *buf,
 #if !defined(DONT_PACK_CONTROL_FRAMES)
-                      const struct frame *frame,
+                      struct frame *frame,
+                      struct context *c,
 #endif
 		      struct crypto_options *opt);
 

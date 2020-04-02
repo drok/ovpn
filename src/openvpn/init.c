@@ -3285,6 +3285,21 @@ init_instance_handle_signals (struct context *c, const struct env_set *env, cons
     }
 }
 
+/* Initialize tunnel's frame related structure (tls/reliable buffers)
+ */
+void init_instance_mtu_related (struct context *c)
+{
+
+  /* initialize TLS MTU variables */
+  do_init_frame_tls (c);
+
+  /* init workspace buffers whose size is derived from frame size */
+  if (c->mode == CM_P2P || c->mode == CM_CHILD_TCP)
+    do_init_buffers (c);
+
+  /* print MTU info XXX */
+  do_print_data_channel_mtu_parms (c);
+}
 /*
  * Initialize a tunnel instance.
  */
@@ -3423,12 +3438,12 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
   /* initialize MTU variables */
   do_init_frame (c);
 
-  /* initialize TLS MTU variables */
-  do_init_frame_tls (c);
-
-  /* init workspace buffers whose size is derived from frame size */
-  if (c->mode == CM_P2P || c->mode == CM_CHILD_TCP)
-    do_init_buffers (c);
+  /* Init server top tls context and client tls contexts here.
+   * Instance tls contexts on servers are initialized in tls_pre_decrypt based
+   * on link params received from the client.
+   */
+  if (c->mode == CM_P2P || c->mode == CM_TOP)
+    init_instance_mtu_related (c);
 
 #ifdef ENABLE_FRAGMENT
   /* initialize internal fragmentation capability with known frame size */
@@ -3447,9 +3462,6 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
      open tun/tap device, ifconfig, run up script, etc. */
   if (!(options->up_delay || PULL_DEFINED (options)) && (c->mode == CM_P2P || c->mode == CM_TOP))
     c->c2.did_open_tun = do_open_tun (c);
-
-  /* print MTU info */
-  do_print_data_channel_mtu_parms (c);
 
 #ifdef ENABLE_OCC
   /* get local and remote options compatibility strings */

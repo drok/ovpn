@@ -755,6 +755,14 @@ key_state_init (struct tls_session *session,
   reliable_init (ks->rec_reliable, BUF_SIZE (frame),
 		 FRAME_HEADROOM (frame), TLS_RELIABLE_N_REC_BUFFERS,
 		 false);
+
+  /* Tell server what link-mtu I am using
+   * Bottom 16-bits of initial (HARD_RESET) packet_id = peer's link-mtu
+   * Other 16-bits are unassigned.
+   */
+  if (!session->opt->server)
+    ks->send_reliable->packet_id = (EXPANDED_SIZE_DYNAMIC (frame) & (0xffff << 0));
+
 #endif
   reliable_set_timeout (ks->send_reliable, session->opt->packet_timeout);
 
@@ -1257,6 +1265,47 @@ swap_hmac (struct buffer *buf, const struct crypto_options *co, bool incoming)
       return false;
   }
 }
+
+/* The packet_id field in a HARD_RESET message is not a packet id, but 
+ * the peer's link parameters (eg, link-mtu). Based on this number, the tls
+ * session can be initialized, and TLS negotiation can start. This parameter
+ * shares the same position as packet_id in the other TLS packets, because:
+ *
+ * 1. It's a meaningless number from a TLS point of view (ie, there is no
+ *    previous packet to check sequence against).
+ * 2. It allows link parameters to be negotiated in a backwards compatible way
+ *    Both new-client <> old-server and old-client <> new-server are well behaved
+ *    when this number is not zero.
+ *
+ */
+typedef packet_id_type link_params_type;
+
+#define link_params_format "%u"
+typedef unsigned int link_params_print_type;
+
+#define LINK_PARAM_MTU(x) ( (x) & 0xffff )
+
+static bool
+read_peer_link_parameters (struct buffer *buf, link_params_type *pparams)
+{
+  link_params_type net_params;
+  bool ret = false;
+  int advance = BLEN(buf) - sizeof (net_params);
+  if (buf_advance(buf, advance))
+    {
+      if (buf_read (buf, &net_params, sizeof (net_params)))
+        {
+          *pparams = ntohpid (net_params);
+          dmsg (D_MTU_DEBUG, "Link Params: MTU=" link_params_format,
+               (link_params_print_type) LINK_PARAM_MTU(*pparams));
+          ret = true;
+        }
+      buf_prepend(buf, advance + sizeof (net_params));
+    }
+
+  return ret;
+}
+
 
 #undef SWAP_BUF_SIZE
 
@@ -2915,7 +2964,8 @@ tls_pre_decrypt (struct tls_multi *multi,
 		 const struct link_socket_actual *from,
 		 struct buffer *buf,
 #if !defined(DONT_PACK_CONTROL_FRAMES)
-                 const struct frame *frame,
+                 struct frame *frame,
+                 struct context *c,
 #endif
 		 struct crypto_options *opt)
 {
@@ -3005,6 +3055,7 @@ tls_pre_decrypt (struct tls_multi *multi,
 	{
 	  bool do_burst = false;
 	  bool new_link = false;
+          bool got_mtu = false;
 	  struct session_id sid;  /* remote session ID */
 
 	  /* verify legal opcode */
@@ -3125,10 +3176,66 @@ tls_pre_decrypt (struct tls_multi *multi,
 		    }
 #endif
 
+                  link_params_type params;
+
+                  /* Extract the packet ID from the hard reset packet
+                   * If non-zero, it is the client's link-mtu. Calculate our
+                   * own link-mtu (MIN(client-mtu, server-mtu)), and tell
+                   * the client.
+                   * Then, after seeing each other's HARD_RESETs, including
+                   * the MTU's, both client and servers can size their reliable
+                   * buffers identically, before they start negotiating TLS
+                   * 
+                   * If it is an old client, it's first PID=0 so this MTU
+                   * negotiation is skipped, and both client and server will
+                   * use their respective configured MTU's (hopefully they
+                   * agree).
+                   */
+                  got_mtu = (read_peer_link_parameters (buf, &params) && params != 0);
+                  {
+                    if (got_mtu)
+                      {
+                        /* My configured MTU size is the ceiling */
+                        int orig_mtu = EXPANDED_SIZE (frame);
+
+                        /* Peer's requested link-mtu */
+                        int peer_mtu = MAX(EXPANDED_SIZE_MIN(frame),
+                                           LINK_PARAM_MTU(params));
+                        int mtu = MIN(peer_mtu, orig_mtu);
+                        msg (D_MTU_DEBUG, "============== Peer's link-mtu=%d. My response=%d",
+                                LINK_PARAM_MTU(params), mtu);
+                        frame_set_mtu_dynamic (frame, mtu, 0);
+
+                        if (multi->opt.server)
+                          {
+                            init_instance_mtu_related (c);
+                            ks->send_reliable->packet_id = mtu;
+                          }
+                        else
+                          { /* Client's reliable buffers may need to be downsized
+                             * if the server responded with a lower MTU than the
+                             * client suggested.
+                             * A malicious server responding with higher MTU is
+                             * ignored by the MIN(server-mtu,my-mtu) logic above.
+                             * A tiny link-MTU is ignored by the MAX() logic above.
+                             */
+                            if (mtu != orig_mtu)
+                              {
+                                msg (D_MTU_DEBUG, "Realloc reliable buffers %d -> %d",
+                                        orig_mtu, mtu);
+                                realloc_buf(&ks->ack_write_buf, BUF_SIZE (frame));
+                                reliable_realloc(ks->send_reliable, BUF_SIZE (frame));
+                                reliable_realloc(ks->rec_reliable, BUF_SIZE (frame));
+                              }
+                          }
+                        ks->rec_reliable->packet_id = params;
+                      }
+                  }
 		  msg (D_TLS_DEBUG_LOW,
-		       "TLS: Initial packet from %s, sid=%s",
+		       "TLS: Initial packet from %s, sid=%s %s=%d",
 		       print_link_socket_actual (from, &gc),
-		       session_id_print (&sid, &gc));
+		       session_id_print (&sid, &gc),
+                       got_mtu ? "link-mtu" : "pid", LINK_PARAM_MTU(params));
 
 		  do_burst = true;
 		  new_link = true;

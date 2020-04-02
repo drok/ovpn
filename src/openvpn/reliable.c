@@ -311,6 +311,16 @@ reliable_free (struct reliable *rel)
     }
 }
 
+void
+reliable_realloc (struct reliable *rel, int buf_size)
+{
+  int i;
+  for (i = 0; i < rel->size; ++i)
+    {
+      realloc_buf(&rel->array[i].buf, buf_size);
+    }
+}
+
 /* no active buffers? */
 bool
 reliable_empty (const struct reliable *rel)

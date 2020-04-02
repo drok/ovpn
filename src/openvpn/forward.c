@@ -804,6 +804,7 @@ process_incoming_link (struct context *c)
                                             &c->c2.buf, 
 #if !defined(DONT_PACK_CONTROL_FRAMES)
                                             &c->c2.frame,
+                                            c,
 #endif
                                             &c->c2.crypto_options);
 	}
