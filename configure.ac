@@ -41,6 +41,9 @@ AX_CPP_VARARG_MACRO_GCC
 AC_CONFIG_FILES([
     Makefile 
     tests/Makefile
+        tests/unit_tests/Makefile
+        tests/unit_tests/example_test/Makefile
+        vendor/Makefile
 ])
 
 # ######################## Tree-Structure Versioning ###########################
