@@ -31,6 +31,7 @@
 #define SSL_POLARSSL_H_
 
 #include <polarssl/ssl.h>
+#include <polarssl/compat-1.2.h>
 
 #if defined(ENABLE_PKCS11)
 #include <polarssl/pkcs11.h>
