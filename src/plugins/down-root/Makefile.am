@@ -8,7 +8,9 @@ MAINTAINERCLEANFILES = \
 	$(srcdir)/Makefile.in
 
 AM_CFLAGS = \
-	-I$(top_srcdir)/include
+	-I$(top_srcdir)/include \
+	$(PACKAGE_CFLAGS) \
+	$(PLUGIN_CFLAGS)
 
 if ENABLE_PLUGIN_DOWN_ROOT
 plugin_LTLIBRARIES = openvpn-plugin-down-root.la
@@ -21,3 +23,6 @@ openvpn_plugin_down_root_la_SOURCES = \
 openvpn_plugin_down_root_la_LDFLAGS = $(AM_LDFLAGS) \
 	-export-symbols "$(srcdir)/down-root.exports" \
 	-module -shared -avoid-version -no-undefined
+openvpn_plugin_down_root_la_LIBADD = \
+	$(PACKAGE_LIBS) \
+	$(PLUGIN_LIBS)
