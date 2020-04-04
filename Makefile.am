@@ -23,4 +23,4 @@ ACLOCAL_AMFLAGS = -I m4
 MAINTAINERCLEANFILES = \
 	$(srcdir)/Makefile.in
 
-SUBDIRS = vendor tests
+SUBDIRS = tests

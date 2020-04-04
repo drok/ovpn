@@ -43,7 +43,6 @@ AC_CONFIG_FILES([
     tests/Makefile
         tests/unit_tests/Makefile
         tests/unit_tests/example_test/Makefile
-        vendor/Makefile
 ])
 
 # ######################## Tree-Structure Versioning ###########################
