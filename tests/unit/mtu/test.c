@@ -78,30 +78,116 @@ proto_name_str(int proto)
   return "OTHER";
 }
 
-static void test_source_macros(void **state)
+/* Pre backwards compatibility adjustments.
+ * These tests 
+ */
+#if defined(IMPLEMENTATION_mtu2)
+/* Static analysis.
+ * 
+ * This test only validates that the expected pre-processor macros exist when
+ * they should, and more importantly, that they are not defined when they are
+ * not needed (this would be a trap waiting for a future developer).
+ * If a definition exists unexpectedly, it creates the hazard of being used
+ * somewhere where it should not be used. Eg, if SID_SIZE is used when
+ * ENABLE_SSL is not defined, somewhere, something has a bug, because SID is
+ * meaningless in non-SSL builds.
+ */
+static void test_static_analysis(void **state)
 {
 /* If macros are defined needlessly, it may tempt their use, which would be
  * invalid.
  */
-#if defined(ENABLE_SSL) != defined(SID_SIZE)
+#if defined(ENABLE_SSL)
+#if !defined(SID_SIZE)
+  assert_false ("SID_SIZE should be defined when ENABLE_SSL is defined");
+#else
+  assert_true ("SID_SIZE is defined");
+#endif
+#if !defined(ACK_SIZE)
+  assert_false ("ACK_SIZE should be defined when ENABLE_SSL is defined");
+#else
+  assert_true ("ACK_SIZE is defined");
+#endif
+#if !defined(OPT_P_PEER_ID)
+#if defined(P_OPCODE_V1_LEN)
+  assert_false ("P_OPCODE_V1_LEN should only be defined when OPT_PEER_ID is defined");
+#else
+  assert_true ("P_OPCODE_V1_LEN is not defined");
+#endif
+#if defined(P_OPCODE_V2_LEN)
+  assert_false ("P_OPCODE_V2_LEN should only be defined when OPT_PEER_ID is defined");
+#else
+  assert_true ("P_OPCODE_V2_LEN is not defined");
+#endif
+#if !defined(P_OPCODE_LEN)
+  assert_false ("P_OPCODE_LEN should be defined when OPT_PEER_ID is not defined");
+#else
+  assert_true ("P_OPCODE_LEN is defined");
+#endif
+#else /* OPT_P_PEER_ID */
+#if !defined(P_OPCODE_V1_LEN)
+  assert_false ("P_OPCODE_V1_LEN should be defined when OPT_PEER_ID is defined");
+#else
+  assert_true ("P_OPCODE_V1_LEN is defined");
+#endif
+#if !defined(P_OPCODE_V2_LEN)
+  assert_false ("P_OPCODE_V2_LEN should be defined when OPT_PEER_ID is defined");
+#else
+  assert_true ("P_OPCODE_V2_LEN is defined");
+#endif
+#if defined(P_OPCODE_LEN)
+  assert_false ("P_OPCODE_LEN should not be defined when OPT_PEER_ID is defined");
+#else
+  assert_true ("P_OPCODE_LEN is not defined");
+#endif
+#endif
+
+#else /* ENABLE_SSL */
+#if defined(SID_SIZE)
   assert_false ("SID_SIZE should only be defined when ENABLE_SSL is defined");
+#else
+  assert_true ("SID_SIZE is not defined");
 #endif
-#if defined(ENABLE_SSL) != defined(ACK_SIZE)
+#if defined(ACK_SIZE)
   assert_false ("ACK_SIZE should only be defined when ENABLE_SSL is defined");
+#else
+  assert_true ("ACK_SIZE is not defined");
+#endif
+#if defined(OPT_P_PEER_ID)
+  assert_false ("OPT_P_PEER_ID should only be defined when ENABLE_SSL is defined");
+#else
+  assert_true ("OPT_P_PEER_ID is not defined");
+#endif
 #endif
 
-#if (defined(ENABLE_SSL) && defined(OPT_P_PEER_ID)) != defined(P_OPCODE_V1_LEN)
-  assert_false ("P_OPCODE_V1_LEN should only be defined when ENABLE_SSL and OPT_PEER_ID are defined");
+}
+#endif
+#if defined(IMPLEMENTATION_2_4)
+/* At 2.4, a new function was added:
+ * frame_init_mssfix(struct frame *frame, const struct options *options)
+ */
 #endif
 
-#if (defined(ENABLE_SSL) && defined(OPT_P_PEER_ID)) != defined(P_OPCODE_V2_LEN)
-  assert_false ("P_OPCODE_V2_LEN should only be defined when ENABLE_SSL and OPT_PEER_ID are defined");
+#if defined(IMPLEMENTATION_2_0) || defined(IMPLEMENTATION_2_4)
+static void test_static_analysis(void **state)
+{
+#if !defined(BUF_SIZE)
+  assert_false ("BUF_SIZE should be defined");
+#else
+  assert_true ("BUF_SIZE is defined");
 #endif
-
-#if (defined(ENABLE_SSL) && !defined(OPT_P_PEER_ID)) != defined(P_OPCODE_LEN)
-  assert_false ("P_OPCODE_LEN should only be defined when ENABLE_SSL is defined and OPT_PEER_ID is not defined");
+#if !defined(MAX_RW_SIZE_TUN)
+  assert_false ("MAX_RW_SIZE_TUN should be defined");
+#else
+  assert_true ("MAX_RW_SIZE_TUN is defined");
+#endif
+#if !defined(EXPANDED_SIZE)
+  assert_false ("EXPANDED_SIZE should be defined");
+#else
+  assert_true ("EXPANDED_SIZE is defined");
 #endif
 }
+#endif
 
 /* Backwards compatibility tweaks (#if .. #elif ladder in descending order)
  * Allow some new tests to run against obsoleted interfaces.
@@ -720,8 +806,11 @@ do_getopt (int argc, char **argv)
 }
 
 int main(int argc, char **argv) {
-    const struct CMUnitTest tests[] = {
-        cmocka_unit_test(test_source_macros),
+    const struct CMUnitTest static_tests[] = {
+        cmocka_unit_test(test_static_analysis),
+    };
+
+    const struct CMUnitTest functional_tests[] = {
 #if defined(IMPLEMENTATION_mtu2)
         cmocka_unit_test(test_init),
         cmocka_unit_test(test_link_ssl_encapsulations),
@@ -736,13 +825,14 @@ int main(int argc, char **argv) {
 
     do_getopt (argc, argv);
 
-    if (sizeof(tests) != 0)
+    result = cmocka_run_group_tests_name("static_tests", static_tests, NULL, NULL);
+    if (!!result && sizeof(functional_tests) != 0)
       {
         srand(0);
-        result = cmocka_run_group_tests_name("test_typical_inputs", tests, setup_typical, teardown);
+        result = cmocka_run_group_tests_name("test_typical_inputs", functional_tests, setup_typical, teardown);
         for (i = 0; i < 10000 && result == 0; i++)
           {
-            result = cmocka_run_group_tests_name("test_fuzz_inputs", tests, setup_fuzz, teardown);
+            result = cmocka_run_group_tests_name("test_fuzz_inputs", functional_tests, setup_fuzz, teardown);
           }
       }
     else
