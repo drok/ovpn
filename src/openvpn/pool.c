@@ -554,9 +554,9 @@ ifconfig_pool_add_route (struct ifconfig_pool* pool, struct mroute_addr *gateway
 {
   ifconfig_pool_handle h;
   if ((gateway->type & MR_ADDR_MASK) == MR_ADDR_IPV4)
-    h = ifconfig_pool_ip_base_to_handle(pool, ntohl(*(in_addr_t*)gateway->addr));
+    h = ifconfig_pool_ip_base_to_handle(pool, ntohl(gateway->v4.addr));
   else
-    h = ifconfig_pool_ipv6_base_to_handle(pool, *(struct in6_addr*)&gateway->addr);
+    h = ifconfig_pool_ipv6_base_to_handle(pool, gateway->v6.addr);
 
   if (h >= 0)
     {
@@ -595,9 +595,9 @@ ifconfig_pool_del_route (struct ifconfig_pool* pool, struct mroute_addr *gateway
 {
   ifconfig_pool_handle h;
   if ((gateway->type & MR_ADDR_MASK) == MR_ADDR_IPV4)
-    h = ifconfig_pool_ip_base_to_handle(pool, ntohl(*(in_addr_t*)gateway->addr));
+    h = ifconfig_pool_ip_base_to_handle(pool, ntohl(gateway->v4.addr));
   else
-    h = ifconfig_pool_ipv6_base_to_handle(pool, *(struct in6_addr*)&gateway->addr);
+    h = ifconfig_pool_ipv6_base_to_handle(pool, gateway->v6.addr);
   if (h >= 0)
     {
       struct route_entry *r;
