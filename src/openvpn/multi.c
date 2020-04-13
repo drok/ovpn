@@ -1434,7 +1434,7 @@ multi_check_virtual_source_addr (struct multi_context *m,
       route->last_reference = now;
     }
   return !ifconfig_pool_contains(m->ifconfig_pool,
-                                 &addr->v6.addr, 
+                                 addr,
                                  addr->type == MR_ADDR_IPV6);
 }
 

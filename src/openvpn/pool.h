@@ -114,18 +114,18 @@ void ifconfig_pool_del_routes (struct ifconfig_pool* pool, struct multi_route *r
 #endif
 
 bool static inline
-ifconfig_pool_contains (struct ifconfig_pool *pool, const uint8_t *addrp, bool ipv6)
+ifconfig_pool_contains (struct ifconfig_pool *pool, const struct mroute_addr *addrp, bool ipv6)
 {
   bool ret = false;
   if (pool)
     {
       if (ipv6)
         {
-          ret = pool->ipv6 && IN6_ARE_ADDR_WITHIN(addrp, &pool->base_ipv6, pool->size_ipv6);
+          ret = pool->ipv6 && IN6_ARE_ADDR_WITHIN(&addrp->v6.addr, &pool->base_ipv6, pool->size_ipv6);
         }
       else
         {
-          in_addr_t addr = ntohl(*addrp);
+          in_addr_t addr = ntohl(addrp->v4.addr);
           switch (pool->type)
             {
             case IFCONFIG_POOL_30NET:
