@@ -381,7 +381,7 @@ send_next_fragment (struct context *c)
   if (c->c2.fragment && 
       fragment_outgoing_defined (c->c2.fragment))
     {
-        ASSERT(fragment_ready_to_send (c->c2.fragment, &c->c2.buf, &c->c2.frame_fragment));
+        ASSERT(fragment_ready_to_send (c->c2.fragment, &c->c2.buf, &c->c2.frame));
         ASSERT(!c->c2.to_link.len);
 
         /* encrypt a fragment for output to TCP/UDP port */
@@ -415,7 +415,11 @@ check_fragment_dowork (struct context *c)
 	}
     }
 
-  fragment_housekeeping (c->c2.fragment, &c->c2.frame, &c->c2.timeval);
+  fragment_housekeeping (c->c2.fragment, &wakeup);
+  if (wakeup != BIG_TIMEOUT)
+    event_timeout_init(&c->c2.fragment_interval, wakeup, now);
+  else
+    event_timeout_clear(&c->c2.fragment_interval);
 }
 #endif
 
@@ -574,11 +578,7 @@ process_coarse_timers (struct context *c)
 
   /* Should we ping the remote? */
   check_ping_send (c);
-<<<<<<< HEAD
 
-=======
-  
->>>>>>> 377dd2f... Fixup Hard reset nego; implements quirks instead of link-mtu
   /* Should we do Path MTU Discovery? */
   check_pmtud (c);
 }
@@ -1278,13 +1278,8 @@ process_outgoing_link (struct context *c)
 	  }
 
           /* Check return status */
-<<<<<<< HEAD
           check_status (size,
             c->c2.to_link.ip_pmtudisc == BUF_PMTUDISC_DO ? "pmtu-probe" : "write",
-=======
-          check_status (size, 
-            c->c2.to_link.ip_pmtudisc == BUF_PMTUDISC_DO ? "pmtu-probe" : "write", 
->>>>>>> 377dd2f... Fixup Hard reset nego; implements quirks instead of link-mtu
             c->c2.link_socket, NULL);
 
 	  if (size > 0)

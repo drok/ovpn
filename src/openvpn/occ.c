@@ -64,6 +64,9 @@ const uint8_t occ_magic[] = {
   0x2d, 0x56, 0xb8, 0xd3, 0xaf, 0xc5, 0x45, 0x9c
 };
 
+static_assert (OCC_STRING_SIZE == sizeof(occ_magic),
+               "OCC_STRING_SIZE must be set to sizeof (occ_magic)");
+
 static const struct mtu_load_test XXX_mtu_load_test_sequence[] = {
 
   {OCC_MTU_LOAD_REQUEST, -1000},
@@ -220,12 +223,11 @@ check_send_occ_msg_dowork (struct context *c)
   size_t payload;
 
   c->c2.buf = c->c2.buffers->aux_buf;
-  ASSERT (buf_init (&c->c2.buf, frame_get_data_headroom (&c->c2.frame)));
-  ASSERT (buf_safe (&c->c2.buf, MAX_RW_SIZE_TUN (&c->c2.frame)));
-  ASSERT (buf_write (&c->c2.buf, occ_magic, OCC_STRING_SIZE));
-
   bool success = buf_init (&c->c2.buf, frame_get_data_comp_headroom (&c->c2.frame));
   ASSERT (success && "Initialized OCC buffer successfully");
+
+  ASSERT (buf_safe (&c->c2.buf, frame_get_data_comp_payload_room (&c->c2.frame)));
+  ASSERT (buf_write (&c->c2.buf, occ_magic, OCC_STRING_SIZE));
 
   /* Check that there is enough capacity for at least OCC_MTU_REPLY */
   /* larger payloads will be checked individually */

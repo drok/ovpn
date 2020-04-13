@@ -157,7 +157,6 @@ fragment_incoming (struct context *c)
    */
   struct fragment_master *f = c->c2.fragment;
   struct buffer *buf = &c->c2.buf;
-  const struct frame* frame = &c->c2.frame_fragment;
   const char *errmsg = NULL;
   fragment_header_type flags = 0;
   int frag_type = 0;
