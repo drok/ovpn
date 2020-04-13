@@ -307,7 +307,7 @@ free_ssl_lib ()
 {
   crypto_uninit_lib ();
   prng_uninit();
-  
+
   tls_free_lib();
 }
 
@@ -761,7 +761,7 @@ key_state_init (struct tls_session *session, struct key_state *ks)
   reliable_rec_init (ks->rec_reliable, LINK_RECV_BUFSIZE_STARTUP(session->opt->frame));
 
   /* Tell peer what bugfixes I have implemented
-   * The packet_id in the initial HARD_RESET = peer's bugfix_map 
+   * The packet_id in the initial HARD_RESET = peer's bugfix_map
    * (c->c2.has_bugfixes_v2)
    */
   ks->send_reliable->packet_id = 0 BUGFIXES_V2(DEFINE_BITMAP);
@@ -879,7 +879,7 @@ tls_session_init (struct tls_multi *multi, struct tls_session *session)
 
   /* Set options data to point to parent's option structure */
   session->opt = &multi->opt;
-  
+
   /* Randomize session # if it is 0 */
   while (!session_id_defined(&session->session_id))
     session_id_random (&session->session_id);
@@ -1131,7 +1131,7 @@ tls_multi_free (struct tls_multi *multi, bool clear)
   ASSERT (multi);
 
 #ifdef MANAGEMENT_DEF_AUTH
-  man_def_auth_set_client_reason(multi, NULL);  
+  man_def_auth_set_client_reason(multi, NULL);
 
   free (multi->peer_info);
 #endif
@@ -1213,7 +1213,7 @@ swap_hmac (struct buffer *buf, const struct crypto_options *co, bool incoming)
   }
 }
 
-/* The packet_id field in a HARD_RESET message is not a packet id, but 
+/* The packet_id field in a HARD_RESET message is not a packet id, but
  * the peer's link parameters (eg, link-mtu). Based on this number, the tls
  * session can be initialized, and TLS negotiation can start. This parameter
  * shares the same position as packet_id in the other TLS packets, because:
@@ -1255,7 +1255,7 @@ read_peer_bugfixes_v2 (struct buffer *buf, quirks_v2_type *peer_bugfixes)
       if (buf_read (buf, &net_bugfixes, sizeof (net_bugfixes)))
         {
           *peer_bugfixes = ntohpid (net_bugfixes);
-          
+
           quirks_v2_type peer_bugs = known_bugs & ~*peer_bugfixes;
           quirks_v2_type my_bugs = *peer_bugfixes & ~known_bugs;
           if (my_bugs != 0)
@@ -1274,7 +1274,7 @@ read_peer_bugfixes_v2 (struct buffer *buf, quirks_v2_type *peer_bugfixes)
                   if (peer_bugs & bug)
                     {
                       bufspace += snprintf(
-                        &buf[sizeof(buf) - bufspace], bufspace, "%s%s", 
+                        &buf[sizeof(buf) - bufspace], bufspace, "%s%s",
                         bufspace != sizeof(buf) ? ", " : "",
                         quirk_name_str(bug));
                     }
@@ -1294,7 +1294,7 @@ do_new_link_startup(struct tls_multi *multi,
 {
     struct key_state *ks = &session->key[KS_PRIMARY];
 
-    /* packet sequence starts from the same value as the bugfix 
+    /* packet sequence starts from the same value as the bugfix
      * word
      */
     ks->rec_reliable->packet_id = bugfixes->v2;
@@ -1302,26 +1302,26 @@ do_new_link_startup(struct tls_multi *multi,
     if (!multi->opt.server && !reset_is_acked)
       {
 
-        /* Client talking to old server, which does not give its 
+        /* Client talking to old server, which does not give its
          * bugfixes in HARD_RESET
-         * 
-         * Server thinks our initial HARD_RESET "breaks 
+         *
+         * Server thinks our initial HARD_RESET "breaks
          * sequentiality" because of our bugfixes and won't ACK
          * it. We must renumber already queued buffers to start
          * from pid=0 and resend it
-         * 
+         *
          * The fact the old server responded to a HARD_RESET
          * with an unexpected non-zero packet_id is itself a
          * quirk that we exploit to _quickly_ learn it does not
          * support the quirk/bugfix negotiation.
-         * 
+         *
          * If there should be a future version that fixes that
          * quirk, such that it neither implements the quirk/
          * bugfix negotiation, nor responds to odd HARD_STARTS,
          * *that* will be a MISSING_QUIRK_BUGFIX_NEGOTIATION,
          * and would require a WORKAROUND, to renumber and
          * retransmit on the first the HARD_RESET time out.
-         * 
+         *
          * A future version that implements this negotiation
          * implicitly fixes the HARD_RESET response quirk, by
          * standardizing the behaviour of always responding to
@@ -1353,7 +1353,7 @@ write_control_auth (struct tls_session *session,
 		    struct key_state *ks,
 		    struct buffer *buf,
 		    struct link_socket_actual **to_link_addr,
-                    const struct frame *frame,
+		    const struct frame *frame,
 		    int opcode,
 		    int max_ack,
 		    bool prepend_ack)
@@ -1362,7 +1362,7 @@ write_control_auth (struct tls_session *session,
   struct buffer null = clear_buf ();
 
   ASSERT (link_socket_actual_defined (&ks->remote_addr));
-  ASSERT (!prepend_ack || 
+  ASSERT (!prepend_ack ||
           buf_reverse_capacity(buf) ==
             frame_get_reliable_headroom(frame, prepend_ack && (buf->ip_pmtudisc == BUF_PMTUDISC_DONT) ? MIN(ks->rec_ack->len, max_ack) : 0));
 
@@ -1637,7 +1637,7 @@ openvpn_PRF (const uint8_t *secret,
   VALGRIND_MAKE_READABLE ((void *)output, output_len);
 }
 
-/* 
+/*
  * Using source entropy from local and remote hosts, mix into
  * master key.
  */
@@ -1669,7 +1669,7 @@ generate_key_expansion (struct key_ctx_bi *key,
 	       NULL,
 	       master,
 	       sizeof(master));
-  
+
   /* compute key expansion */
   openvpn_PRF (master,
 	       sizeof(master),
@@ -2098,7 +2098,7 @@ key_method_2_write (struct buffer *buf, struct tls_session *session)
 	      goto error;
 	    }
 	}
-		      
+
       secure_memzero (ks->key_src, sizeof (*ks->key_src));
       tls_limit_reneg_bytes (session->opt->key_type.cipher,
 			     &session->opt->renegotiate_bytes);
@@ -2321,7 +2321,7 @@ key_method_2_read (struct buffer *buf, struct tls_multi *multi, struct tls_sessi
 	  msg (D_TLS_ERRORS, "TLS Error: client generate_key_expansion failed");
 	  goto error;
 	}
-		      
+
       secure_memzero (ks->key_src, sizeof (*ks->key_src));
     }
 
@@ -2360,7 +2360,6 @@ tls_process (struct tls_multi *multi,
 	     struct tls_session *session,
 	     struct buffer *to_link,
 	     struct link_socket_actual **to_link_addr,
-             struct frame *frame,
 	     struct link_socket_info *to_link_socket_info,
 	     interval_t *wakeup)
 {
@@ -2453,14 +2452,14 @@ tls_process (struct tls_multi *multi,
                    * that need to be sent, as excess headroom is checked in
                    * write_control_auth.
                    */
-                  buf_init(buf, frame_get_control_headroom(multi->opt.frame, 
+                  buf_init(buf, frame_get_control_headroom(multi->opt.frame,
                              MIN(CONTROL_SEND_ACK_MAX, ks->rec_ack->len)));
 
 		  /* null buffer */
-		  reliable_mark_active_outgoing (ks->send_reliable, buf, ks->initial_opcode, 
+		  reliable_mark_active_outgoing (ks->send_reliable, buf, ks->initial_opcode,
                                            REL_ACTIVE, 0);
 		  INCR_GENERATED;
-	      
+
 		  dmsg (D_TLS_DEBUG_MED, "STATE S_PRE_START");
 		  ks->state = S_PRE_START;
 		  state_change = true;
@@ -2505,7 +2504,7 @@ tls_process (struct tls_multi *multi,
 	      state_change = true;
 	      dmsg (D_TLS_DEBUG_MED, "STATE S_START");
             }
-             
+
 	  /* Wait for ACK */
 	  if (((ks->state == S_GOT_KEY && !session->opt->server && turnaround_barrier) ||
 	       (ks->state == S_SENT_KEY && session->opt->server)))
@@ -2519,8 +2518,8 @@ tls_process (struct tls_multi *multi,
 		  state_change = true;
 		  ks->state = S_ACTIVE;
 		  ks->must_negotiate = 0;
-                  /* Check if the client is ready to send PUSH_REQUEST, so it 
-                   * can be aggregated with the ACK. This avoids Bug3 (race in 
+                  /* Check if the client is ready to send PUSH_REQUEST, so it
+                   * can be aggregated with the ACK. This avoids Bug3 (race in
                    * server where it can send 1st data packet before receiving
                    * and responding to client's PUSH_REQUEST.
                    */
@@ -2563,7 +2562,7 @@ tls_process (struct tls_multi *multi,
                   // send in loop or break/return;
                   // multi_set_pending(queue, this);
 
-                  multi->tls_not_sync = reliable_can_send (ks->send_reliable, frame);
+                  multi->tls_not_sync = reliable_can_send (ks->send_reliable, multi->opt.frame);
                   dmsg (D_TLS_DEBUG, "Reliable -> TCP/UDP");
                   break;
                 }
@@ -2572,7 +2571,7 @@ tls_process (struct tls_multi *multi,
                   multi->tls_not_sync = true;
                 }
             }
-          else 
+          else
             {
               if (ks->state == S_FINAL && FULL_SYNC)
                 {
@@ -2744,7 +2743,7 @@ tls_process (struct tls_multi *multi,
             {
                 /* Setup buffer headroom for REL_PMTUD_PROBE - no acks. */
                 buf_init(buf, frame_get_control_headroom(multi->opt.frame, 0));
-                
+
                 /* Send any pmtu probes before attempting to send TLS data */
                 if (reliable_mark_active_outgoing (ks->send_reliable, buf, P_CONTROL_V1,
                       REL_PMTUD_PROBE, frame_get_probe_encapsulation(multi->opt.frame)))
@@ -2776,12 +2775,12 @@ tls_process (struct tls_multi *multi,
                    */
                   buf_init(buf, frame_get_control_headroom(multi->opt.frame, acks_to_be_sent));
 
-  
+
                   /* As client in S_GOT_KEY, we must send a turnaround barrier
                    * for the server to process our key-exchange ACK before our
                    * PUSH_REQUEST. Processing our ACK means the server will
                    * fetch our PUSH_REPLY data from its client-connect script,
-                   * Otherwise, if the PUSH_REQUEST arrives before our 
+                   * Otherwise, if the PUSH_REQUEST arrives before our
                    * key exchange ACK, the server drops it, because the
                    * connection is not considered established yet.
                    * A turnaround barrier is anything that delivers our key
@@ -2792,7 +2791,7 @@ tls_process (struct tls_multi *multi,
                    */
 		  int status = key_state_read_ciphertext (
                     &ks->ks_ssl, buf,
-                    frame_get_control_payload_room(&multi->opt.frame, acks_to_be_sent));
+                    frame_get_control_payload_room(multi->opt.frame, acks_to_be_sent));
 
 		  if (status == -1)
 		    {
@@ -2816,6 +2815,7 @@ tls_process (struct tls_multi *multi,
                   else
                     break;
 		}
+            }
           if (ks->state == S_SHUTDOWN)
             {
               dmsg (D_TLS_DEBUG_MED, "STATE S_FINAL");
@@ -2850,7 +2850,7 @@ tls_process (struct tls_multi *multi,
 	if (!to_link->len)
           compute_earliest_wakeup (wakeup,
             reliable_send_timeout (ks->send_reliable));
-	
+
 	if (ks->must_negotiate)
 	  compute_earliest_wakeup (wakeup, ks->must_negotiate - now);
       }
@@ -3066,11 +3066,7 @@ bool
 tls_pre_decrypt (struct tls_multi *multi,
 		 const struct link_socket_actual *from,
 		 struct buffer *buf,
-<<<<<<< HEAD
-         struct quirks *bugfixes,
-=======
                  struct quirks *bugfixes,
->>>>>>> 377dd2f... Fixup Hard reset nego; implements quirks instead of link-mtu
 		 struct crypto_options *opt)
 {
   struct gc_arena gc = gc_new ();
@@ -3097,7 +3093,7 @@ tls_pre_decrypt (struct tls_multi *multi,
 	      struct key_state *ks = multi->key_scan[i];
 
 	      /*
-	       * This is the basic test of TLS state compatibility between a local OpenVPN 
+	       * This is the basic test of TLS state compatibility between a local OpenVPN
 	       * instance and its remote peer.
 	       *
 	       * If the test fails, it tells us that we are getting a packet from a source
@@ -3105,8 +3101,8 @@ tls_pre_decrypt (struct tls_multi *multi,
 	       * OpenVPN instance has no memory of such a negotiation.
 	       *
 	       * It almost always occurs on UDP sessions when the passive side of the
-	       * connection is restarted without the active side restarting as well (the 
-	       * passive side is the server which only listens for the connections, the 
+	       * connection is restarted without the active side restarting as well (the
+	       * passive side is the server which only listens for the connections, the
 	       * active side is the client which initiates connections).
 	       */
 	      if (DECRYPT_KEY_ENABLED (multi, ks)
@@ -3321,7 +3317,7 @@ tls_pre_decrypt (struct tls_multi *multi,
 		       print_link_socket_actual (from, &gc));
 		  goto error;
 		}
-	      
+
 	      if (!is_hard_reset (op, multi->opt.key_method))
 		{
 		  msg (D_TLS_ERRORS, "TLS ERROR: new session local/remote key_method mismatch, local key_method=%d, op=%s",
@@ -3404,7 +3400,7 @@ tls_pre_decrypt (struct tls_multi *multi,
 		       i, session_id_print (&sid, &gc));
 		}
 	    }
-	  
+
 	  /*
 	   * We have an authenticated packet (if --tls-auth was set).
            * Now pass to our reliability level which deals with
@@ -3438,12 +3434,12 @@ tls_pre_decrypt (struct tls_multi *multi,
                  * Then, after seeing each other's HARD_RESETs, including
                  * the MTU's, both client and servers can size their reliable
                  * buffers identically, before they start negotiating TLS
-                 * 
+                 *
                  * If it is an old client, it's first PID=0 so this MTU
                  * negotiation is skipped, and both client and server will
                  * use their respective configured MTU's (hopefully they
                  * agree).
-                 * 
+                 *
                  * FIXME? If this is a new session, but from a different sw
                  * version, the new bugfixes bitmap from the (TM_UNTRUSTED)
                  * session would overwrite the old bitmap from the (TM_ACTIVE)
@@ -3451,7 +3447,7 @@ tls_pre_decrypt (struct tls_multi *multi,
                  * I don't know under what scenario this is even possible,
                  * and how to test that scenario. Maybe MITM wants to change
                  * behaviour by overwriting bugfixes, perhaps to exploit a bug?
-                 * 
+                 *
                  * So, avoiding overwriting
                  * the bugfixed, by only doing for the primary session.
                  */
@@ -3474,7 +3470,7 @@ tls_pre_decrypt (struct tls_multi *multi,
 		     ks->key_id, key_id, print_key_id (multi, &gc));
 		goto error;
 	      }
-	      
+
 	    /*
 	     * Process incoming ACKs for packets we can now
 	     * delete from reliable send buffer
