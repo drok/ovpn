@@ -2501,90 +2501,6 @@ tls_process (struct tls_multi *multi,
 		}
 	    }
 
-	  /* Wait for Initial Handshake ACK */
-	  if (ks->state == S_PRE_START && FULL_SYNC)
-            {
-	      ks->state = S_START;
-	      state_change = true;
-	      dmsg (D_TLS_DEBUG_MED, "STATE S_START");
-            }
-
-	  /* Wait for ACK */
-	  if (((ks->state == S_GOT_KEY && !session->opt->server && turnaround_barrier) ||
-	       (ks->state == S_SENT_KEY && session->opt->server)))
-	    {
-	      if (turnaround_barrier || FULL_SYNC)
-		{
-		  ks->established = now;
-		  dmsg (D_TLS_DEBUG_MED, "STATE S_ACTIVE");
-		  if (check_debug_level (D_HANDSHAKE))
-		    print_details (&ks->ks_ssl, "Control Channel:");
-		  state_change = true;
-		  ks->state = S_ACTIVE;
-		  ks->must_negotiate = 0;
-                  /* Check if the client is ready to send PUSH_REQUEST, so it
-                   * can be aggregated with the ACK. This avoids Bug3 (race in
-                   * server where it can send 1st data packet before receiving
-                   * and responding to client's PUSH_REQUEST.
-                   */
-                  if (!session->opt->server)
-                    multi->tls_not_sync = true;
-
-                  ret |= TLS_NEGOTIATED;
-		  INCR_SUCCESS;
-
-		  /* Set outgoing address for data channel packets */
-		  link_socket_set_outgoing_addr (NULL, to_link_socket_info, &ks->remote_addr, session->common_name, session->opt->es);
-
-                  /* Flush any payload packets that were buffered before our state transitioned to S_ACTIVE */
-                  flush_payload_buffer (ks);
-
-#ifdef MEASURE_TLS_HANDSHAKE_STATS
-		  show_tls_performance_stats();
-#endif
-		}
-	    }
-
-	  /* Reliable buffer to outgoing TCP/UDP (send up to CONTROL_SEND_ACK_MAX ACKs
-	     for previously received packets) */
-	  if (reliable_can_send (ks->send_reliable, &multi->opt.frame))
-            {
-              ret |= TLSMP_ACTIVE;
-              if (!to_link->len)
-                {
-                  int opcode;
-                  struct buffer b;
-
-                  buf = reliable_send (ks->send_reliable, &opcode);
-                  ASSERT (buf);
-                  b = *buf;
-                  INCR_SENT;
-
-                  write_control_auth (session, ks, &b, to_link_addr, &multi->opt.frame, opcode,
-                                      CONTROL_SEND_ACK_MAX, true);
-                  *to_link = b;
-                  // send in loop or break/return;
-                  // multi_set_pending(queue, this);
-
-                  multi->tls_not_sync = reliable_can_send (ks->send_reliable, &multi->opt.frame);
-                  dmsg (D_TLS_DEBUG, "Reliable -> TCP/UDP");
-                  break;
-                }
-              else
-                {
-                  multi->tls_not_sync = true;
-                }
-            }
-          else
-            {
-              if (ks->state == S_FINAL && FULL_SYNC)
-                {
-                  if (!to_link->len)
-                    {
-                        ret = TLSMP_KILL;
-                    }
-                }
-            }
 
 #ifndef TLS_AGGREGATE_ACK
 	  /* Send 1 or more ACKs (each received control packet gets one ACK) */
@@ -2820,6 +2736,91 @@ tls_process (struct tls_multi *multi,
                     break;
 		}
             }
+	  /* Wait for Initial Handshake ACK */
+	  if (ks->state == S_PRE_START && FULL_SYNC)
+            {
+	      ks->state = S_START;
+	      state_change = true;
+	      dmsg (D_TLS_DEBUG_MED, "STATE S_START");
+            }
+
+	  /* Wait for ACK */
+	  if (((ks->state == S_GOT_KEY && !session->opt->server && turnaround_barrier) ||
+	       (ks->state == S_SENT_KEY && session->opt->server)))
+	    {
+	      if (turnaround_barrier || FULL_SYNC)
+		{
+		  ks->established = now;
+		  dmsg (D_TLS_DEBUG_MED, "STATE S_ACTIVE");
+		  if (check_debug_level (D_HANDSHAKE))
+		    print_details (&ks->ks_ssl, "Control Channel:");
+		  state_change = true;
+		  ks->state = S_ACTIVE;
+		  ks->must_negotiate = 0;
+                  /* Check if the client is ready to send PUSH_REQUEST, so it
+                   * can be aggregated with the ACK. This avoids Bug3 (race in
+                   * server where it can send 1st data packet before receiving
+                   * and responding to client's PUSH_REQUEST.
+                   */
+                  if (!session->opt->server)
+                    multi->tls_not_sync = true;
+
+                  ret |= TLS_NEGOTIATED;
+		  INCR_SUCCESS;
+
+		  /* Set outgoing address for data channel packets */
+		  link_socket_set_outgoing_addr (NULL, to_link_socket_info, &ks->remote_addr, session->common_name, session->opt->es);
+
+                  /* Flush any payload packets that were buffered before our state transitioned to S_ACTIVE */
+                  flush_payload_buffer (ks);
+
+#ifdef MEASURE_TLS_HANDSHAKE_STATS
+		  show_tls_performance_stats();
+#endif
+		}
+	    }
+
+	  /* Reliable buffer to outgoing TCP/UDP (send up to CONTROL_SEND_ACK_MAX ACKs
+	     for previously received packets) */
+	  if (reliable_can_send (ks->send_reliable, &multi->opt.frame))
+            {
+              ret |= TLSMP_ACTIVE;
+              if (!to_link->len)
+                {
+                  int opcode;
+                  struct buffer b;
+
+                  buf = reliable_send (ks->send_reliable, &opcode);
+                  ASSERT (buf);
+                  b = *buf;
+                  INCR_SENT;
+
+                  write_control_auth (session, ks, &b, to_link_addr, &multi->opt.frame, opcode,
+                                      CONTROL_SEND_ACK_MAX, true);
+                  *to_link = b;
+                  // send in loop or break/return;
+                  // multi_set_pending(queue, this);
+
+                  multi->tls_not_sync = reliable_can_send (ks->send_reliable, &multi->opt.frame);
+                  dmsg (D_TLS_DEBUG, "Reliable -> TCP/UDP");
+                  break;
+                }
+              else
+                {
+                  multi->tls_not_sync = true;
+                }
+            }
+          else
+            {
+              if (ks->state == S_FINAL && FULL_SYNC)
+                {
+                  if (!to_link->len)
+                    {
+                        ret = TLSMP_KILL;
+                    }
+                }
+            }
+
           if (ks->state == S_SHUTDOWN)
             {
               dmsg (D_TLS_DEBUG_MED, "STATE S_FINAL");
