@@ -3284,7 +3284,10 @@ multi_process_signal (struct multi_context *m, struct context *t)
        * If a second request signal comes in while waiting for shutdown handshake
        * return true to restart immediately.
        */
-  if (m->top.sig->signal_received == SIGUSR1 || m->top.sig->signal_received == SIGHUP || m->top.sig->signal_received == SIGTERM)
+  if (m->top.sig->signal_received == SIGUSR1 ||
+      m->top.sig->signal_received == SIGHUP || 
+      m->top.sig->signal_received == SIGTERM || 
+      m->top.sig->signal_received == SIGINT)
     {
       if (!m->top.shutdown) 
         {
