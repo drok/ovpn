@@ -82,8 +82,8 @@ check_ping_restart_dowork (struct context *c)
 void
 check_ping_send_dowork (struct context *c)
 {
-  c->c2.buf = c->c2.buffers->aux_buf;
-  bool success = buf_init (&c->c2.buf, frame_get_data_headroom (&c->c2.frame));
+  c->c2.buf = c->c2.link_socket->buffers.aux_buf;
+  bool success = buf_init (&c->c2.buf, frame_get_data_headroom (c->c2.frame));
   ASSERT (success && "Initialized ping buffer successfully");
   ASSERT (BCAP(&c->c2.buf) >= sizeof (ping_string));
   success = buf_write (&c->c2.buf, ping_string, sizeof (ping_string));

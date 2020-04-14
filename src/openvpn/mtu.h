@@ -336,9 +336,11 @@ struct frame {
 #define FIXME_HEADROOM(f) (0)
 
 /* Initialize packetization parameters dependent on runtime configuration.
+ * @param shared = true if these parameters will be shared among several clients
  */
 void
 frame_init_config (struct frame *frame,
+                   bool shared,
                    uint16_t tls_auth_size,
                    uint16_t headroom);
 

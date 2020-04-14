@@ -95,33 +95,6 @@ packet_id_persist_init (struct packet_id_persist *p)
 }
 #endif
 
-/*
- * Packet processing buffers.
- */
-struct context_buffers
-{
-  /* miscellaneous buffer, used by ping, occ, etc. */
-  struct buffer aux_buf;
-
-  /* workspace buffers used by crypto routines */
-#ifdef ENABLE_CRYPTO
-  struct buffer encrypt_buf;
-  struct buffer decrypt_buf;
-#endif
-
-  /* workspace buffers for LZO compression */
-#ifdef ENABLE_LZO
-  struct buffer lzo_compress_buf;
-  struct buffer lzo_decompress_buf;
-#endif
-
-  /*
-   * Buffers used to read from TUN device
-   * and TCP/UDP port.
-   */
-  struct buffer read_link_buf;
-  struct buffer read_tun_buf;
-};
 
 /*
  * always-persistent context variables
@@ -265,7 +238,15 @@ struct context_2
   struct link_socket_actual from;               /* address of incoming datagram */
 
   /* MTU frame parameters */
-  struct frame frame;
+  /* Point to rfc4821-controlled frame in TLS mode, or
+   * to static frame in non-TLS
+   */
+  struct frame *frame;
+  
+#if P2MP_SERVER
+  /* Generic frame parameters used only on multi server for tun setup */
+  struct frame top_frame;
+#endif
 
 #ifdef ENABLE_FRAGMENT
   /* Object to handle advanced MTU negotiation and datagram fragmentation */
@@ -387,12 +368,6 @@ struct context_2
                                  *   \link compression Data Channel
                                  *   Compression module\endlink. */
 #endif
-
-  /*
-   * Buffers used for packet processing.
-   */
-  struct context_buffers *buffers;
-  bool buffers_owned; /* if true, we should free all buffers on close */
 
   /*
    * These buffers don't actually allocate storage, they are used

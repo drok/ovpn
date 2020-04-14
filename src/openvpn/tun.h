@@ -192,6 +192,30 @@ struct tuntap
      after open */
   int post_open_mtu;
 #endif
+
+  /*
+   * Buffers used for packet processing.
+   */
+  struct tun_buffers
+    {
+
+      /*
+       * Buffers used to read from TUN device
+       * and TCP/UDP port.
+       */
+      struct buffer read_tun_buf;
+
+#ifdef ENABLE_CRYPTO
+      /* workspace buffers used by crypto routines */
+      struct buffer encrypt_buf;
+#endif
+
+#ifdef ENABLE_LZO
+      /* workspace buffers for LZO compression */
+      struct buffer lzo_compress_buf;
+#endif
+
+    } buffers;
 };
 
 static inline bool

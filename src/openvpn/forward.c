@@ -381,7 +381,7 @@ send_next_fragment (struct context *c)
   if (c->c2.fragment && 
       fragment_outgoing_defined (c->c2.fragment))
     {
-        ASSERT(fragment_ready_to_send (c->c2.fragment, &c->c2.buf, &c->c2.frame));
+        ASSERT(fragment_ready_to_send (c->c2.fragment, &c->c2.buf, c->c2.frame));
         ASSERT(!c->c2.to_link.len);
 
         /* encrypt a fragment for output to TCP/UDP port */
@@ -399,18 +399,20 @@ check_fragment_dowork (struct context *c)
   struct link_socket_info *lsi = get_link_socket_info (c);
 
   /* OS MTU Hint? */
+#if 0
   if (lsi->mtu_changed && c->c2.ipv4_tun)
     {
       frame_set_mtu(&c->c2.frame, c->c2.link_socket->mtu);
       lsi->mtu_changed = false;
     }
+#endif
 
   if (fragment_outgoing_defined (c->c2.fragment))
     {
       if (!c->c2.to_link.len)
 	{
 	  /* encrypt a fragment for output to TCP/UDP port */
-	  ASSERT (fragment_ready_to_send (c->c2.fragment, &c->c2.buf, &c->c2.frame));
+	  ASSERT (fragment_ready_to_send (c->c2.fragment, &c->c2.buf, c->c2.frame));
 	  encrypt_sign (c, false);
 	}
     }
@@ -448,7 +450,7 @@ buffer_turnover (const uint8_t *orig_buf, struct buffer *dest_stub, struct buffe
 void
 encrypt_sign (struct context *c, bool comp_frag)
 {
-  struct context_buffers *b = c->c2.buffers;
+  struct tun_buffers *b = &c->c1.tuntap->buffers;
   const uint8_t *orig_buf = c->c2.buf.data;
 
 #if P2MP_SERVER
@@ -465,11 +467,11 @@ encrypt_sign (struct context *c, bool comp_frag)
 #ifdef ENABLE_LZO
       /* Compress the packet. */
       if (lzo_defined (&c->c2.lzo_compwork))
-	lzo_compress (&c->c2.buf, b->lzo_compress_buf, &c->c2.lzo_compwork, &c->c2.frame);
+	lzo_compress (&c->c2.buf, b->lzo_compress_buf, &c->c2.lzo_compwork, c->c2.frame);
 #endif
 #ifdef ENABLE_FRAGMENT
       if (c->c2.fragment)
-	fragment_outgoing (c->c2.fragment, &c->c2.buf, &c->c2.frame);
+	fragment_outgoing (c->c2.fragment, &c->c2.buf, c->c2.frame);
 #endif
     }
 
@@ -489,7 +491,7 @@ encrypt_sign (struct context *c, bool comp_frag)
    * Encrypt the packet and write an optional
    * HMAC signature.
    */
-  openvpn_encrypt (&c->c2.buf, b->encrypt_buf, &c->c2.crypto_options, &c->c2.frame);
+  openvpn_encrypt (&c->c2.buf, b->encrypt_buf, &c->c2.crypto_options, c->c2.frame);
 #endif
   /*
    * Get the address we will be sending the packet to.
@@ -508,7 +510,7 @@ encrypt_sign (struct context *c, bool comp_frag)
   if (c->c2.tls_multi)
     {
       tls_post_encrypt (c->c2.tls_multi, &c->c2.buf);
-      ASSERT (buf_reverse_capacity (&c->c2.buf) <= frame_get_data_padding_max(&c->c2.frame) &&
+      ASSERT (buf_reverse_capacity (&c->c2.buf) <= frame_get_data_padding_max(c->c2.frame) &&
               "No excess buffer headroom was allocated for TUN->LINK data");
     }
 #endif
@@ -667,13 +669,10 @@ read_incoming_link (struct context *c)
 
   perf_push (PERF_READ_IN_LINK);
 
-  c->c2.buf = c->c2.buffers->read_link_buf;
-  bool success = buf_init (&c->c2.buf, 0);
-  ASSERT (success && "UDP/TCP receive buffer initialization succeeded");
-
   status = link_socket_read (c->c2.link_socket,
-			     &c->c2.buf,
 			     &c->c2.from);
+
+  c->c2.buf = c->c2.link_socket->buffers.read_link_buf;
 
   if (socket_connection_reset (c->c2.link_socket, status))
     {
@@ -807,13 +806,6 @@ process_incoming_link (struct context *c)
       if (!link_socket_verify_incoming_addr (&c->c2.buf, lsi, &c->c2.from))
 	link_socket_bad_incoming_addr (&c->c2.buf, lsi, &c->c2.from);
 
-#if defined (UNRELIABLE_RELIABLE_V2)
-WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
-  {
-      c->c2.max_recv_size_local = max_int (c->c2.original_recv_size, c->c2.max_recv_size_local);
-  }
-#endif
-
 #ifdef ENABLE_CRYPTO
 #ifdef ENABLE_SSL
       if (c->c2.tls_multi)
@@ -833,6 +825,13 @@ WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
                                             &c->c2.bugfixes,
                                             &c->c2.crypto_options);
 	}
+
+#if defined (UNRELIABLE_RELIABLE_V2)
+      WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+        {
+          c->c2.max_recv_size_local = max_int (c->c2.original_recv_size, c->c2.max_recv_size_local);
+        }
+#endif
 #if P2MP_SERVER
       /*
        * Drop non-TLS packet if client-connect script/plugin has not
@@ -844,7 +843,7 @@ WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
 #endif /* ENABLE_SSL */
 
       /* authenticate and decrypt the incoming packet */
-      bool decrypt_status = openvpn_decrypt (&c->c2.buf, c->c2.buffers->decrypt_buf, &c->c2.crypto_options, &c->c2.frame);
+      bool decrypt_status = openvpn_decrypt (&c->c2.buf, c->c2.link_socket->buffers.decrypt_buf, &c->c2.crypto_options, c->c2.frame);
 
       if (!decrypt_status && link_socket_connection_oriented (c->c2.link_socket))
 	{
@@ -864,7 +863,7 @@ WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
 #ifdef ENABLE_LZO
       /* decompress the incoming packet */
       if (lzo_defined (&c->c2.lzo_compwork))
-	lzo_decompress (&c->c2.buf, c->c2.buffers->lzo_decompress_buf, &c->c2.lzo_compwork, &c->c2.frame);
+	lzo_decompress (&c->c2.buf, c->c2.link_socket->buffers.lzo_decompress_buf, &c->c2.lzo_compwork, c->c2.frame);
 #endif
 
 #ifdef PACKET_TRUNCATION_CHECK
@@ -911,7 +910,7 @@ WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
 	process_received_occ_msg (c);
 #endif
 
-      buffer_turnover (orig_buf, &c->c2.to_tun, &c->c2.buf, &c->c2.buffers->read_link_buf);
+      buffer_turnover (orig_buf, &c->c2.to_tun, &c->c2.buf, &c->c2.link_socket->buffers.read_link_buf);
 
       /* to_tun defined + unopened tuntap can cause deadlock */
       if (!tuntap_defined (c->c1.tuntap))
@@ -945,17 +944,23 @@ read_incoming_tun (struct context *c)
 
   perf_push (PERF_READ_IN_TUN);
 
-  c->c2.buf = c->c2.buffers->read_tun_buf;
+  c->c2.buf = c->c1.tuntap->buffers.read_tun_buf;
 #ifdef TUN_PASS_BUFFER
   read_tun_buffered (c->c1.tuntap, &c->c2.buf, BCAP (&c->c2.buf));
 #else
-  bool success = buf_init (&c->c2.buf, frame_get_data_comp_headroom (&c->c2.frame));
+  bool success = buf_init (&c->c2.buf, frame_get_data_comp_headroom (c->c2.frame));
+  success = buf_init (&c->c2.buf, 0);
   ASSERT (success && "tun receive buffer initialization succeeded");
 
-  ASSERT (BCAP (&c->c2.buf) == TUN_RECV_BUFSIZE_STARTUP +
+  size_t cap = BCAP (&c->c2.buf);
+  uint16_t oh = frame_get_data_comp_overhead(c->c2.frame, TUN_RECV_BUFSIZE_STARTUP);
+  uint16_t hr = frame_get_data_comp_headroom(c->c2.frame);
+  uint16_t expected = TUN_RECV_BUFSIZE_STARTUP - oh + hr;
+  
+  ASSERT (BCAP (&c->c2.buf) == TUN_RECV_BUFSIZE_STARTUP // +
             /* + replay */
-            frame_get_data_comp_overhead(&c->c2.frame, TUN_RECV_BUFSIZE_STARTUP) -
-            frame_get_data_comp_headroom(&c->c2.frame)
+//            frame_get_data_comp_overhead(c->c2.frame, TUN_RECV_BUFSIZE_STARTUP) -
+//            frame_get_data_comp_headroom(c->c2.frame)
           &&
           "Max tun read is exactly the expected, tun MTU");
   c->c2.buf.len = read_tun (c->c1.tuntap, BPTR (&c->c2.buf), BCAP (&c->c2.buf));
@@ -1159,7 +1164,7 @@ process_ip_header (struct context *c, unsigned int flags, struct buffer *buf)
 
 	      /* possibly alter the TCP MSS */
 	      if (flags & PIP_MSSFIX)
-		mss_fixup_ipv4 (&ipbuf, MTU_TO_MSS (frame_get_data_comp_payload_room (&c->c2.frame)));
+		mss_fixup_ipv4 (&ipbuf, MTU_TO_MSS (frame_get_data_comp_payload_room (c->c2.frame)));
 
 #ifdef ENABLE_CLIENT_NAT
 	      /* possibly do NAT on packet */
@@ -1181,7 +1186,7 @@ process_ip_header (struct context *c, unsigned int flags, struct buffer *buf)
 	    {
 	      /* possibly alter the TCP MSS */
 	      if (flags & PIP_MSSFIX)
-		mss_fixup_ipv6 (&ipbuf, MTU_TO_MSS (frame_get_data_comp_payload_room (&c->c2.frame)));
+		mss_fixup_ipv6 (&ipbuf, MTU_TO_MSS (frame_get_data_comp_payload_room (c->c2.frame)));
 	    }
 	}
     }
@@ -1314,7 +1319,7 @@ process_outgoing_link (struct context *c)
 #if defined(ENABLE_SSL)
               /* Only PMTU probes can be lost. */
               if (!reliable_send_lost (c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable,
-                                  &c->c2.to_link, &c->c2.frame))
+                                  &c->c2.to_link, &c->c2.tls_multi->opt.frame))
 #endif
 #endif
                 {
@@ -1842,9 +1847,19 @@ tls_multi_process_dowork(struct context *c)
   if (c->options.ping_rec_timeout)
     event_timeout_reset (&c->c2.ping_rec_interval);
 
+#ifdef ENABLE_OCC
+  /* get local and remote options compatibility strings */
+  /* Fixme: need a better place to compute the strings.
+   * Ideally, just before they are checked, but not before they are negotiated
+   */
+  if (!c->c2.tls_multi->opt.disable_occ && !c->c2.options_string_local)
+    occ_compute_strings (c);
+#endif
+
   ret = tls_multi_process
     (c->c2.tls_multi, &c->c2.to_link, &c->c2.to_link_addr,
      get_link_socket_info (c), &wakeup);
+
   if (wakeup == BIG_TIMEOUT)
     event_timeout_clear(&c->c2.tls_wakeup);
   else

@@ -168,7 +168,6 @@ struct multi_context {
   LIST_HEAD(multi_instance_queue, multi_instance) pending_tun, pending_link;
   struct multi_instance *earliest_wakeup;
   struct multi_instance **mpp_touched;
-  struct context_buffers *context_buffers;
   time_t per_second_trigger;
 
   struct context top;           /**< Storage structure for process-wide
@@ -226,7 +225,7 @@ const char *multi_instance_string (const struct multi_instance *mi, bool null, s
 void multi_init (struct multi_context *m, struct context *t, bool tcp_mode, int thread_mode);
 void multi_uninit (struct multi_context *m);
 
-void multi_top_init (struct multi_context *m, const struct context *top, const bool alloc_buffers);
+void multi_top_init (struct multi_context *m, const struct context *top);
 void multi_top_free (struct multi_context *m);
 
 struct multi_instance *multi_create_instance (struct multi_context *m, const struct mroute_addr *real);

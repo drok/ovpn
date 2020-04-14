@@ -35,6 +35,7 @@
 #include "packet_id.h"
 #include "crypto.h"
 #include "options.h"
+#include "mtu.h"
 
 #include "ssl_backend.h"
 
@@ -284,7 +285,7 @@ struct tls_options
   struct key_ctx_bi tls_auth_key;
 
   /* The link's frame parameters */
-  struct frame *frame;
+  struct frame frame;
 
   /* used for username/password authentication */
   const char *auth_user_pass_verify_script;

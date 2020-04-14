@@ -3135,20 +3135,15 @@ gremlin_flood_clients (struct multi_context *m)
     {
       struct gc_arena gc = gc_new ();
       struct packet_flood_parms parm = get_packet_flood_parms (level);
-      struct buffer buf = alloc_buf_gc (parm.packet_size + frame_get_data_headroom (&m->top.c2.frame), &gc);
+      struct buffer buf = alloc_buf_gc (parm.packet_size, &gc);
       int i;
-
-      bool success = buf_init (&buf, frame_get_data_headroom (&m->top.c2.frame));
-      ASSERT (success && "gremlin flood buffer initialization succeeded");
-      ASSERT(parm.packet_size == BCAP(&buf));
-      parm.packet_size = min_int (parm.packet_size, BCAP(&buf));
 
       msg (D_GREMLIN, "GREMLIN_FLOOD_CLIENTS: flooding clients with %d packets of size %d",
 	   parm.n_packets,
 	   parm.packet_size);
 
       for (i = 0; i < parm.packet_size; ++i)
-	ASSERT (buf_write_u8 (&buf, get_random () & 0xFF));
+	buf_write_u8 (&buf, get_random () & 0xFF);
 
       for (i = 0; i < parm.n_packets; ++i)
 	multi_bcast (m, &buf, NULL, NULL);
@@ -3201,19 +3196,15 @@ multi_process_per_second_timers_dowork (struct multi_context *m)
 }
 
 void
-multi_top_init (struct multi_context *m, const struct context *top, const bool alloc_buffers)
+multi_top_init (struct multi_context *m, const struct context *top)
 {
   inherit_context_top (&m->top, top);
-  m->top.c2.buffers = NULL;
-  if (alloc_buffers) /* FIXME: Always true */
-    m->top.c2.buffers = init_context_buffers (&top->c2.frame);
 }
 
 void
 multi_top_free (struct multi_context *m)
 {
   close_context (&m->top, -1, CC_GC_FREE);
-  free_context_buffers (m->top.c2.buffers);
 }
 
 /** Send SSL shutdown to all clients

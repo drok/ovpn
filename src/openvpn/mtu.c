@@ -105,18 +105,25 @@ alloc_buf_sock_tun (struct buffer *buf,
 		    const struct frame *frame,
 		    const bool tuntap_buffer)
 {
+  ASSERT (0 && "This function need a sane implementation");
   /* allocate buffer for overlapped I/O */
-  *buf = alloc_buf (ENCRYPTION_BUFSIZE(frame, LINK_RECV_BUFSIZE_STARTUP(frame)));
-  bool success = buf_init (buf, frame_get_data_headroom (frame));
-  ASSERT (success && "Link socket transmit buffer initialized successfully");
   /* FIXME: I'm pretty sure this is not correct.
    * What is this buffer used for? Sending? Receiving? Link or TUN?
    * Assuming this is a link receive buffer.
    * But what is the meaning of setting the len, and checking if it's safe to add
    * 0 bytes??
+   * 
+   * Why isn't the normal socket/tun receive buffer good enough for overlapped I/O ?
    */
-  buf->len = tuntap_buffer ? TUN_RECV_BUFSIZE_STARTUP : LINK_RECV_BUFSIZE_STARTUP(frame);
-  ASSERT (buf_safe (buf, 0));
+  if (tuntap_buffer)
+    {
+      *buf = alloc_buf (TUN_RECV_BUFSIZE_STARTUP);
+
+    }
+  else
+    {
+      *buf = alloc_buf (LINK_RECV_BUFSIZE_STARTUP(frame));
+    }
 }
 
 /*
@@ -132,8 +139,9 @@ frame_set_mtu (struct frame *frame, uint16_t mtu)
 
 void
 frame_init_config (struct frame *frame,
-                 uint16_t tls_auth_size,
-                 uint16_t headroom)
+                   bool shared,
+                   uint16_t tls_auth_size,
+                   uint16_t headroom)
 {
   ASSERT (!IS_INITIALIZED(&frame->config) && "Frame config is only initialized once");
 
@@ -143,6 +151,14 @@ frame_init_config (struct frame *frame,
 
   frame->config.tls_auth_size = tls_auth_size;
   frame->config.headroom = headroom;
+
+  /* For shared parameters, assume worst case pull-time overheads.
+   * Used to allocate buffers before client options are known.
+   */
+#if defined (OPT_P_PEER_ID)
+  if (shared)
+    frame_init_pulled_opts (frame, false);
+#endif
 
   frame_print (frame, D_MTU_INFO, "Frame Init Config:");
 }
@@ -251,7 +267,6 @@ frame_get_data_headroom (const struct frame *frame)
 {
   ASSERT (IS_INITIALIZED(&frame->config));
   ASSERT (IS_INITIALIZED(&frame->config.crypto));
-  ASSERT (IS_INITIALIZED(&frame->config.crypto.pulled_opts));
 
   uint16_t headroom = frame->config.headroom +
                     frame->config.crypto.headroom;

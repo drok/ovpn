@@ -25,6 +25,8 @@
 #ifndef QUIRKS_H
 #define QUIRKS_H
 
+#include "error.h"
+
 /* This file represents an inter-operation map. It is used to manage and test
  * feature obsolescence
  * 
@@ -131,17 +133,17 @@
  * will be changed to detect which protocol the peer speaks and check the
  * appropriate bugfix map (there will be separate maps for each proto version):
  */
-#if 1
+#if !defined(HAVE_QUIRKS_V3)
 #define WORKAROUND(bugfixes, bugname) if (  \
-    !(bugfixes)->v2 & (WORKAROUND_V2_##bugname) \
+    !get_bugfixes_v2(bugfixes) & (WORKAROUND_V2_##bugname) \
     )
 #else
 
 #define WORKAROUND(context, bugname) if (  \
-    (((context)->c2.proto == PROTOCOL_V2 && \
-            !(bugfixes)->v2 & (WORKAROUND_V2_##bugname))) || \
-    (((context)->c2.proto == PROTOCOL_V3 && \
-            !(bugfixes)->v3 & (WORKAROUND_V3_##bugname))) \
+    ((context)->c2.proto == PROTOCOL_V2 && \
+            !(get_bugfixes_v2(context) & (WORKAROUND_V2_##bugname))) || \
+    ((context)->c2.proto == PROTOCOL_V3 && \
+            !(get_bugfixes_v3(context) & (WORKAROUND_V3_##bugname))) \
     )
 #endif
 
@@ -311,6 +313,10 @@ enum Bugfix_V3 {
 typedef uint32_t quirks_v2_type;
 
 struct quirks {
+#if !defined(NDEBUG)
+    bool is_init;
+#endif
+
   /* Peer's advertised fixed bugs */
   /* The '1' bits indicate bugs that the peer fixes, '0' indicate still existing
    * bugs/quirks
@@ -320,12 +326,37 @@ struct quirks {
   /* add me when the first bug in version 3 proto that requires workarounds
    * is found
    */
-  /* quirks_v3_type v3; */
+#if defined(HAVE_QUIRKS_V3)
+  quirks_v3_type v3;
+#endif
 
 };
 
+#if defined(HAVE_QUIRKS_V3)
+static inline quirks_v3_type
+get_bugfixes_v3(struct quirks *quirks)
+{
+  ASSERT(IS_INITIALIZED(quirks));
+  return quirks->v3;
+}
 #endif
 
+static inline quirks_v2_type
+get_bugfixes_v2(struct quirks *quirks)
+{
+  ASSERT(IS_INITIALIZED(quirks));
+  return quirks->v2;
+}
 
+static inline void 
+quirks_init_v2(struct quirks *quirks, quirks_v2_type bugfixes_v2)
+{
+  ASSERT (!IS_INITIALIZED(quirks));
+#if !defined(NDEBUG)
+  quirks->is_init = true;
+#endif
 
+  quirks->v2 = bugfixes_v2;
+}
+#endif
 

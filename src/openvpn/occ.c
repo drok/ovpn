@@ -153,6 +153,43 @@ static const struct mtu_load_test XXX_mtu_load_test_sequence[] = {
   {-1, 0}
 };
 
+/*
+ * Get local and remote options compatibility strings.
+ */
+void
+occ_compute_strings (struct context *c)
+{
+  struct gc_arena gc = gc_new ();
+  c->c2.options_string_local =
+    options_string (&c->options, &c->c2.bugfixes, c->c2.frame, c->c1.tuntap, false, &gc);
+  c->c2.options_string_remote =
+    options_string (&c->options, &c->c2.bugfixes, c->c2.frame, c->c1.tuntap, true, &gc);
+
+  msg (D_SHOW_OCC, "Local Options String: '%s'", c->c2.options_string_local);
+  msg (D_SHOW_OCC, "Expected Remote Options String: '%s'",
+       c->c2.options_string_remote);
+
+#ifdef ENABLE_CRYPTO
+  msg (D_SHOW_OCC_HASH, "Local Options hash (VER=%s): '%s'",
+       options_string_version (c->c2.options_string_local, &gc),
+       md5sum ((uint8_t*)c->c2.options_string_local,
+	       strlen (c->c2.options_string_local), 9, &gc));
+  msg (D_SHOW_OCC_HASH, "Expected Remote Options hash (VER=%s): '%s'",
+       options_string_version (c->c2.options_string_remote, &gc),
+       md5sum ((uint8_t*)c->c2.options_string_remote,
+	       strlen (c->c2.options_string_remote), 9, &gc));
+#endif
+
+#if defined(ENABLE_CRYPTO) && defined(ENABLE_SSL)
+  if (c->c2.tls_multi)
+    tls_multi_init_set_options (c->c2.tls_multi,
+				c->c2.options_string_local,
+				c->c2.options_string_remote);
+#endif
+
+  gc_free (&gc);
+}
+
 void
 check_send_occ_req_dowork (struct context *c)
 {
@@ -222,11 +259,11 @@ check_send_occ_msg_dowork (struct context *c)
   bool doit = false;
   size_t payload;
 
-  c->c2.buf = c->c2.buffers->aux_buf;
-  bool success = buf_init (&c->c2.buf, frame_get_data_comp_headroom (&c->c2.frame));
+  c->c2.buf = c->c2.link_socket->buffers.aux_buf;
+  bool success = buf_init (&c->c2.buf, frame_get_data_comp_headroom (c->c2.frame));
   ASSERT (success && "Initialized OCC buffer successfully");
 
-  ASSERT (buf_safe (&c->c2.buf, frame_get_data_comp_payload_room (&c->c2.frame)));
+  ASSERT (buf_safe (&c->c2.buf, frame_get_data_comp_payload_room (c->c2.frame)));
   ASSERT (buf_write (&c->c2.buf, occ_magic, OCC_STRING_SIZE));
 
   /* Check that there is enough capacity for at least OCC_MTU_REPLY */
@@ -295,10 +332,10 @@ check_send_occ_msg_dowork (struct context *c)
               if (!buf_write_u8 (&c->c2.buf, OCC_MTU_LOAD))
                 break;
               payload_requested = c->c2.XXX_occ_mtu_load_size - 
-                                frame_get_data_comp_encapsulation(&c->c2.frame) -
+                                frame_get_data_comp_encapsulation(c->c2.frame) -
                                 sizeof(occ_magic) -
                                 sizeof (uint8_t);
-              payload_room = frame_get_data_comp_payload_room (&c->c2.frame) -
+              payload_room = frame_get_data_comp_payload_room (c->c2.frame) -
                                 sizeof(occ_magic) -
                                 sizeof (uint8_t);
 
@@ -308,7 +345,7 @@ check_send_occ_msg_dowork (struct context *c)
               ASSERT (payload_room == BCAP(&c->c2.buf));
 
               need_to_add = min_int (payload_requested,
-                                     frame_get_data_comp_payload_room (&c->c2.frame));
+                                     frame_get_data_comp_payload_room (c->c2.frame));
               while (need_to_add > 0)
                 {
                   /*
@@ -320,10 +357,10 @@ check_send_occ_msg_dowork (struct context *c)
                 }
               dmsg (D_PACKET_CONTENT, "SENT OCC_MTU_LOAD min_int(%d-%"PRIu16"-%zd-%zd,%"PRIu16") size=%d",
                    c->c2.XXX_occ_mtu_load_size,
-                   frame_get_data_comp_encapsulation(&c->c2.frame),
+                   frame_get_data_comp_encapsulation(c->c2.frame),
                    sizeof(occ_magic),
                    sizeof (uint8_t),
-                   frame_get_data_comp_payload_room (&c->c2.frame),
+                   frame_get_data_comp_payload_room (c->c2.frame),
                    BLEN (&c->c2.buf));
               doit = true;
             }
