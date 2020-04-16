@@ -201,6 +201,7 @@ struct frame {
 #if !defined(NDEBUG)
       bool is_init;
 #endif
+      bool enabled;               /* Whether encryption is enabled */
 
       /* Crypto related parameters */
       uint16_t headroom;          /* Size of DATA message encapsulation *header*
@@ -352,6 +353,7 @@ frame_init_crypto (struct frame *frame,
 #if defined(ENABLE_FRAGMENT)
             uint16_t fragment_headroom,
 #endif
+            bool cipher_defined,
             uint16_t headroom,
             uint16_t overhead,
             uint16_t alignment);
