@@ -171,6 +171,7 @@ frame_init_crypto (struct frame *frame,
 #if defined(ENABLE_FRAGMENT)
             uint16_t fragment_headroom,
 #endif
+            bool cipher_defined,
             uint16_t headroom,
             uint16_t overhead,
             uint16_t alignment)
@@ -182,6 +183,7 @@ frame_init_crypto (struct frame *frame,
   frame->config.crypto.is_init = true;
 #endif
 
+  frame->config.crypto.enabled           = cipher_defined;
   frame->config.crypto.headroom          = headroom;
   frame->config.crypto.overhead_sans_pad = overhead;
   frame->config.crypto.alignment         = alignment;
@@ -244,7 +246,7 @@ frame_get_data_payload_room (const struct frame *frame)
 }
 #endif
 
-/* Headroom needed to packetize ciphertext
+/* Headroom needed to packetize signed ciphertext
  */
 uint16_t inline
 frame_get_data_ciphertext_headroom (const struct frame *frame)
@@ -262,16 +264,18 @@ frame_get_data_ciphertext_headroom (const struct frame *frame)
   return headroom;
 }
 
+/* Headroom needed to sign and packetize encrypted data
+ */
 uint16_t inline
 frame_get_data_headroom (const struct frame *frame)
 {
   ASSERT (IS_INITIALIZED(&frame->config));
   ASSERT (IS_INITIALIZED(&frame->config.crypto));
 
-  uint16_t headroom = frame->config.headroom +
-                    frame->config.crypto.headroom;
-
-  headroom += frame_get_data_ciphertext_headroom (frame);
+  uint16_t headroom = frame->config.crypto.overhead_sans_pad -
+                      frame->config.crypto.headroom +
+                      frame->config.headroom +
+                      frame_get_data_ciphertext_headroom (frame);
 
   return headroom;
 }
@@ -282,8 +286,17 @@ frame_get_data_comp_headroom (const struct frame *frame)
   ASSERT (IS_INITIALIZED(&frame->config));
   ASSERT (IS_INITIALIZED(&frame->config.crypto));
   ASSERT (IS_INITIALIZED(&frame->config.crypto.pulled_opts));
+  
+  /* If crypto is not enabled, the data buffer will be packetized in place, so
+   * addditional headroom is needed.
+   */
+  uint16_t headroom = frame->config.crypto.headroom;
 
-  uint16_t headroom = frame_get_data_headroom(frame);
+  if (!frame->config.crypto.enabled)
+    {
+      headroom += frame->config.headroom +
+                  frame_get_data_ciphertext_headroom (frame);
+    }
 
 #if defined(ENABLE_LZO)
   headroom += frame->config.crypto.lzo.headroom;
@@ -398,7 +411,7 @@ frame_get_data_overhead (const struct frame *frame, uint16_t datalen)
   ASSERT (IS_INITIALIZED(&frame->config.crypto));
 
   return    frame_get_data_headroom(frame) +
-            frame->config.crypto.overhead_sans_pad - frame->config.crypto.headroom +
+            frame->config.crypto.headroom +
             frame_get_data_padding (frame, datalen /* data + packet_id */);
 }
 
@@ -407,7 +420,7 @@ frame_get_data_padding (const struct frame *frame, uint16_t datalen)
 {
   ASSERT (IS_INITIALIZED(&frame->config.crypto));
 
-  uint16_t replay = frame->config.crypto.overhead_sans_pad - frame->config.crypto.headroom;
+  uint16_t replay = frame->config.crypto.headroom;
   uint16_t padding_len_pkcs7 = frame->config.crypto.alignment ? frame->config.crypto.alignment - 
           ((datalen+replay) % frame->config.crypto.alignment) : 0;
   return padding_len_pkcs7;
