@@ -475,6 +475,7 @@ static void test_init(void **state)
                             "data param getter _headroom() must throw if called before _init_config()");
 
   frame_init_config (&s->frame,
+                    false,
                     s->inputs.TLS_AUTH_SIZE,
                     s->inputs.link_headroom);
 
