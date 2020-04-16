@@ -1547,7 +1547,7 @@ link_socket_init_phase2 (struct link_socket *sock,
     remote_dynamic = sock->remote_host;
   if (sock->info.proto == PROTO_UDPv4 || sock->info.proto == PROTO_UDPv6)
     {
-        sock->buffers.read_link_buf = alloc_buf (LINK_RECV_BUFSIZE_STARTUP(frame));
+      init_socket_shared_buffers (frame, &sock->buffers.shared);
     }
 
   /* were we started by inetd or xinetd? */
@@ -2701,16 +2701,16 @@ link_socket_read_udp_posix_recvmsg (struct link_socket *sock,
   struct msghdr mesg;
   socklen_t fromlen = sizeof (from->dest.addr);
 
-  iov.iov_base = BPTR (&sock->buffers.read_link_buf);
-  iov.iov_len = buf_forward_capacity_total (&sock->buffers.read_link_buf);
+  iov.iov_base = BPTR (&sock->buffers.shared.read_link_buf);
+  iov.iov_len = buf_forward_capacity_total (&sock->buffers.shared.read_link_buf);
   mesg.msg_iov = &iov;
   mesg.msg_iovlen = 1;
   mesg.msg_name = &from->dest.addr;
   mesg.msg_namelen = fromlen;
   mesg.msg_control = pktinfo_buf;
   mesg.msg_controllen = sizeof pktinfo_buf;
-  sock->buffers.read_link_buf.len = recvmsg (sock->sd, &mesg, 0);
-  if (sock->buffers.read_link_buf.len >= 0)
+  sock->buffers.shared.read_link_buf.len = recvmsg (sock->sd, &mesg, 0);
+  if (sock->buffers.shared.read_link_buf.len >= 0)
     {
       struct cmsghdr *cmsg;
       fromlen = mesg.msg_namelen;
@@ -2767,12 +2767,12 @@ link_socket_read_udp_posix (struct link_socket *sock,
     fromlen = link_socket_read_udp_posix_recvmsg (sock, from);
   else
 #endif
-    sock->buffers.read_link_buf.len = recvfrom (sock->sd, BPTR (&sock->buffers.read_link_buf),
-                         buf_forward_capacity(&sock->buffers.read_link_buf), 0,
+    sock->buffers.shared.read_link_buf.len = recvfrom (sock->sd, BPTR (&sock->buffers.shared.read_link_buf),
+                         buf_forward_capacity(&sock->buffers.shared.read_link_buf), 0,
 			 &from->dest.addr.sa, &fromlen);
-  if (sock->buffers.read_link_buf.len >= 0 && expectedlen && fromlen != expectedlen)
+  if (sock->buffers.shared.read_link_buf.len >= 0 && expectedlen && fromlen != expectedlen)
     bad_address_length (fromlen, expectedlen);
-  return sock->buffers.read_link_buf.len;
+  return sock->buffers.shared.read_link_buf.len;
 }
 
 #endif

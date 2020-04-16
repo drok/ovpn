@@ -510,7 +510,7 @@ encrypt_sign (struct context *c, bool comp_frag)
   if (c->c2.tls_multi)
     {
       tls_post_encrypt (c->c2.tls_multi, &c->c2.buf);
-      ASSERT (buf_reverse_capacity (&c->c2.buf) <= frame_get_data_padding_max(c->c2.frame) &&
+      ASSERT (buf_reverse_capacity (&c->c2.buf) == 0 /* frame_get_data_padding_max(c->c2.frame)*/ &&
               "No excess buffer headroom was allocated for TUN->LINK data");
     }
 #endif
@@ -672,7 +672,7 @@ read_incoming_link (struct context *c)
   status = link_socket_read (c->c2.link_socket,
 			     &c->c2.from);
 
-  c->c2.buf = c->c2.link_socket->buffers.read_link_buf;
+  c->c2.buf = c->c2.link_socket->buffers.shared.read_link_buf;
 
   if (socket_connection_reset (c->c2.link_socket, status))
     {
@@ -843,7 +843,10 @@ process_incoming_link (struct context *c)
 #endif /* ENABLE_SSL */
 
       /* authenticate and decrypt the incoming packet */
-      bool decrypt_status = openvpn_decrypt (&c->c2.buf, c->c2.link_socket->buffers.decrypt_buf, &c->c2.crypto_options, c->c2.frame);
+      bool decrypt_status = openvpn_decrypt (&c->c2.buf,
+                            c->c2.link_socket->buffers.data.decrypt_buf,
+                            &c->c2.crypto_options,
+                            c->c2.frame);
 
       if (!decrypt_status && link_socket_connection_oriented (c->c2.link_socket))
 	{
@@ -863,7 +866,10 @@ process_incoming_link (struct context *c)
 #ifdef ENABLE_LZO
       /* decompress the incoming packet */
       if (lzo_defined (&c->c2.lzo_compwork))
-	lzo_decompress (&c->c2.buf, c->c2.link_socket->buffers.lzo_decompress_buf, &c->c2.lzo_compwork, c->c2.frame);
+	lzo_decompress (&c->c2.buf,
+                        c->c2.link_socket->buffers.data.lzo_decompress_buf,
+                        &c->c2.lzo_compwork,
+                        c->c2.frame);
 #endif
 
 #ifdef PACKET_TRUNCATION_CHECK
@@ -910,7 +916,8 @@ process_incoming_link (struct context *c)
 	process_received_occ_msg (c);
 #endif
 
-      buffer_turnover (orig_buf, &c->c2.to_tun, &c->c2.buf, &c->c2.link_socket->buffers.read_link_buf);
+      buffer_turnover (orig_buf, &c->c2.to_tun, &c->c2.buf,
+                       &c->c2.link_socket->buffers.shared.read_link_buf);
 
       /* to_tun defined + unopened tuntap can cause deadlock */
       if (!tuntap_defined (c->c1.tuntap))
@@ -949,7 +956,6 @@ read_incoming_tun (struct context *c)
   read_tun_buffered (c->c1.tuntap, &c->c2.buf, BCAP (&c->c2.buf));
 #else
   bool success = buf_init (&c->c2.buf, frame_get_data_comp_headroom (c->c2.frame));
-  success = buf_init (&c->c2.buf, 0);
   ASSERT (success && "tun receive buffer initialization succeeded");
 
   size_t cap = BCAP (&c->c2.buf);

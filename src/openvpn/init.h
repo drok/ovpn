@@ -111,7 +111,8 @@ void inherit_context_top (struct context *dest,
 void close_context (struct context *c, int sig, unsigned int flags);
 
 void init_tun_buffers (const struct frame *frame, struct tun_buffers *b);
-void init_socket_buffers (const struct frame *frame, struct socket_buffers *b);
+void init_socket_shared_buffers (const struct frame *frame, struct socket_shared_buffers *b);
+void init_socket_data_buffers (const struct frame *frame, struct socket_data_buffers *b);
 
 void free_tun_buffers (struct tun_buffers *b);
 void free_socket_buffers (struct socket_buffers *b);

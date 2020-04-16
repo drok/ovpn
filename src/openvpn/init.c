@@ -1893,10 +1893,12 @@ do_deferred_options (struct context *c, const unsigned int found)
       msg (D_PUSH, "OPTIONS IMPORT: peer-id set");
       c->c2.tls_multi->use_peer_id = true;
       c->c2.tls_multi->peer_id = c->options.peer_id;
-      frame_init_pulled_opts(&c->c2.tls_multi->opt.frame, c->c2.tls_multi->use_peer_id);
     }
+  frame_init_pulled_opts(&c->c2.tls_multi->opt.frame, c->c2.tls_multi->use_peer_id);
 #endif
 #endif
+
+  init_socket_data_buffers (c->c2.frame, &c->c2.link_socket->buffers.data);
 }
 
 /*
@@ -2410,16 +2412,17 @@ do_init_frame (struct context *c)
 #ifdef ENABLE_FRAGMENT
         fragment_get_headroom(!!c->options.ce.fragment),
 #endif
+        c->options.ciphername_defined,
         crypto_get_headroom(&c->c1.ks.key_type,
                              c->options.ciphername_defined,
                              c->options.use_iv,
                              c->options.replay,
-                             !!c->c2.crypto_options.flags & CO_PACKET_ID_LONG_FORM),
+                             !!(c->c2.crypto_options.flags & CO_PACKET_ID_LONG_FORM)),
         crypto_get_overhead(&c->c1.ks.key_type,
                              c->options.ciphername_defined,
                              c->options.use_iv,
                              c->options.replay,
-                            !!c->c2.crypto_options.flags & CO_PACKET_ID_LONG_FORM),
+                            !!(c->c2.crypto_options.flags & CO_PACKET_ID_LONG_FORM)),
         crypto_get_alignment(&c->c1.ks.key_type,
                              c->options.ciphername_defined)
       );
@@ -2598,14 +2601,15 @@ init_tun_buffers (const struct frame *frame, struct tun_buffers *b)
 {
   /* FIXME: These need to resizeable, new size auto-detected on read()
    */
-  b->read_tun_buf = alloc_buf (TUN_RECV_BUFSIZE_STARTUP);
+  b->read_tun_buf = alloc_buf (TUN_RECV_BUFSIZE_STARTUP + frame_get_data_comp_headroom(frame));
 
 #ifdef ENABLE_CRYPTO
   /* FIXME: This needs to be grown when PMTU is discovered,
    * and also when link receives a larger datagram than LINK_RECV_BUFSIZE_STARTUP
    * then also the link
    */
-  b->encrypt_buf = alloc_buf (ENCRYPTION_BUFSIZE (frame, BCAP(&b->read_tun_buf)));
+  b->encrypt_buf = alloc_buf (ENCRYPTION_BUFSIZE (frame, TUN_MTU_DEFAULT));
+  ASSERT (BCAP(&b->encrypt_buf) == 1541);
 #endif
 
 #ifdef ENABLE_LZO
@@ -2614,8 +2618,14 @@ init_tun_buffers (const struct frame *frame, struct tun_buffers *b)
 }
 
 void
-init_socket_buffers (const struct frame *frame, struct socket_buffers *b)
+init_socket_shared_buffers (const struct frame *frame, struct socket_shared_buffers *b)
 {
+  b->read_link_buf = alloc_buf (LINK_RECV_BUFSIZE_STARTUP(frame));
+}
+void
+init_socket_data_buffers (const struct frame *frame, struct socket_data_buffers *b)
+{
+
   /* FIXME: These need to resizeable, new size auto-detected on read()
    */
   b->aux_buf = alloc_buf (LINK_AUX_BUFSIZE (frame));
@@ -2625,11 +2635,11 @@ init_socket_buffers (const struct frame *frame, struct socket_buffers *b)
    * and also when link receives a larger datagram than LINK_RECV_BUFSIZE_STARTUP
    * then also the link
    */
-  b->decrypt_buf = alloc_buf (DECRYPTION_BUFSIZE (frame, BCAP(&b->read_link_buf)));
+  b->decrypt_buf = alloc_buf (DECRYPTION_BUFSIZE (frame, LINK_RECV_BUFSIZE_STARTUP(frame)));
 #endif
 
 #ifdef ENABLE_LZO
-  b->lzo_decompress_buf = alloc_buf (LZO_DECOMPRESSION_BUFSIZE(frame, BCAP(&b->read_link_buf)));
+  b->lzo_decompress_buf = alloc_buf (LZO_DECOMPRESSION_BUFSIZE(frame, LINK_RECV_BUFSIZE_STARTUP(frame)));
 #endif
 }
 
@@ -2650,14 +2660,15 @@ free_tun_buffers (struct tun_buffers *b)
 void
 free_socket_buffers (struct socket_buffers *b)
 {
-  free_buf (&b->aux_buf);
+  free_buf (&b->shared.read_link_buf);
+  free_buf (&b->data.aux_buf);
 
 #ifdef ENABLE_LZO
-  free_buf (&b->lzo_decompress_buf);
+  free_buf (&b->data.lzo_decompress_buf);
 #endif
 
 #ifdef ENABLE_CRYPTO
-  free_buf (&b->decrypt_buf);
+  free_buf (&b->data.decrypt_buf);
 #endif
 }
 

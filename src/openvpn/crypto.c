@@ -138,6 +138,7 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
 	      ASSERT (0);
 	    }
 
+          ASSERT (buf_reverse_capacity(buf) == 0 && "No excess headroom");
 	  /* initialize work buffer with DATA_ENCAPSULATION bytes of prepend capacity */
 	  ASSERT (buf_init (&work, frame_get_data_headroom (frame)));
 
@@ -153,7 +154,9 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
 
 	  /* Buffer overflow check */
 #if defined(ASSERT_ON_WORKAROUNDS)
-          ASSERT (frame_get_data_padding(frame, 0) == cipher_ctx_block_size(ctx->cipher));
+          uint16_t frame_padding = frame_get_data_padding(frame, 0);
+          uint16_t cipher_block_size = cipher_ctx_block_size(ctx->cipher);
+//          ASSERT (frame_get_data_padding(frame, 0) == cipher_ctx_block_size(ctx->cipher));
           ASSERT (buf_safe (&work, buf->len + frame_get_data_padding(frame, buf->len)) &&
                   "Work buffer has enough room for plaintext, IV and ciphertext padding");
 #else
@@ -397,6 +400,10 @@ openvpn_decrypt (struct buffer *buf, struct buffer work,
   return false;
 }
 
+/* Headroom needed in a plaintext buffer that will be encrypted.
+ * Needed to prepend IV and replay protection to the plaintext, before
+ * encrypting
+ */
 uint16_t
 crypto_get_headroom(const struct key_type* kt,
                     bool cipher_defined,
@@ -405,7 +412,8 @@ crypto_get_headroom(const struct key_type* kt,
                     bool packet_id_long_form)
 {
 
-  size_t iv_len = (cipher_defined && use_iv) ? cipher_kt_iv_size (kt->cipher) : 0;
+  size_t iv_len = (cipher_defined && use_iv && cipher_kt_mode_ofb_cfb(kt->cipher)) 
+                    ? cipher_kt_iv_size (kt->cipher) : 0;
   size_t packet_id_len  = packet_id ? packet_id_size (packet_id_long_form 
 #ifdef ENABLE_OFB_CFB_MODE
             || cipher_kt_mode_ofb_cfb(kt->cipher)
@@ -413,10 +421,13 @@ crypto_get_headroom(const struct key_type* kt,
             ) : 0;
 
   return iv_len +
-	 kt->hmac_length +
          packet_id_len;
 }
 
+/* Overhead needed in a ciphertext buffer to hold above the size of the
+ * plaintext.
+ * Includes the headroom, and HMAC, but not any variable padding.
+ */
 uint16_t
 crypto_get_overhead(const struct key_type* kt,
                     bool cipher_defined,
@@ -424,9 +435,17 @@ crypto_get_overhead(const struct key_type* kt,
                     bool packet_id,
                     bool packet_id_long_form)
 {
+  size_t iv_len = (cipher_defined && use_iv) 
+                    ? cipher_kt_iv_size (kt->cipher) : 0;
+  size_t packet_id_len  = packet_id ? packet_id_size (packet_id_long_form 
+#ifdef ENABLE_OFB_CFB_MODE
+            || cipher_kt_mode_ofb_cfb(kt->cipher)
+#endif
+            ) : 0;
 
-  return crypto_get_headroom(kt, cipher_defined, use_iv, packet_id,
-                             packet_id_long_form);
+  return kt->hmac_length +
+         iv_len +
+         packet_id_len;
 }
 
 uint16_t

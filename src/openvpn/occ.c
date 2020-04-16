@@ -241,7 +241,7 @@ XXX_check_send_occ_load_test_dowork (struct context *c)
 	{
 	  c->c2.occ_op = entry->op;
 	  c->c2.XXX_occ_mtu_load_size =
-	    frame_get_link_pmtu (&c->c2.frame) + entry->delta;
+	    frame_get_link_pmtu (c->c2.frame) + entry->delta;
 	}
       else
 	{
@@ -259,7 +259,7 @@ check_send_occ_msg_dowork (struct context *c)
   bool doit = false;
   size_t payload;
 
-  c->c2.buf = c->c2.link_socket->buffers.aux_buf;
+  c->c2.buf = c->c2.link_socket->buffers.data.aux_buf;
   bool success = buf_init (&c->c2.buf, frame_get_data_comp_headroom (c->c2.frame));
   ASSERT (success && "Initialized OCC buffer successfully");
 

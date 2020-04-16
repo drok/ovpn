@@ -207,21 +207,25 @@ struct link_socket
 
   /* for datagram socket*/
   struct socket_buffers {
-    /* Buffers used to read from TCP/UDP port. */
-    struct buffer read_link_buf;
+    struct socket_shared_buffers {
+      /* Buffers used to read from TCP/UDP port. */
+      struct buffer read_link_buf;
+    } shared;
 
-    /* miscellaneous buffer, used by ping, occ, etc. */
-    struct buffer aux_buf;
+    struct socket_data_buffers {
+      /* miscellaneous buffer, used by ping, occ, etc. */
+      struct buffer aux_buf;
 
 #ifdef ENABLE_CRYPTO
-    /* workspace buffers used by crypto routines */
-    struct buffer decrypt_buf;
+      /* workspace buffers used by crypto routines */
+      struct buffer decrypt_buf;
 #endif
 
 #ifdef ENABLE_LZO
-    /* workspace buffers for LZO compression */
-    struct buffer lzo_decompress_buf;
-#endif    
+      /* workspace buffers for LZO compression */
+      struct buffer lzo_decompress_buf;
+#endif
+    } data;
   } buffers;
 
   /* for stream sockets */
@@ -884,7 +888,7 @@ static inline ssize_t
 link_socket_read (struct link_socket *sock,
 		  struct link_socket_actual *from)
 {
-  buf_reset_len(&sock->buffers.read_link_buf);
+  buf_reset_len(&sock->buffers.shared.read_link_buf);
 
   if (proto_is_udp(sock->info.proto)) /* unified UDPv4 and UDPv6 */
     {
@@ -901,7 +905,7 @@ link_socket_read (struct link_socket *sock,
     {
       /* from address was returned by accept */
       addr_copy_sa(&from->dest, &sock->info.lsa->actual.dest);
-      return link_socket_read_tcp (sock, &sock->buffers.read_link_buf);
+      return link_socket_read_tcp (sock, &sock->buffers.shared.read_link_buf);
     }
   else
     {

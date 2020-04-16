@@ -592,6 +592,8 @@ reliable_get_buf_output_sequenced (struct send_reliable *rel)
               ret = &e->buf;
               freshest_ack_age = rel->packet_id - e->packet_id;
             }
+          else if (ret == NULL)
+            ret = &e->buf;
         }
       else if (ret == NULL)
         ret = &e->buf;
