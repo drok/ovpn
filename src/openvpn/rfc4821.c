@@ -51,7 +51,7 @@ plpmtud_init (struct plpmtud *state, uint16_t start_mtu)
 #endif
 
   state->pmtu = start_mtu;
-  state->max_probe = state->upper_bound = 0xffff;
+  state->max_probe = state->upper_bound = IP_MAXPACKET;
   
   /* This is important. On a new connection, start probing with the highest
    * MTU. Most likely the kernel will reject the send with EMSGSIZE, which
@@ -82,11 +82,12 @@ plpmtud_start (struct plpmtud *state)
   ASSERT (state->active == PMTUD_DONE &&
        "Discovery cannot be restarted while in progress");
 
-  dmsg(D_MTU_DEBUG, "PMTUD: Start PMTU Discovery from PMTU=%"PRIu16, state->pmtu);
+  dmsg(D_MTU_DEBUG, "PMTUD: Start PMTU Discovery from PMTU=%"PRIu16" max_probe=%"PRIu16,
+        state->pmtu, state->max_probe);
 
   state->active = PMTUD_RESTING;
   state->cursor = state->max_probe;
-  if (state->upper_bound > state->max_probe)
+  if (state->upper_bound > state->max_probe || state->max_probe != IP_MAXPACKET)
     state->upper_bound = state->max_probe;
 }
 
@@ -128,7 +129,10 @@ plpmtud_ack (struct plpmtud *state,
   if (state->cursor != size)
     state->active = PMTUD_RESTING;
   else
-    state->active = PMTUD_DONE;
+    {
+        state->active = PMTUD_DONE;
+        state->max_probe = IP_MAXPACKET;
+    }
 
   dmsg(D_MTU_DEBUG, "PMTUD: Probe acked. Update PMTU=%"PRIu16" Next probe=%"PRIu16" %s",
        state->pmtu,
@@ -182,6 +186,7 @@ plpmtud_lostprobe (struct plpmtud *state,
   if (state->cursor == size)
     {
       state->active = PMTUD_DONE;
+      state->max_probe = IP_MAXPACKET;
     }
   else
     {
@@ -235,7 +240,10 @@ plpmtud_hint (struct plpmtud *state,  uint16_t mtu)
               state->active = PMTUD_RESTING;
             }
           else
-            state->active = PMTUD_DONE;
+            {
+              state->active = PMTUD_DONE;
+              state->max_probe = IP_MAXPACKET;
+            }
         }
 
       else
