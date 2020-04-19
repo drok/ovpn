@@ -2377,7 +2377,7 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
 	  /* set context-level authentication flag */
 	  mi->context.c2.context_auth = cc_succeeded_count ? CAS_PARTIAL : CAS_FAILED;
 	}
-
+      
       /* set flag so we don't get called again */
       mi->context.c2.connection_established_flag = true;
 
@@ -2676,7 +2676,19 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
              ASSERT(CONNECTION_ESTABLISHED (c));
              // TODO: remove CONNECTION_ESTABLISHED (c) from if condition.
              if (!c->c2.connection_established_flag && CONNECTION_ESTABLISHED (c))
-               multi_connection_established (m, mi);
+                {
+                  WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+                    {
+                      struct plpmtud *pmtud_state = 
+                          &c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state;
+                      plpmtud_set_max_probe (pmtud_state,
+                         c->c2.max_recv_size_local + frame_get_link_encapsulation(c->c2.frame));
+
+                      /* Start PMTU discovery */
+                       plpmtud_start(pmtud_state);
+                    }
+                   multi_connection_established (m, mi);
+                }
          }
 #if P2MP
         if (r & TLS_CONTROLMSG)

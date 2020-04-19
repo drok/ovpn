@@ -105,13 +105,13 @@ fragment_init (struct frame *frame)
   return ret;
 }
 
-size_t
+uint16_t
 fragment_get_headroom(bool config)
 {
   return config ? sizeof(fragment_header_type) : 0;
 }
 
-size_t
+uint16_t
 fragment_get_overhead(bool config, size_t datalen)
 {
   (void) sizeof(datalen);

@@ -26,6 +26,7 @@
 #define FORWARD_INLINE_H
 
 #include "rfc4821.h"
+#include "openvpn.h"
 /*
  * Inline functions
  */
@@ -195,6 +196,7 @@ get_link_socket_info (struct context *c)
     return &c->c2.link_socket->info;
 }
 
+#ifdef ENABLE_SSL
 /*
  * Should we start PMTU Discovery?
  */
@@ -205,15 +207,20 @@ check_pmtud (struct context *c)
 				&c->c2.timeval,
 				ETT_DEFAULT))
     {
-#ifdef ENABLE_SSL
-      plpmtud_start (&c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state);
-#endif
-#if defined(WORKAROUND_UNRELIABLE_RELIABLE)
-      plpmtud_hint(&c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state,
-                   c->c2.max_recv_size_local + DATA_ENCAPSULATION(&c->c2.frame, get_link_socket_info (c)->proto) - 1);
-#endif
+      struct plpmtud * pmtud_state =
+                &c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state;
+
+      WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+        {
+          plpmtud_set_max_probe (pmtud_state,
+             c->c2.max_recv_size_local + frame_get_link_encapsulation(c->c2.frame));
+        }
+
+      plpmtud_start (pmtud_state);
+      tls_schedule_poll (c->c2.tls_multi);
     }
 }
+#endif
 
 static inline void
 register_activity (struct context *c, const int size)

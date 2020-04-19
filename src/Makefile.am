@@ -60,6 +60,7 @@ openvpn_openvpn_SOURCES = \
 	openvpn/helper.c openvpn/helper.h \
 	openvpn/httpdigest.c openvpn/httpdigest.h \
 	openvpn/lladdr.c openvpn/lladdr.h \
+	openvpn/icmp.c openvpn/icmp.h \
 	openvpn/init.c openvpn/init.h \
 	openvpn/integer.h \
 	openvpn/interval.c openvpn/interval.h \

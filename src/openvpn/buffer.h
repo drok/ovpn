@@ -267,6 +267,13 @@ buf_reset_len (struct buffer *buf)
   buf->offset = 0;
 }
 
+static inline void
+buf_truncate (struct buffer *buf, size_t len)
+{
+  ASSERT (len <= buf->len);
+  buf->len = len;
+}
+
 #ifdef BUF_INIT_TRACKING
 static inline bool
 buf_init_dowork (struct buffer *buf, int offset)

@@ -278,7 +278,7 @@ struct fragment_master *fragment_init (struct frame *frame);
  * @return The amount of space in bytes that the fragmentation header requires
  * 
  */
-size_t fragment_get_headroom(bool enabled);
+uint16_t fragment_get_headroom(bool enabled);
 
 /* How much overhead will LZO output while compressing datalen-sized block ?
  *
@@ -288,7 +288,7 @@ size_t fragment_get_headroom(bool enabled);
  *                      - in the current implementation, only the header is
  *                      - overhead, and no padding is done 
  */
-size_t fragment_get_overhead(bool enabled, size_t datalen);
+uint16_t fragment_get_overhead(bool enabled, size_t datalen);
 
 
 /**

@@ -1336,8 +1336,10 @@ do_new_link_startup(struct tls_multi *multi,
 
     WORKAROUND(bugfixes, UNRELIABLE_RELIABLE)
       {
-        /* Do not start PMTU discovery now, but after TLS
-         * handshake.
+        /* Do not start PMTU discovery now, but after TLS handshake, because
+         * the max_recv_size_local needs to be primed first. This will be the
+         * maximum probe size that can be sent, because the unreliable peer will
+         * ack larger probes, even though it truncates them on link read.
          */
       }
     else
@@ -3035,6 +3037,12 @@ tls_multi_process (struct tls_multi *multi,
   gc_free (&gc);
 
   return active;
+}
+
+void
+tls_schedule_poll (struct tls_multi *multi)
+{
+  multi->tls_not_sync = true;
 }
 
 /*

@@ -192,11 +192,11 @@ struct lzo_compress_workspace
 /* How much headroom does LZO require in the output buffer if enabled/disabled?
  * 
  */
-size_t lzo_get_headroom(bool enabled);
+uint16_t lzo_get_headroom(bool enabled);
 
 /* How much overhead will LZO output while compressing datalen-sized block ?
  */
-size_t lzo_get_overhead(bool enabled, size_t datalen);
+uint16_t lzo_get_overhead(bool enabled, size_t datalen);
 
 /**
  * Initialize a compression workspace structure.

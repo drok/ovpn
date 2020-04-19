@@ -99,13 +99,13 @@ lzo_adaptive_compress_data (struct lzo_adaptive_compress *ac, int n_total, int n
 
 #endif /* ENABLE_LZO_STUB */
 
-size_t
+uint16_t
 lzo_get_headroom(bool config)
 {
   return config ? LZO_PREFIX_LEN : 0;
 }
 
-size_t
+uint16_t
 lzo_get_overhead(bool config, size_t datalen)
 {
   (void) sizeof(datalen);

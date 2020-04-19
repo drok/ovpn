@@ -421,7 +421,8 @@ crypto_get_headroom(const struct key_type* kt,
             ) : 0;
 
   return iv_len +
-         packet_id_len;
+         packet_id_len +
+         (cipher_defined ? 0 : kt->hmac_length);
 }
 
 /* Overhead needed in a ciphertext buffer to hold above the size of the

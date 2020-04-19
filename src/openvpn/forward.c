@@ -39,6 +39,7 @@
 #include "event.h"
 #include "ps.h"
 #include "dhcp.h"
+#include "icmp.h"
 #include "common.h"
 
 #include "memdbg.h"
@@ -209,17 +210,44 @@ connection_established_dowork (struct context *c)
 	      do_up (c, false, 0);
 	    }
 
-#if defined(WORKAROUND_UNRELIABLE_RELIABLE)
-  /* Initialize Path MTU Discovery timer */
-  event_timeout_init (&c->c2.pmtud_interval, PMTUD_INTERVAL, 0);
-  /* Start the first Path discovery right after connection.
-   * It needs max_recv_size_local to be primed to something reasonable. The
-   * authentication and key exchange will do just that. As time goes on,
-   * max_recv_size_local will get closer to the actual remote's buffer size,
-   * and PMTUD will be more accurate.
-   */
-  check_pmtud (c);
+#if 0
+#if defined (UNRELIABLE_RELIABLE_V2)
+        WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+          {
+            struct plpmtud * pmtud_state = 
+                &c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state;
+            event_timeout_init (&c->c2.pmtud_interval, PMTUD_INTERVAL, now);
+            plpmtud_set_max_probe (pmtud_state,
+                   c->c2.max_recv_size_local + frame_get_link_encapsulation(c->c2.frame));
+            plpmtud_start (pmtud_state);
+          }
 #endif
+#endif
+
+  time_t pmtud_start_time;
+#if defined (UNRELIABLE_RELIABLE_V2)
+  WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+    {
+      /* Start the first Path discovery right after connection.
+       * It needs max_recv_size_local to be primed to something reasonable. The
+       * authentication and key exchange will do just that. As time goes on,
+       * max_recv_size_local will get closer to the actual remote's buffer size,
+       * and PMTUD will be more accurate.
+       * If the peer is not affected by the UNRELIABLE_RELIABLE layer, discovery
+       * starts after the initial HARD_RESET, and will repeat every
+       * PMTUD_INTERVAL.
+       */
+      pmtud_start_time = 0;
+//        check_pmtud (c);
+    }
+  else
+#endif
+    {
+      pmtud_start_time = now;
+    }
+
+  /* Initialize Path MTU Discovery timer */
+  event_timeout_init (&c->c2.pmtud_interval, PMTUD_INTERVAL, pmtud_start_time);
 
   /* set flag so we don't get called again */
   c->c2.connection_established_flag = true;
@@ -581,8 +609,10 @@ process_coarse_timers (struct context *c)
   /* Should we ping the remote? */
   check_ping_send (c);
 
+#if defined(ENABLE_SSL)
   /* Should we do Path MTU Discovery? */
   check_pmtud (c);
+#endif
 }
 
 static void
@@ -972,14 +1002,6 @@ read_incoming_tun (struct context *c)
   c->c2.buf.len = read_tun (c->c1.tuntap, BPTR (&c->c2.buf), BCAP (&c->c2.buf));
 #endif
 
-  if (BCAP (&c->c2.buf) == 0)
-    {
-      /* The TUN_MSDU_GUARD byte was written probably because the TUN MTU was
-       * manually increased, and the packet is likely truncated. Must return
-       * ICMP "Packet Too Big"
-       */
-    }
-
 #ifdef PACKET_TRUNCATION_CHECK
   ipv4_packet_size_verify (BPTR (&c->c2.buf),
 			   BLEN (&c->c2.buf),
@@ -1106,8 +1128,21 @@ process_incoming_tun (struct context *c)
   /* Show packet content */
   dmsg (D_TUN_RW, "TUN READ [%d]", BLEN (&c->c2.buf));
 
-  if (c->c2.buf.len > 0)
+  if (BCAP (&c->c2.buf) == 0)
     {
+      /* The TUN_MSDU_GUARD byte was written probably because the TUN MTU was
+       * manually increased, and the packet is likely truncated. Must return
+       * TODO: ICMP PTB "Packet Too Big"
+       */
+      icmp_ptb_build (&c->c2.buf, c->c2.push_ifconfig_local,
+                      frame_get_data_comp_payload_room(c->c2.frame));
+      c->c2.to_tun = c->c2.buf;
+      buf_reset (&c->c2.to_link);
+    }
+  else if (c->c2.buf.len > 0)
+    {
+
+
       if ((c->options.mode == MODE_POINT_TO_POINT) && (!c->options.allow_recursive_routing))
 	drop_if_recursive_routing (c, &c->c2.buf);
       /*
@@ -1324,7 +1359,7 @@ process_outgoing_link (struct context *c)
 #else
 #if defined(ENABLE_SSL)
               /* Only PMTU probes can be lost. */
-              if (!reliable_send_lost (c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable,
+              if (c->c2.to_link.ip_pmtudisc == BUF_PMTUDISC_DO && !reliable_send_lost (c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable,
                                   &c->c2.to_link, &c->c2.tls_multi->opt.frame))
 #endif
 #endif
@@ -1769,7 +1804,21 @@ process_io (struct context *c)
                     ASSERT(CONNECTION_ESTABLISHED (c));
                     // TODO: remove CONNECTION_ESTABLISHED (c) from if condition.
                     if (!c->c2.connection_established_flag && CONNECTION_ESTABLISHED (c))
-                      connection_established_dowork (c);
+                      {
+                        WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+                          {
+                            struct plpmtud *pmtud_state = 
+                                &c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state;
+
+                            plpmtud_set_max_probe (pmtud_state,
+                               c->c2.max_recv_size_local + frame_get_link_encapsulation(c->c2.frame));
+
+                            /* Start PMTU discovery */
+                            plpmtud_start(pmtud_state);
+                          }
+
+                        connection_established_dowork (c);
+                      }
                 }
                if (r & TLS_DISCONNECTED)
                 {

@@ -1111,6 +1111,34 @@ do_init_timers (struct context *c, bool deferred)
   if (!deferred)
     {
       /* initialize connection establishment timer */
+      dmsg(D_MTU_DEBUG, "PMTUD: Starting PMTUD timer --------------------");
+      time_t pmtud_start_time;
+#if 0
+#if defined (UNRELIABLE_RELIABLE_V2)
+
+      WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+        {
+          /* Start the first Path discovery right after connection.
+           * It needs max_recv_size_local to be primed to something reasonable. The
+           * authentication and key exchange will do just that. As time goes on,
+           * max_recv_size_local will get closer to the actual remote's buffer size,
+           * and PMTUD will be more accurate.
+           * If the peer is not affected by the UNRELIABLE_RELIABLE layer, discovery
+           * starts after the initial HARD_RESET, and will repeat every
+           * PMTUD_INTERVAL.
+           */
+          pmtud_start_time = 0;
+//        check_pmtud (c);
+        }
+      else
+#endif
+#endif
+        {
+          pmtud_start_time = now;
+        }
+
+      /* Initialize Path MTU Discovery timer */
+      event_timeout_init (&c->c2.pmtud_interval, PMTUD_INTERVAL, pmtud_start_time);
 
 #ifdef ENABLE_OCC
       /* initialize occ timers */
@@ -1128,7 +1156,6 @@ do_init_timers (struct context *c, bool deferred)
       if (c->options.packet_id_file)
 	event_timeout_init (&c->c2.packet_id_persist_interval, 60, now);
 #endif
-
       c->c2.timeval.tv_sec = BIG_TIMEOUT;
       c->c2.timeval.tv_usec = 0;
     }
@@ -2413,11 +2440,15 @@ do_init_frame (struct context *c)
         fragment_get_headroom(!!c->options.ce.fragment),
 #endif
         c->options.ciphername_defined,
+#if 1
         crypto_get_headroom(&c->c1.ks.key_type,
                              c->options.ciphername_defined,
                              c->options.use_iv,
                              c->options.replay,
                              !!(c->c2.crypto_options.flags & CO_PACKET_ID_LONG_FORM)),
+#else
+        0xffff,
+#endif
         crypto_get_overhead(&c->c1.ks.key_type,
                              c->options.ciphername_defined,
                              c->options.use_iv,
@@ -2430,7 +2461,7 @@ do_init_frame (struct context *c)
   if (c->mode == CM_P2P || c->mode == CM_CHILD_UDP)
     {
       /* Init packetization parameters which depend on link info */
-      frame_init_link(c->c2.frame, c->c2.link_socket->info.proto);
+      // frame_init_link(c->c2.frame, c->c2.link_socket->info.proto);
     }
 
   /*
@@ -2609,7 +2640,6 @@ init_tun_buffers (const struct frame *frame, struct tun_buffers *b)
    * then also the link
    */
   b->encrypt_buf = alloc_buf (ENCRYPTION_BUFSIZE (frame, TUN_MTU_DEFAULT));
-  ASSERT (BCAP(&b->encrypt_buf) == 1541);
 #endif
 
 #ifdef ENABLE_LZO
@@ -3514,7 +3544,7 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
   if (c->mode == CM_P2P || c->mode == CM_TOP || c->mode == CM_CHILD_TCP)
     do_init_socket_2 (c);
 
-  if (c->mode == CM_P2P)
+  if (c->mode == CM_P2P || c->mode == CM_CHILD_UDP)
     {
       /* Init packetization parameters which depend on link info */
 //      frame_init_link(c->c2.frame, c->c2.link_socket->info.proto);
@@ -3527,7 +3557,7 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
 #ifdef ENABLE_LZO
           fragment_get_headroom(!!c->options.ce.fragment),
 #endif
-                         
+          c->options.ciphername_defined,
           crypto_get_headroom(&c->c1.ks.key_type,
                                c->options.ciphername_defined,
                                c->options.use_iv,
@@ -3542,10 +3572,9 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
                                c->options.ciphername_defined)
       );
 
+#endif
       /* Init packetization parameters which depend on link info */
       frame_init_link(c->c2.frame, c->c2.link_socket->info.proto);
-#endif
-
     }
 
   do_init_finalize_tls_frame (c);

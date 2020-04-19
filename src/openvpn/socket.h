@@ -551,7 +551,7 @@ extern const int proto_overhead[];
 static inline int
 datagram_overhead (int proto)
 {
-  ASSERT (proto >= 0 && proto < PROTO_N);
+  ASSERT (proto > PROTO_NONE && proto < PROTO_N);
   return proto_overhead [proto];
 }
 
@@ -899,6 +899,15 @@ link_socket_read (struct link_socket *sock,
 #else
       res = link_socket_read_udp_posix (sock, from);
 #endif
+      if (BCAP(&sock->buffers.shared.read_link_buf) == 0)
+        {
+          /* Guard byte was overwritten. Incomming datagram is certainly
+           * truncated.
+           * TODO: Respond with ICMP PTB
+           */
+          buf_reset_len(&sock->buffers.shared.read_link_buf);
+          res = 0;
+        }
       return res;
     }
   else if (proto_is_tcp(sock->info.proto)) /* unified TCPv4 and TCPv6 */
