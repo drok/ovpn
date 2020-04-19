@@ -298,13 +298,6 @@ frame_get_data_comp_headroom (const struct frame *frame)
                   frame_get_data_ciphertext_headroom (frame);
     }
 
-#if defined(ENABLE_LZO)
-  headroom += frame->config.crypto.lzo.headroom;
-#endif
-#if defined(ENABLE_FRAGMENT)
-  headroom += frame->config.crypto.lzo.fragment.headroom;
-#endif
-
   return headroom;
 }
 
