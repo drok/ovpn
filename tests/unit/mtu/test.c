@@ -492,6 +492,7 @@ static void test_init(void **state)
 #if defined(ENABLE_FRAGMENT)
             s->inputs.fragment_headroom,
 #endif
+            true, /* Cipher always enabled. TODO : add tests with cipher=none */
             s->inputs.headroom,
             s->inputs.overhead,
             s->inputs.alignment
@@ -507,11 +508,12 @@ static void test_init(void **state)
 #endif
 
   assert_int_equal (frame_get_data_headroom (&s->frame),
+                    (s->inputs.overhead - s->inputs.headroom) +
                     s->inputs.link_headroom +
 #if defined(ENABLE_SSL)
                     P_OPCODE_DATA_LEN +
 #endif
-                    s->inputs.headroom
+                    0
                     );
 
 
@@ -569,14 +571,8 @@ static void test_link_crypto_encapsulations(void **state)
 
   assert_true (frame_get_link_encapsulation (&s->frame) == my_proto_overhead[s->inputs.PROTO]);
 
-  assert_true (frame_get_data_comp_encapsulation (&s->frame) ==
+  assert_int_equal (frame_get_data_comp_encapsulation (&s->frame),
                     my_proto_overhead[s->inputs.PROTO] +
-                    s->inputs.link_headroom +
-#if defined(ENABLE_SSL)
-                    P_OPCODE_DATA_LEN +
-#endif
-                    LZO_HEADROOM +
-                    FRAGMENT_HEADROOM +
                     s->inputs.headroom
               );
   
@@ -686,22 +682,17 @@ static void test_headroom_calculations(void **state)
    */
   assert_int_equal (frame_get_data_headroom (&s->frame),
                     s->inputs.link_headroom +
+                    (s->inputs.overhead - s->inputs.headroom) +
 #if defined(ENABLE_SSL)
                     P_OPCODE_DATA_LEN +
 #endif
-                    s->inputs.headroom
+                    0
                     );
 
   /* Headroom needed for uncompressed data, in order to compress, fragment, and
    * encrypt.
    */
   assert_int_equal (frame_get_data_comp_headroom (&s->frame),
-                    s->inputs.link_headroom +
-#if defined(ENABLE_SSL)
-                    P_OPCODE_DATA_LEN +
-#endif
-                    LZO_HEADROOM +
-                    FRAGMENT_HEADROOM +
                     s->inputs.headroom
                     );
 
@@ -712,11 +703,11 @@ static void test_headroom_calculations(void **state)
    */
   assert_int_equal (frame_get_data_frag_headroom (&s->frame),
                     s->inputs.link_headroom +
+                    (s->inputs.overhead - s->inputs.headroom) +
 #if defined(ENABLE_SSL)
                     P_OPCODE_DATA_LEN +
 #endif
-                    s->inputs.fragment_headroom +
-                    s->inputs.headroom
+                    s->inputs.fragment_headroom
                     );
 #endif
 }
@@ -738,7 +729,7 @@ static void test_overhead_calculations(void **state)
     assert_int_equal (frame_get_data_padding(&s->frame, fragmented),
                       s->inputs.alignment ? 
                         (s->inputs.alignment - 
-                          (fragmented + s->inputs.overhead - s->inputs.headroom) %s->inputs.alignment) : 
+                        (fragmented + s->inputs.headroom) %s->inputs.alignment) : 
                         0);
       
     msg (D_TEST_DEBUG, "data=%"PRIu16" expect_data_overhead=%"PRIu16" got=%"PRIu16, len,
