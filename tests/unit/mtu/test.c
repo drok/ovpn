@@ -58,6 +58,7 @@ buf_printf (struct buffer *buf, const char *format, ...)
 #include "socket.h"
 
 const int proto_overhead[] = { /* indexed by PROTO_x */
+  -1, /* uninitialized catch */
   IPv4_UDP_HEADER_SIZE,
   IPv4_TCP_HEADER_SIZE,
   IPv6_UDP_HEADER_SIZE,
@@ -72,10 +73,11 @@ proto_name_str(int proto)
 {
   switch (proto)
     {
-      case 0: return "UDPv4";
-      case 1: return "TCPv4";
-      case 2: return "UDPv6";
-      case 3: return "TCPv6";
+      case 1: return "UDPv4";
+      case 2: return "TCPv4";
+      case 3: return "UDPv6";
+      case 4: return "TCPv6";
+      default: return "UNDEFINED";
     }
   return "OTHER";
 }
@@ -357,7 +359,7 @@ static void fuzzit (struct mystate *s)
 #endif
 
     s->inputs.TLS_AUTH_SIZE = rand() % 42;
-    s->inputs.PROTO = rand() % SIZE(my_proto_overhead);
+    s->inputs.PROTO = 1 + rand() % (SIZE(my_proto_overhead) - 1);
 
     s->inputs.num_acks = rand() % 2;
     s->inputs.link_headroom = (rand() %2) * 10; /* socks5 headroom */
@@ -433,7 +435,7 @@ static int setup_typical(void **state) {
         .PMTU               = LINK_MTU_DEFAULT,
 #endif
         .TLS_AUTH_SIZE      = 20,
-        .PROTO              = 0,
+        .PROTO              = 1,
         .link_headroom      = 0,
         .num_acks           = 1,
 #if defined(ENABLE_LZO)
