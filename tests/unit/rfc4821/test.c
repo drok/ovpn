@@ -99,6 +99,11 @@ struct scenario
     uint16_t packet_loss;
     uint16_t overhead;
     bool blackhole;
+    bool connected_sockets; /* connected UDP sockets give _hints() about
+                             * interface and path MTU, but unconnected ones do
+                             * not (eg, server mode does not use connected
+                             * sockets, but client mode can)
+                             */
   } network;
 
   /* Connection */
@@ -254,6 +259,22 @@ add_icmp_blackhole (void **state)
   msg (D_TEST_INFO, "Enable ICMP blackholes.");
 }
 
+static void
+simulate_server_side (void **state)
+{
+  struct scenario *sc = *state;
+  
+  sc->network.connected_sockets = false;
+}
+
+static void
+simulate_client_side (void **state)
+{
+  struct scenario *sc = *state;
+  
+  sc->network.connected_sockets = true;
+}
+
 /* Legacy peers will ack probes without checking their HMAC, so we must limit
  * probe size.
  * Default setting, recv_buffer_size == 0, means that the simulated peer
@@ -317,6 +338,31 @@ begin_connection (void **state)
 }
 
 static void
+begin_regression_1(void **state)
+{
+  struct scenario *sc = *state;
+  struct plpmtud *s = &sc->pmtud_state;
+
+  sc->peer.recv_buffer_size = 250;
+
+  plpmtud_init (s, 250);
+  plpmtud_set_max_probe (s, 250);
+
+  sc->connection.buf = alloc_buf (100);
+}
+
+static void
+regression_1_update_max_probe(void **state)
+{
+  struct scenario *sc = *state;
+  struct plpmtud *s = &sc->pmtud_state;
+  verb = 7;
+  sc->peer.recv_buffer_size = 1569;
+
+  plpmtud_set_max_probe (s, 1569);
+}
+
+static void
 test_rfc4821_pmtu_discovery (void **state)
 {
   struct scenario *sc = *state;
@@ -347,6 +393,9 @@ test_rfc4821_pmtu_discovery (void **state)
           "No probes transmitted before discovery is started");
 
       msg (D_TEST_DEBUG, "Begin discovery cycle for MTU=%"PRIu16, mtu);
+
+      if (sc->peer.recv_buffer_size)
+        plpmtud_set_max_probe(&sc->pmtud_state, sc->peer.recv_buffer_size);
 
       plpmtud_start (s);
       assert_true (s->active == PMTUD_RESTING);
@@ -399,7 +448,7 @@ test_rfc4821_pmtu_discovery (void **state)
               sc->connection.first_probe = false;
             }
 
-          if (buf->len + sc->network.overhead > sc->network.interface_mtu)
+          if (sc->network.connected_sockets && (buf->len + sc->network.overhead > sc->network.interface_mtu))
             {
               plpmtud_hint (s, sc->network.interface_mtu);
               /* _hint() should only be needed on the first packet after _start()
@@ -422,7 +471,7 @@ test_rfc4821_pmtu_discovery (void **state)
                */
               continue; /* Ie, next send_opportunity(), no waiting for timeout or ack */
             }
-          else if (!sc->network.blackhole && buf->len + sc->network.overhead > mtu)
+          else if (sc->network.connected_sockets && !sc->network.blackhole && buf->len + sc->network.overhead > mtu)
             {
               plpmtud_hint (s, mtu);
               mtu_est = plpmtud_get_pmtu(s);
@@ -518,9 +567,19 @@ test_rfc4821_pmtu_discovery (void **state)
            * estimate, so the application will packetize and OS fragmentation
            * is avoided.
            */
-          if (!sc->network.packet_loss)
-            assert_true (mtu_est == mtu &&
-                "discovery ends with the correct MTU estimate");
+          if (!sc->network.packet_loss)\
+            {
+              if (sc->peer.recv_buffer_size)
+                {
+                    assert_true (mtu_est == MIN(mtu, sc->peer.recv_buffer_size) &&
+                        "discovery ends with the correct MTU estimate");
+                }
+              else
+                {
+                    assert_true (mtu_est == mtu &&
+                        "discovery ends with the correct MTU estimate");
+                }
+            }
           else
             assert_true (mtu_est <= mtu &&
                 "discovery ends with a MTU estimate (not optimal due to probe loss, but not wrong)");
@@ -663,6 +722,25 @@ main (int argc, char **argv)
     cmocka_unit_test (test_rfc4821_pmtu_discovery),
   };
 
+  const struct CMUnitTest regression_1[] = {
+    cmocka_unit_test (begin_regression_1),
+    cmocka_unit_test (connect_healthy_mtu_1500),
+    cmocka_unit_test (simulate_server_side),
+    cmocka_unit_test (test_rfc4821_pmtu_discovery),
+    cmocka_unit_test (regression_1_update_max_probe),
+    cmocka_unit_test (test_rfc4821_pmtu_discovery),
+    cmocka_unit_test (test_rfc4821_pmtu_discovery),
+  };
+
+  const struct CMUnitTest regression_2[] = {
+    cmocka_unit_test (begin_regression_1),
+    cmocka_unit_test (connect_healthy_mtu_1500),
+    cmocka_unit_test (simulate_client_side),
+    cmocka_unit_test (test_rfc4821_pmtu_discovery),
+    cmocka_unit_test (regression_1_update_max_probe),
+    cmocka_unit_test (test_rfc4821_pmtu_discovery),
+  };
+
   do_getopt (argc, argv);
 
   int result = cmocka_run_group_tests_name ("healthy_networks", healthy_networks, setup, teardown)
@@ -670,6 +748,8 @@ main (int argc, char **argv)
        || cmocka_run_group_tests_name ("disrupted_blackhole_networks", disrupted_blackhole_networks, setup, teardown)
        || cmocka_run_group_tests_name ("disrupted_congested_blackhole_networks", disrupted_congested_blackhole_networks, setup, teardown)
        || cmocka_run_group_tests_name ("disrupted_congested_blackhole_networks_legacy_peer", disrupted_congested_blackhole_networks_legacy_peer, setup, teardown)
+       || cmocka_run_group_tests_name ("regression_1", regression_1, setup, teardown)
+       || cmocka_run_group_tests_name ("regression_2", regression_2, setup, teardown)
        ;
 
   if (result == 255) /* Cmocka error, failed to test */
