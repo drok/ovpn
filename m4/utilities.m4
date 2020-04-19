@@ -8,7 +8,7 @@
 
 AC_DEFUN([ADD_CFLAGS], [
     old_cflags=$CFLAGS
-    CFLAGS="$CFLAGS $[$1][_CFLAGS]"
+    CFLAGS="$CFLAGS $[$1][_CFLAGS] $2"
     AC_MSG_CHECKING([whether the compiler accepts $2 for [$1][_CFLAGS]])
     AC_COMPILE_IFELSE([AC_LANG_PROGRAM()], [
         [$1][_CFLAGS]="$[$1][_CFLAGS] $2"
