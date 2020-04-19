@@ -342,7 +342,7 @@ get_bugfixes_v3(struct quirks *quirks)
 #endif
 
 static inline quirks_v2_type
-get_bugfixes_v2(struct quirks *quirks)
+get_bugfixes_v2(const struct quirks *quirks)
 {
   ASSERT(IS_INITIALIZED(quirks));
   return quirks->v2;
