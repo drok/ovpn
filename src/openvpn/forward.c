@@ -1163,8 +1163,14 @@ reject_tun_packet (struct context *c)
           return true;
         }
 
-      if (BLEN(&c->c2.buf) > c->c2.max_recv_size_local +
-          frame_get_link_encapsulation(c->c2.frame))
+      /* IPv6 MTU is based on peer's receive buffer, not on path MTU, because
+       * there is no "dont" option, so all ipv6 traffic would be blocked if the
+       * ipv4 mtu were less than 1280, even if the remote peer has a larger
+       * receive buffer and would be able to receive larger datagrams.
+       */
+      pmtu = frame_calculate_comp_mtu (c->c2.frame, c->c2.max_recv_size_local);
+
+      if (BLEN(&c->c2.buf) > pmtu)
         {
           icmpv6_ptb_build (&ipbuf, pmtu);
           c->c2.buf = ipbuf;

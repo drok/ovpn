@@ -486,6 +486,12 @@ frame_get_data_comp_encapsulation (const struct frame *frame);
 uint16_t inline
 frame_get_data_comp_payload_room (const struct frame *frame);
 
+/* The max TUN MTU that can be supported by an arbitrary peer receive buffer
+ * size
+ */
+uint16_t inline
+frame_calculate_comp_mtu (const struct frame *frame, uint16_t rec_bufsize);
+
 /* Calculate the amount of overhead needed to compress, fragment and encrypt
  * a TUN packet of a given length.
  * 

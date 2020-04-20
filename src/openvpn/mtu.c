@@ -398,6 +398,30 @@ frame_get_data_comp_payload_room (const struct frame *frame)
 }
 
 uint16_t inline
+frame_calculate_comp_mtu (const struct frame *frame, uint16_t rec_bufsize)
+{
+  ASSERT (IS_INITIALIZED(&frame->link));
+  ASSERT (IS_INITIALIZED(&frame->config.crypto));
+
+  uint16_t room = rec_bufsize - DATA_ENCAPSULATION(frame) +
+                  (frame)->link.encapsulation;
+  /* Trim the room to alignment boundary, and deduct the minimum necessary
+   * padding (1 byte)
+   */
+  if (frame->config.crypto.alignment)
+    room -= (room % frame->config.crypto.alignment + 1);
+  
+#if defined(ENABLE_LZO)
+    room -= frame->config.crypto.lzo.headroom;
+#endif
+#if defined(ENABLE_FRAGMENT)
+    room -= frame->config.crypto.lzo.fragment.headroom;
+#endif
+  
+  return room;
+}
+
+uint16_t inline
 frame_get_data_overhead (const struct frame *frame, uint16_t datalen)
 {
   ASSERT (IS_INITIALIZED(&frame->config));
