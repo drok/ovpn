@@ -340,6 +340,8 @@ void multi_close_instance_on_signal (struct multi_context *m, struct multi_insta
 void init_management_callback_multi (struct multi_context *m);
 void uninit_management_callback_multi (struct multi_context *m);
 
+void multi_schedule_context_wakeup_if_sooner (struct multi_context *m, struct multi_instance *mi);
+
 /*
  * Return true if our output queue is not full
  */

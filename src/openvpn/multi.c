@@ -1321,7 +1321,7 @@ multi_learn_addr (struct multi_context *m,
       
       msg (D_MULTI_LOW, "MULTI: Learn%s: %s -> %s",
 	   learn_succeeded ? "" : " FAILED",
-	   mroute_addr_print (&newroute->addr, &gc),
+	   mroute_addr_print (oldroute ? &oldroute->addr : &newroute->addr, &gc),
 	   multi_instance_string (mi, false, &gc));
 
       gc_free (&gc);
