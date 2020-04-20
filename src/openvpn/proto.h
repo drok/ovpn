@@ -116,6 +116,7 @@ struct openvpn_ipv6hdr {
         uint8_t		version_prio;
         uint8_t		flow_lbl[3];
         uint16_t	payload_len;
+# define OPENVPN_IPPROTO_ICMPV6 58 /* ICMPv6 protocol */
         uint8_t		nexthdr;
         uint8_t		hop_limit;
 

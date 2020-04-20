@@ -1105,11 +1105,84 @@ drop_if_recursive_routing (struct context *c, struct buffer *buf)
     }
 }
 
+static inline bool
+reject_tun_packet (struct context *c)
+{
+  uint16_t pmtu = frame_get_data_comp_payload_room(c->c2.frame);
+  struct buffer ipbuf = c->c2.buf;
+  int tunnel_type = TUNNEL_TYPE (c->c1.tuntap);
+  
+  /* TODO: Implement ICMP for TAP device */
+  if (tunnel_type == DEV_TYPE_TAP)
+    return false;
+
+  if (is_ipv4 (tunnel_type, &ipbuf))
+    {
+      const struct openvpn_iphdr *pip;
+      int hlen;
+
+      pip = (struct openvpn_iphdr *) BPTR (&ipbuf);
+      verify_align_4 (&ipbuf);
+
+      if (BLEN (&ipbuf) < (int) sizeof (struct openvpn_iphdr))
+        {
+          buf_reset(&c->c2.buf);
+          return true;
+        }
+
+      if ((ntohs(pip->frag_off) & OPENVPN_IP_DF) && BLEN(&c->c2.buf) > pmtu)
+        {
+          icmp_ptb_build (&ipbuf, pmtu);
+          c->c2.buf = ipbuf;
+          if (tunnel_type == DEV_TYPE_TAP)
+            {
+              /* TODO : make response ether headers, calculate checksum */
+              
+            }
+          return true;
+        }
+    }
+  else WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+    {
+        /* In IPv6, the way a packet cannot be sent due to MTU too small is
+         * if the peer has a smaller receive buffer than required for the packet
+         * This can only happen with old peers which also have the
+         * UNRELIABLE_RELIABLE quirk, and new peers built with a -DLINK_MSS
+         * smaller than the default, eg, possibly embedded routers; they will
+         * also advertise the UNRELIABLE_RELIABLE quirk.
+         */
+      const struct openvpn_ipv6hdr *pip;
+      int hlen;
+
+      pip = (struct openvpn_ipv6hdr *) BPTR (&ipbuf);
+      verify_align_4 (&ipbuf);
+
+      if (BLEN (&ipbuf) < (int) sizeof (struct openvpn_ipv6hdr))
+        {
+          buf_reset(&c->c2.buf);
+          return true;
+        }
+
+      if (BLEN(&c->c2.buf) > c->c2.max_recv_size_local +
+          frame_get_link_encapsulation(c->c2.frame))
+        {
+          icmpv6_ptb_build (&ipbuf, pmtu);
+          c->c2.buf = ipbuf;
+          if (tunnel_type == DEV_TYPE_TAP)
+            {
+              /* TODO : make response ether headers, calculate checksum */
+              
+            }
+          return true;
+        }
+    }
+    return false;
+}
+
 /*
  * Input:  c->c2.buf
  * Output: c->c2.to_link
  */
-
 void
 process_incoming_tun (struct context *c)
 {
@@ -1128,18 +1201,17 @@ process_incoming_tun (struct context *c)
   /* Show packet content */
   dmsg (D_TUN_RW, "TUN READ [%d]", BLEN (&c->c2.buf));
 
-  if (BCAP (&c->c2.buf) == 0)
+  if (reject_tun_packet(c))
     {
       /* The TUN_MSDU_GUARD byte was written probably because the TUN MTU was
        * manually increased, and the packet is likely truncated. Must return
        * TODO: ICMP PTB "Packet Too Big"
        */
-      icmp_ptb_build (&c->c2.buf, c->c2.push_ifconfig_local,
-                      frame_get_data_comp_payload_room(c->c2.frame));
       c->c2.to_tun = c->c2.buf;
       buf_reset (&c->c2.to_link);
+      process_outgoing_tun(c);
     }
-  else if (c->c2.buf.len > 0)
+  else if (BCAP (&c->c2.buf) != 0 && c->c2.buf.len > 0)
     {
 
 
@@ -1875,10 +1947,12 @@ process_io (struct context *c)
       if (!IS_SIG (c))
         {
 	  process_incoming_tun (c);
-          ASSERT(c->c2.to_link.len);
+
           /* FIXME: Move the multi_set_pending call inside proces_incoming_tun when the pending queue is moved to the socket struct */
-          // if (c->c2.to_link.len)
-          process_outgoing_link (c);
+          if (c->c2.to_link.len)
+            process_outgoing_link (c);
+          if (c->c2.to_tun.len)
+            process_outgoing_tun(c);
         }
 
     }

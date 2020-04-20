@@ -108,7 +108,16 @@
  * --enable-link-mss=200)
  * 
  */
-
+/* Fixme: remove LINK_MSS
+ * It breaks big ipv6 packets coming via fragmented ipv4, and therefore
+ * resulting in UDPv4 incoming frames up to 64k
+ * 
+ * OR:
+ * 
+ * peers with limited receive buffers must inform peers of their buffer size
+ * (eg, with a DONT ping of LINK_MSS size at connect time)
+ * Support 9k ipv6 over 1500-byte ipv4 tunnel.
+ */
 #if !defined(LINK_MSS)
 #define LINK_RECV_BUFSIZE_STARTUP(f) (IP_MAXPACKET  - \
                                     sizeof(struct openvpn_iphdr) - \
@@ -119,6 +128,9 @@
  */
 #define LINK_MSS_GUARD 1
 #define LINK_RECV_BUFSIZE_STARTUP(f)  ((LINK_MSS) + LINK_MSS_GUARD)
+#if !defined(UNRELIABLE_RELIABLE_V2)
+#error Peers with limited link receive buffers must advertise UNRELIABLE_RELIABLE
+#endif
 #endif
 
 /* TUN read buffer will be oversized by 1 byte to detect when a packet larger

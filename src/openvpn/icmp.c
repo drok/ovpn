@@ -66,7 +66,7 @@ uint16_t checksum(void *b, uint16_t len)
 /* Build an ICMP "Packet too big" message from an input IP packet.
  * It updates the packet in place.
  */
-void icmp_ptb_build(struct buffer *buf, in_addr_t myip, uint16_t mtu)
+void icmp_ptb_build(struct buffer *buf, uint16_t mtu)
 {
   ASSERT (BLEN(buf) >= RETURNED_LEN);
 
@@ -80,21 +80,109 @@ void icmp_ptb_build(struct buffer *buf, in_addr_t myip, uint16_t mtu)
   struct {
     struct openvpn_iphdr ip;
   } *orig_hdr = (void*) (BPTR(buf) + sizeof(*hdr));
+ 
+  buf_inc_len (buf, -BLEN(buf));
+  ASSERT (BLEN(buf) == 0);
+  ASSERT (RETURNED_LEN == 20);
+  ASSERT (sizeof (*hdr) == 28);
+  memmove(buf_write_alloc(buf, RETURNED_LEN + sizeof(*hdr)) + sizeof(*hdr),
+        BPTR(buf), RETURNED_LEN);
 
-  memmove(BPTR(buf) + sizeof(*hdr), hdr, RETURNED_LEN);
-
+  ASSERT (BLEN(buf) == 48);
   hdr->ip.daddr = orig_hdr->ip.saddr;
-  hdr->ip.saddr = htonl(myip);
+  hdr->ip.saddr = orig_hdr->ip.daddr;
   hdr->ip.protocol = OPENVPN_IPPROTO_ICMP;
   hdr->ip.ttl = ICMP_TTL;
   hdr->ip.frag_off = 0;
+  hdr->ip.tot_len = htons(RETURNED_LEN + sizeof(*hdr));
+  hdr->ip.version_len = 0x45;
+  hdr->ip.check = 0;
+  hdr->ip.check = checksum(&hdr->ip, sizeof(hdr->ip));
 
   hdr->icmp.type = OPENVPN_ICMP_DEST_UNREACH;
   hdr->icmp.code = OPENVPN_ICMP_FRAG_NEEDED;
   hdr->icmp.un.frag.mtu = htons(mtu);
   hdr->icmp.un.frag.__unused = 0;
   hdr->icmp.checksum = 0;
-  hdr->icmp.checksum = htons(checksum(&hdr->icmp, RETURNED_LEN + sizeof (hdr->icmp)));
+  hdr->icmp.checksum = checksum(&hdr->icmp, RETURNED_LEN + sizeof (hdr->icmp));
 
-  buf_truncate(buf, RETURNED_LEN + sizeof(*hdr));
+}
+
+#define OPENVPN_ICMPV6_PKT_TOOBIG       2       /* IPv6 Packet Too Big */
+struct openvpn_icmpv6hdr {
+  uint8_t          type;
+  uint8_t          code;
+  uint16_t         cksum;
+  union {
+    uint32_t       un_data32[1];
+    uint16_t       un_data16[2];
+    uint8_t        un_data8[4];
+
+    struct {
+            uint16_t          identifier;
+            uint16_t          sequence;
+    } u_echo;
+
+    uint32_t       u_nd_advt;
+    uint32_t       u_nd_ra;
+  } un;
+};
+
+struct openvpn_ipv6pseudohdr {
+  struct  in6_addr        saddr;
+  struct  in6_addr        daddr;
+  uint32_t                len;
+  uint32_t                nexthdr;
+};
+
+
+#define RETURNED_LEN_V6 (IPV6_MIN_MTU - sizeof (struct openvpn_icmpv6hdr) - sizeof (struct openvpn_ipv6hdr))
+
+/* Build an ICMP "Packet too big" message from an input IP packet.
+ * It updates the packet in place.
+ */
+void icmpv6_ptb_build(struct buffer *buf, uint16_t mtu)
+{
+  struct {
+    struct openvpn_ipv6hdr ip;
+    struct openvpn_icmpv6hdr icmp;
+  } *hdr = (void*)BPTR(buf);
+
+  ASSERT (buf_forward_capacity_total(buf) >= RETURNED_LEN_V6 + sizeof (*hdr));
+  
+  struct {
+    struct openvpn_ipv6hdr ip;
+  } *orig_hdr = (void*) (BPTR(buf) + sizeof(*hdr));
+
+  uint16_t returned_len = MIN(RETURNED_LEN_V6, BLEN(buf));
+
+  buf_inc_len (buf, -BLEN(buf));
+  memmove(buf_write_alloc(buf, returned_len + sizeof(*hdr)) + sizeof(*hdr),
+        BPTR(buf), returned_len);
+
+  hdr->ip.daddr = orig_hdr->ip.saddr;
+  hdr->ip.saddr = orig_hdr->ip.daddr;
+  hdr->ip.nexthdr = OPENVPN_IPPROTO_ICMPV6;
+  hdr->ip.hop_limit = ICMP_TTL;
+  hdr->ip.payload_len = htons(returned_len + sizeof(hdr->icmp));
+  /* Do not set version, traffic class or flow label, they will be inherited
+   * from the bounced packet*/
+
+  struct openvpn_ipv6pseudohdr pseudohdr;
+  pseudohdr.daddr = orig_hdr->ip.saddr;
+  pseudohdr.saddr = orig_hdr->ip.daddr;
+  pseudohdr.len = htonl(returned_len + sizeof(hdr->icmp));
+  pseudohdr.nexthdr = htonl(OPENVPN_IPPROTO_ICMPV6);
+  uint32_t cksum = (~checksum(&pseudohdr, sizeof(pseudohdr)) & 0xffff);
+
+  hdr->icmp.type = OPENVPN_ICMPV6_PKT_TOOBIG;
+  hdr->icmp.code = 0;
+  hdr->icmp.un.un_data32[0] = htonl(mtu);
+  hdr->icmp.cksum = 0;
+  
+  cksum += (~checksum(&hdr->icmp, returned_len + sizeof (hdr->icmp)) & 0xffff);
+  cksum = (cksum >> 16) + (cksum & 0xffff);
+  cksum += (cksum >> 16);
+
+  hdr->icmp.cksum = ~cksum;
 }

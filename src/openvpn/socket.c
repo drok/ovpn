@@ -40,6 +40,7 @@
 #include "ps.h"
 #include "manage.h"
 #include "misc.h"
+#include "init.h" /* for {init,free}_socket_shared_buffers */
 
 #include "mtu.h" /* for alloc_buf_sock_tun() */
 

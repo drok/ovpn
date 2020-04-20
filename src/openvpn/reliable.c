@@ -664,7 +664,8 @@ reliable_can_send (struct send_reliable *rel, struct frame *frame)
         {
           if (e->next_try != 0 && now >= e->next_try)
             {
-                if (!plpmtud_lostprobe(&rel->pmtud_state, e->buf.len))
+                if (!plpmtud_lostprobe(&rel->pmtud_state, e->buf.len +
+                        frame_get_reliable_encapsulation(frame, 0)))
                   {
                     /* Discovery not done, can send another probe right away */
                     ++n_active;

@@ -29,13 +29,16 @@
 #include "buffer.h" /* for struct buffer */
 #include "stdint.h" /* for uint*_t */
 
+#ifndef IPV6_MIN_MTU
+#define IPV6_MIN_MTU 1280
+#endif /* IPV6_MIN_MTU */
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-
-void icmp_ptb_build(struct buffer *buf, in_addr_t myip, uint16_t mtu);
+void icmp_ptb_build(struct buffer *buf, uint16_t mtu);
+void icmpv6_ptb_build(struct buffer *buf, uint16_t mtu);
 
 
 #ifdef __cplusplus

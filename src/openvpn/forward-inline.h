@@ -210,14 +210,17 @@ check_pmtud (struct context *c)
       struct plpmtud * pmtud_state =
                 &c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state;
 
-      WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
-        {
-          plpmtud_set_max_probe (pmtud_state,
-             c->c2.max_recv_size_local + frame_get_link_encapsulation(c->c2.frame));
-        }
 
-      plpmtud_start (pmtud_state);
-      tls_schedule_poll (c->c2.tls_multi);
+      if (!plpmtud_is_active(pmtud_state))
+        {
+          WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+            {
+              plpmtud_set_max_probe (pmtud_state,
+                 c->c2.max_recv_size_local + frame_get_link_encapsulation(c->c2.frame));
+            }
+          plpmtud_start (pmtud_state);
+          tls_schedule_poll (c->c2.tls_multi);
+        }
     }
 }
 #endif

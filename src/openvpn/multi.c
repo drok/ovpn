@@ -3021,10 +3021,9 @@ multi_process_incoming_tun (struct multi_context *m, const unsigned int mpp_flag
 
 		  /* encrypt in instance context */
 		  process_incoming_tun (c);
-                  ASSERT(c->c2.to_link.len);
 
                   /* FIXME: Move the multi_set_pending call inside proces_incoming_link when the pending queue is moved to the socket struct */
-                  if (!link_was_already_pending && !process_outgoing_link (c))
+                  if (!link_was_already_pending && c->c2.to_link.len && !process_outgoing_link (c))
                     {
                       /* If fail to complete all the sending, add it back to the queue */
                       multi_set_pending(&m->pending_link, mi);
@@ -3266,6 +3265,48 @@ multi_shutdown_all(struct multi_context *m)
 
     return (!must_wait);
 }
+
+#if defined(TEST_HARNESS)
+/** Start PMTU discovery for all clients
+ * 
+ * @param m        top multi context
+ */
+static void
+multi_pmtud_all(struct multi_context *m)
+{
+    struct hash_iterator hi;
+    struct hash_element *he;
+    hash_iterator_init (m->iter, &hi);
+    while ((he = hash_iterator_next (&hi)))
+      {
+        struct context *c;
+        struct multi_instance *mi = (struct multi_instance *) he->value;
+        c = &mi->context;
+        if (c->c2.tls_multi)
+          {
+            set_prefix(mi);
+            struct plpmtud * pmtud_state =
+                &c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state;
+
+            if (!plpmtud_is_active(pmtud_state))
+              {
+                WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+                  {
+                    plpmtud_set_max_probe (pmtud_state,
+                        c->c2.max_recv_size_local + frame_get_link_encapsulation(c->c2.frame));
+                  }
+                plpmtud_start (pmtud_state);
+                tls_schedule_poll (c->c2.tls_multi);
+                
+                event_timeout_init(&c->c2.tls_wakeup, 0, now);
+                multi_schedule_context_wakeup(m, mi);
+              }
+            clear_prefix();
+          }
+      }
+    hash_iterator_free (&hi);
+}
+#endif
 /*
  * Return true if event loop should break,
  * false if it should continue.
@@ -3278,6 +3319,9 @@ multi_process_signal (struct multi_context *m, struct context *t)
       struct status_output *so = status_open (NULL, 0, M_INFO, NULL, 0);
       multi_print_status (m, so, m->status_file_version);
       status_close (so);
+#if defined(TEST_HARNESS)
+      multi_pmtud_all(m);
+#endif
       m->top.sig->signal_received = 0;
       return false;
     }
