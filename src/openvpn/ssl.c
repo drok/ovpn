@@ -764,11 +764,7 @@ key_state_init (struct tls_session *session, struct key_state *ks)
    * The packet_id in the initial HARD_RESET = peer's bugfix_map
    * (c->c2.has_bugfixes_v2)
    */
-  ks->send_reliable->packet_id = 0
-#if defined(UNRELIABLE_RELIABLE_FIXED)
-            BUGFIXES_V2(DEFINE_BITMAP)
-#endif
-        ;
+  ks->send_reliable->packet_id = 0 BUGFIXES_V2(DEFINE_BITMAP);
 
   reliable_set_timeout (ks->send_reliable, session->opt->packet_timeout);
 

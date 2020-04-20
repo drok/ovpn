@@ -1130,19 +1130,20 @@ reject_tun_packet (struct context *c)
           return true;
         }
 
-      if ((ntohs(pip->frag_off) & OPENVPN_IP_DF) && BLEN(&c->c2.buf) > pmtu)
+      if (BLEN(&ipbuf) > IP_MIN_MTU &&
+          (ntohs(pip->frag_off) & OPENVPN_IP_DF) &&
+          BLEN(&c->c2.buf) > pmtu)
         {
           icmp_ptb_build (&ipbuf, pmtu);
           c->c2.buf = ipbuf;
           if (tunnel_type == DEV_TYPE_TAP)
             {
               /* TODO : make response ether headers, calculate checksum */
-              
             }
           return true;
         }
     }
-  else WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+  else if (is_ipv6 (tunnel_type, &ipbuf))
     {
         /* In IPv6, the way a packet cannot be sent due to MTU too small is
          * if the peer has a smaller receive buffer than required for the packet
@@ -1163,21 +1164,35 @@ reject_tun_packet (struct context *c)
           return true;
         }
 
-      /* IPv6 MTU is based on peer's receive buffer, not on path MTU, because
-       * there is no "dont" option, so all ipv6 traffic would be blocked if the
-       * ipv4 mtu were less than 1280, even if the remote peer has a larger
-       * receive buffer and would be able to receive larger datagrams.
-       */
-      pmtu = frame_calculate_comp_mtu (c->c2.frame, c->c2.max_recv_size_local);
+      if (BLEN(&c->c2.buf) > pmtu && BLEN(&ipbuf) < IPV6_MIN_MTU)
+        {
+#if defined(ENABLE_FRAGMENT)
+          if (fragment_outgoing_defined (c->c2.fragment))
+            { /* Will fragment ourselves, packets smaller than this */
+              pmtu = IPV6_MIN_MTU;
+            }
+          else
+#endif
+          WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+            {
+            /* packet is larger than PMTU, fragmentation is not enabled,
+             * peer has a limited receive buffer.
+             * Nothing we can do, reject it if larger than the receive buffer.
+             */
+              pmtu = frame_calculate_comp_mtu (c->c2.frame, c->c2.max_recv_size_local);
+            }
+          else
+            /* intermediate routers will fragment, but remote will handle it */
+            pmtu = IPV6_MIN_MTU;
+        }
 
-      if (BLEN(&c->c2.buf) > pmtu)
+      if (BLEN(&ipbuf) > pmtu)
         {
           icmpv6_ptb_build (&ipbuf, pmtu);
           c->c2.buf = ipbuf;
           if (tunnel_type == DEV_TYPE_TAP)
             {
               /* TODO : make response ether headers, calculate checksum */
-              
             }
           return true;
         }
