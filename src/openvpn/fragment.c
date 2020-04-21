@@ -42,18 +42,10 @@
 #define FRAG_ERR(s) { errmsg = s; goto error; }
 
 static void
-fragment_list_buf_init (struct fragment_list *list, const struct frame *frame)
-{
-  int i;
-  for (i = 0; i < N_FRAG_BUF; ++i)
-    list->fragments[i].buf = alloc_buf (LINK_RECV_BUFSIZE_STARTUP(frame));
-}
-
-static void
 fragment_list_buf_free (struct fragment_list *list)
 {
   int i;
-  for (i = 0; i < N_FRAG_BUF; ++i)
+  for (i = 0; i < SIZE(list->fragments); ++i)
     free_buf (&list->fragments[i].buf);
 }
 
@@ -62,13 +54,14 @@ fragment_list_buf_free (struct fragment_list *list)
  * similar to packet_id code.
  */
 static struct fragment *
-fragment_list_get_buf (struct fragment_list *list, int seq_id)
+fragment_list_get_buf (struct fragment_list *list, int seq_id, int size)
 {
+  struct fragment *ret;
   int diff;
-  if (abs (diff = modulo_subtract (seq_id, list->seq_id, N_SEQ_ID)) >= N_FRAG_BUF)
+  if (abs (diff = modulo_subtract (seq_id, list->seq_id, N_SEQ_ID)) >= SIZE(list->fragments))
     {
       int i;
-      for (i = 0; i < N_FRAG_BUF; ++i)
+      for (i = 0; i < SIZE(list->fragments); ++i)
 	list->fragments[i].defined = false;
       list->index = 0;
       list->seq_id = seq_id;
@@ -76,11 +69,16 @@ fragment_list_get_buf (struct fragment_list *list, int seq_id)
     }
   while (diff > 0)
     {
-      list->fragments[list->index = modulo_add (list->index, 1, N_FRAG_BUF)].defined = false;
+      list->fragments[list->index = modulo_add (list->index, 1, SIZE(list->fragments))].defined = false;
       list->seq_id = modulo_add (list->seq_id, 1, N_SEQ_ID);
       --diff;
     }
-  return &list->fragments[modulo_add (list->index, diff, N_FRAG_BUF)];
+  ret = &list->fragments[modulo_add (list->index, diff, SIZE(list->fragments))];
+
+  if (BCAP(&ret->buf) < size)
+    realloc_buf(&ret->buf, size);
+
+  return ret;
 }
 
 struct fragment_master *
@@ -130,9 +128,8 @@ fragment_free (struct fragment_master *f)
 void
 fragment_frame_init (struct fragment_master *f, const struct frame *frame)
 {
-  fragment_list_buf_init (&f->incoming, frame);
-  f->outgoing = alloc_buf (frame_get_data_frag_payload_room(frame));
-  f->outgoing_return = alloc_buf (frame_get_data_frag_payload_room(frame));
+  realloc_buf (&f->outgoing, frame_get_data_frag_payload_room (frame));
+  realloc_buf (&f->outgoing_return, frame_get_link_pmtu (frame));
 }
 
 /*
@@ -202,7 +199,7 @@ fragment_incoming (struct context *c)
 			    : buf->len);
 
 	  /* get the appropriate fragment buffer based on received seq_id */
-	  struct fragment *frag = fragment_list_get_buf (&f->incoming, seq_id);
+	  struct fragment *frag = fragment_list_get_buf (&f->incoming, seq_id, size);
 
 	  dmsg (D_FRAG_DEBUG,
 	       "FRAG_IN len=%d type=%d seq_id=%d frag_id=%d size=%d flags="
