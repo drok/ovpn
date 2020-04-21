@@ -718,92 +718,108 @@ do_ifconfig (struct tuntap *tt,
 
 #if defined(TARGET_LINUX)
 #ifdef ENABLE_IPROUTE
-	/*
-	 * Set the MTU for the device
-	 */
-	argv_printf (&argv,
-			  "%s link set dev %s up mtu %d",
-			  iproute_path,
-			  actual,
-			  tun_mtu
-			  );
-	  argv_msg (M_INFO, &argv);
-	  openvpn_execve_check (&argv, es, S_FATAL, "Linux ip link set failed");
+        /*
+         * Set the MTU for the device
+         */
+        argv_printf (&argv,
+                  tt->did_ifconfig ?
+                                  "%s link set dev %s mtu %d" :
+                                  "%s link set dev %s up mtu %d",
+                  iproute_path,
+                  actual,
+                  tun_mtu
+                  );
+        argv_msg (M_INFO, &argv);
+        openvpn_execve_check (&argv, es, S_FATAL, "Linux ip link set failed");
 
-	if (tun) {
+        if (!tt->did_ifconfig)
+          {
+            if (tun) {
 
-		/*
-		 * Set the address for the device
-		 */
-		argv_printf (&argv,
-				  "%s addr add dev %s local %s peer %s",
-				  iproute_path,
-				  actual,
-				  ifconfig_local,
-				  ifconfig_remote_netmask
-				  );
-		  argv_msg (M_INFO, &argv);
-		  openvpn_execve_check (&argv, es, S_FATAL, "Linux ip addr add failed");
-	} else {
-		argv_printf (&argv,
-				  "%s addr add dev %s %s/%d broadcast %s",
-				  iproute_path,
-				  actual,
-				  ifconfig_local,
-				  count_netmask_bits(ifconfig_remote_netmask),
-				  ifconfig_broadcast
-				  );
-		  argv_msg (M_INFO, &argv);
-		  openvpn_execve_check (&argv, es, S_FATAL, "Linux ip addr add failed");
-	}
-      if ( do_ipv6 )
-	{
-	  argv_printf( &argv,
-		      "%s -6 addr add %s/%d dev %s",
-		      iproute_path,
-		      ifconfig_ipv6_local,
-		      tt->netbits_ipv6,
-		      actual
-		      );
-	  argv_msg (M_INFO, &argv);
-	  openvpn_execve_check (&argv, es, S_FATAL, "Linux ip -6 addr add failed");
-	}
-      tt->did_ifconfig = true;
+                    /*
+                     * Set the address for the device
+                     */
+                    argv_printf (&argv,
+                                      "%s addr add dev %s local %s peer %s",
+                                      iproute_path,
+                                      actual,
+                                      ifconfig_local,
+                                      ifconfig_remote_netmask
+                                      );
+                      argv_msg (M_INFO, &argv);
+                      openvpn_execve_check (&argv, es, S_FATAL, "Linux ip addr add failed");
+            } else {
+                    argv_printf (&argv,
+                                      "%s addr add dev %s %s/%d broadcast %s",
+                                      iproute_path,
+                                      actual,
+                                      ifconfig_local,
+                                      count_netmask_bits(ifconfig_remote_netmask),
+                                      ifconfig_broadcast
+                                      );
+                      argv_msg (M_INFO, &argv);
+                      openvpn_execve_check (&argv, es, S_FATAL, "Linux ip addr add failed");
+            }
+            if ( do_ipv6 )
+              {
+                argv_printf( &argv,
+                            "%s -6 addr add %s/%d dev %s",
+                            iproute_path,
+                            ifconfig_ipv6_local,
+                            tt->netbits_ipv6,
+                            actual
+                            );
+                argv_msg (M_INFO, &argv);
+                openvpn_execve_check (&argv, es, S_FATAL, "Linux ip -6 addr add failed");
+              }
+            tt->did_ifconfig = true;
+          }
 #else
-      if (tun)
-	argv_printf (&argv,
-			  "%s %s %s pointopoint %s mtu %d",
-			  IFCONFIG_PATH,
-			  actual,
-			  ifconfig_local,
-			  ifconfig_remote_netmask,
-			  tun_mtu
-			  );
-      else
-	argv_printf (&argv,
-			  "%s %s %s netmask %s mtu %d broadcast %s",
-			  IFCONFIG_PATH,
-			  actual,
-			  ifconfig_local,
-			  ifconfig_remote_netmask,
-			  tun_mtu,
-			  ifconfig_broadcast
-			  );
+        argv_printf (&argv,
+                          "%s %s mtu %d",
+                          IFCONFIG_PATH,
+                          actual,
+                          tun_mtu
+                          );
       argv_msg (M_INFO, &argv);
       openvpn_execve_check (&argv, es, S_FATAL, "Linux ifconfig failed");
-      if ( do_ipv6 )
-	{
-	  argv_printf (&argv,
-			  "%s %s add %s/%d",
-			  IFCONFIG_PATH,
-			  actual,
-			  ifconfig_ipv6_local,
-			  tt->netbits_ipv6
-			  );
-	  argv_msg (M_INFO, &argv);
-	  openvpn_execve_check (&argv, es, S_FATAL, "Linux ifconfig inet6 failed");
-	}
-      tt->did_ifconfig = true;
+
+      if (!tt->did_ifconfig)
+        {
+
+          if (tun)
+            argv_printf (&argv,
+                              "%s %s %s pointopoint %s",
+                              IFCONFIG_PATH,
+                              actual,
+                              ifconfig_local,
+                              ifconfig_remote_netmask
+                              );
+          else
+            argv_printf (&argv,
+                              "%s %s %s netmask %s broadcast %s",
+                              IFCONFIG_PATH,
+                              actual,
+                              ifconfig_local,
+                              ifconfig_remote_netmask,
+                              ifconfig_broadcast
+                              );
+          argv_msg (M_INFO, &argv);
+          openvpn_execve_check (&argv, es, S_FATAL, "Linux ifconfig failed");
+          if ( do_ipv6 )
+            {
+              argv_printf (&argv,
+                              "%s %s add %s/%d",
+                              IFCONFIG_PATH,
+                              actual,
+                              ifconfig_ipv6_local,
+                              tt->netbits_ipv6
+                              );
+              argv_msg (M_INFO, &argv);
+              openvpn_execve_check (&argv, es, S_FATAL, "Linux ifconfig inet6 failed");
+            }
+          tt->did_ifconfig = true;
+        }
 
 #endif /*ENABLE_IPROUTE*/
 #elif defined(TARGET_SOLARIS)
@@ -813,114 +829,125 @@ do_ifconfig (struct tuntap *tt,
        *    ifconfig tun2 10.2.0.2 10.2.0.1 mtu 1450 up
        *    ifconfig tun2 netmask 255.255.255.255
        */
-      if (tun)
-	{
-	  argv_printf (&argv,
-			    "%s %s %s %s mtu %d up",
-			    IFCONFIG_PATH,
-			    actual,
-			    ifconfig_local,
-			    ifconfig_remote_netmask,
-			    tun_mtu
-			    );
+      argv_printf (&argv,
+                        "%s %s mtu %d",
+                        IFCONFIG_PATH,
+                        actual,
+                        tun_mtu
+                        );
+  
+      argv_msg (M_INFO, &argv);
+      if (!openvpn_execve_check (&argv, es, 0, "Solaris ifconfig phase-1 failed"))
+        solaris_error_close (tt, es, actual, false);
 
-	  argv_msg (M_INFO, &argv);
-	  if (!openvpn_execve_check (&argv, es, 0, "Solaris ifconfig phase-1 failed"))
-	    solaris_error_close (tt, es, actual, false);
-
-	  argv_printf (&argv,
-			    "%s %s netmask 255.255.255.255",
-			    IFCONFIG_PATH,
-			    actual
-			    );
-	}
-      else
-        if (tt->topology == TOP_SUBNET)
-	{
-          argv_printf (&argv,
-                              "%s %s %s %s netmask %s mtu %d up",
+      if (!tt->did_ifconfig)
+      {
+        if (tun)
+          {
+            argv_printf (&argv,
+                              "%s %s %s %s"
                               IFCONFIG_PATH,
                               actual,
                               ifconfig_local,
-                              ifconfig_local,
-                              ifconfig_remote_netmask,
-                              tun_mtu
+                              ifconfig_remote_netmask
                               );
-	}
+        
+            argv_msg (M_INFO, &argv);
+            if (!openvpn_execve_check (&argv, es, 0, "Solaris ifconfig phase-2 failed"))
+              solaris_error_close (tt, es, actual, false);
+        
+            argv_printf (&argv,
+                              "%s %s netmask 255.255.255.255",
+                              IFCONFIG_PATH,
+                              actual
+                              );
+          }
         else
-          argv_printf (&argv,
-                            " %s %s %s netmask %s broadcast + up",
-                            IFCONFIG_PATH,
-                            actual,
-                            ifconfig_local,
-                            ifconfig_remote_netmask
-                            );
-
-      argv_msg (M_INFO, &argv);
-      if (!openvpn_execve_check (&argv, es, 0, "Solaris ifconfig phase-2 failed"))
-	solaris_error_close (tt, es, actual, false);
-
-      if ( do_ipv6 )
-        {
- 	  argv_printf (&argv, "%s %s inet6 unplumb",
-			    IFCONFIG_PATH, actual );
-	  argv_msg (M_INFO, &argv);
-	  openvpn_execve_check (&argv, es, 0, NULL);
-
-	  if ( tt->type == DEV_TYPE_TUN )
-	   {
-	      argv_printf (&argv,
-			    "%s %s inet6 plumb %s/%d %s up",
-			    IFCONFIG_PATH,
-			    actual,
-			    ifconfig_ipv6_local,
-			    tt->netbits_ipv6,
-			    ifconfig_ipv6_remote
-			    );
-	    }
-	  else						/* tap mode */
-	    {
-	      /* base IPv6 tap interface needs to be brought up first
-	       */
-	      argv_printf (&argv, "%s %s inet6 plumb up",
-			    IFCONFIG_PATH, actual );
-	      argv_msg (M_INFO, &argv);
-	      if (!openvpn_execve_check (&argv, es, 0, "Solaris ifconfig IPv6 (prepare) failed"))
-		solaris_error_close (tt, es, actual, true);
-
-	      /* we might need to do "ifconfig %s inet6 auto-dhcp drop"
-	       * after the system has noticed the interface and fired up
-	       * the DHCPv6 client - but this takes quite a while, and the 
-	       * server will ignore the DHCPv6 packets anyway.  So we don't.
-	       */
-
-	      /* static IPv6 addresses need to go to a subinterface (tap0:1)
-	       */
-	      argv_printf (&argv,
-			    "%s %s inet6 addif %s/%d up",
-			    IFCONFIG_PATH, actual,
-			    ifconfig_ipv6_local, tt->netbits_ipv6 );
-	    }
-	  argv_msg (M_INFO, &argv);
-	  if (!openvpn_execve_check (&argv, es, 0, "Solaris ifconfig IPv6 failed"))
-	    solaris_error_close (tt, es, actual, true);
-        }
-
-      if (!tun && tt->topology == TOP_SUBNET)
-	{
-	  /* Add a network route for the local tun interface */
-	  struct route_ipv4 r;
-	  CLEAR (r);      
-	  r.flags = RT_DEFINED | RT_METRIC_DEFINED;
-	  r.network = tt->local & tt->remote_netmask;
-	  r.netmask = tt->remote_netmask;
-	  r.gateway = tt->local;  
-	  r.metric = 0;
-	  add_route (&r, tt, 0, NULL, es);
-	}
-
-      tt->did_ifconfig = true;
-
+          if (tt->topology == TOP_SUBNET)
+          {
+            argv_printf (&argv,
+                                "%s %s %s %s netmask %s up" :
+                                IFCONFIG_PATH,
+                                actual,
+                                ifconfig_local,
+                                ifconfig_local,
+                                ifconfig_remote_netmask
+                                );
+          }
+          else
+            argv_printf (&argv,
+                              " %s %s %s netmask %s broadcast + up",
+                              IFCONFIG_PATH,
+                              actual,
+                              ifconfig_local,
+                              ifconfig_remote_netmask
+                              );
+        
+        argv_msg (M_INFO, &argv);
+        if (!openvpn_execve_check (&argv, es, 0, "Solaris ifconfig phase-3 failed"))
+          solaris_error_close (tt, es, actual, false);
+            
+        if ( do_ipv6 )
+          {
+            argv_printf (&argv, "%s %s inet6 unplumb",
+                              IFCONFIG_PATH, actual );
+            argv_msg (M_INFO, &argv);
+            openvpn_execve_check (&argv, es, 0, NULL);
+        
+            if ( tt->type == DEV_TYPE_TUN )
+             {
+                argv_printf (&argv,
+                              "%s %s inet6 plumb %s/%d %s up",
+                              IFCONFIG_PATH,
+                              actual,
+                              ifconfig_ipv6_local,
+                              tt->netbits_ipv6,
+                              ifconfig_ipv6_remote
+                              );
+              }
+            else						/* tap mode */
+              {
+                /* base IPv6 tap interface needs to be brought up first
+                 */
+                argv_printf (&argv, "%s %s inet6 plumb up",
+                              IFCONFIG_PATH, actual );
+                argv_msg (M_INFO, &argv);
+                if (!openvpn_execve_check (&argv, es, 0, "Solaris ifconfig IPv6 (prepare) failed"))
+                  solaris_error_close (tt, es, actual, true);
+        
+                /* we might need to do "ifconfig %s inet6 auto-dhcp drop"
+                 * after the system has noticed the interface and fired up
+                 * the DHCPv6 client - but this takes quite a while, and the 
+                 * server will ignore the DHCPv6 packets anyway.  So we don't.
+                 */
+        
+                /* static IPv6 addresses need to go to a subinterface (tap0:1)
+                 */
+                argv_printf (&argv,
+                              "%s %s inet6 addif %s/%d up",
+                              IFCONFIG_PATH, actual,
+                              ifconfig_ipv6_local, tt->netbits_ipv6 );
+              }
+            argv_msg (M_INFO, &argv);
+            if (!openvpn_execve_check (&argv, es, 0, "Solaris ifconfig IPv6 failed"))
+              solaris_error_close (tt, es, actual, true);
+          }
+        
+        if (!tun && tt->topology == TOP_SUBNET)
+          {
+            /* Add a network route for the local tun interface */
+            struct route_ipv4 r;
+            CLEAR (r);      
+            r.flags = RT_DEFINED | RT_METRIC_DEFINED;
+            r.network = tt->local & tt->remote_netmask;
+            r.netmask = tt->remote_netmask;
+            r.gateway = tt->local;  
+            r.metric = 0;
+            add_route (&r, tt, 0, NULL, es);
+          }
+        
+        tt->did_ifconfig = true;
+      }
 #elif defined(TARGET_OPENBSD)
 
       in_addr_t remote_end;		/* for "virtual" subnet topology */
@@ -932,70 +959,73 @@ do_ifconfig (struct tuntap *tt,
        */
 
       /* example: ifconfig tun2 10.2.0.2 10.2.0.1 mtu 1450 netmask 255.255.255.255 up */
-      if (tun)
-	argv_printf (&argv,
-			  "%s %s %s %s mtu %d netmask 255.255.255.255 up -link0",
-			  IFCONFIG_PATH,
-			  actual,
-			  ifconfig_local,
-			  ifconfig_remote_netmask,
-			  tun_mtu
-			  );
-      else
-	if ( tt->topology == TOP_SUBNET )
-	{
-	    remote_end = create_arbitrary_remote( tt );
-	    argv_printf (&argv,
-			  "%s %s %s %s mtu %d netmask %s up -link0",
-			  IFCONFIG_PATH,
-			  actual,
-			  ifconfig_local,
-			  print_in_addr_t (remote_end, 0, &gc),
-			  tun_mtu,
-			  ifconfig_remote_netmask
-			  );
-	}
-      else
-	argv_printf (&argv,
-			  "%s %s %s netmask %s mtu %d broadcast %s link0",
-			  IFCONFIG_PATH,
-			  actual,
-			  ifconfig_local,
-			  ifconfig_remote_netmask,
-			  tun_mtu,
-			  ifconfig_broadcast
-			  );
-      argv_msg (M_INFO, &argv);
-      openvpn_execve_check (&argv, es, S_FATAL, "OpenBSD ifconfig failed");
+      if (!tt->did_ifconfig)
+      {
+        if (tun)
+          argv_printf (&argv,
+                  "%s %s %s %s mtu %d netmask 255.255.255.255 up -link0",
+                  IFCONFIG_PATH,
+                  actual,
+                  ifconfig_local,
+                  ifconfig_remote_netmask,
+                  tun_mtu
+                  );
+        else
+        if ( tt->topology == TOP_SUBNET )
+          {
+            remote_end = create_arbitrary_remote( tt );
+            argv_printf (&argv,
+                  "%s %s %s %s mtu %d netmask %s up -link0",
+                  IFCONFIG_PATH,
+                  actual,
+                  ifconfig_local,
+                  print_in_addr_t (remote_end, 0, &gc),
+                  tun_mtu,
+                  ifconfig_remote_netmask
+                  );
+          }
+        else
+          argv_printf (&argv,
+                  "%s %s %s netmask %s mtu %d broadcast %s link0",
+                  IFCONFIG_PATH,
+                  actual,
+                  ifconfig_local,
+                  ifconfig_remote_netmask,
+                  tun_mtu,
+                  ifconfig_broadcast
+                  );
+        argv_msg (M_INFO, &argv);
+        openvpn_execve_check (&argv, es, S_FATAL, "OpenBSD ifconfig failed");
 
-      /* Add a network route for the local tun interface */
-      if (!tun && tt->topology == TOP_SUBNET)
-        {
-          struct route_ipv4 r;
-          CLEAR (r);
-          r.flags = RT_DEFINED;
-          r.network = tt->local & tt->remote_netmask;
-          r.netmask = tt->remote_netmask;
-          r.gateway = remote_end;
-          add_route (&r, tt, 0, NULL, es);
-        }
+        /* Add a network route for the local tun interface */
+        if (!tun && tt->topology == TOP_SUBNET)
+          {
+            struct route_ipv4 r;
+            CLEAR (r);
+            r.flags = RT_DEFINED;
+            r.network = tt->local & tt->remote_netmask;
+            r.netmask = tt->remote_netmask;
+            r.gateway = remote_end;
+            add_route (&r, tt, 0, NULL, es);
+          }
 
-      if ( do_ipv6 )
-	{
-	  argv_printf (&argv,
-			  "%s %s inet6 %s/%d",
-			  IFCONFIG_PATH,
-			  actual,
-			  ifconfig_ipv6_local,
-			  tt->netbits_ipv6
-			  );
-	  argv_msg (M_INFO, &argv);
-	  openvpn_execve_check (&argv, es, S_FATAL, "OpenBSD ifconfig inet6 failed");
-
-	  /* and, hooray, we explicitely need to add a route... */
-	  add_route_connected_v6_net(tt, es);
-	}
-      tt->did_ifconfig = true;
+        if ( do_ipv6 )
+          {
+            argv_printf (&argv,
+                    "%s %s inet6 %s/%d",
+                    IFCONFIG_PATH,
+                    actual,
+                    ifconfig_ipv6_local,
+                    tt->netbits_ipv6
+                    );
+            argv_msg (M_INFO, &argv);
+            openvpn_execve_check (&argv, es, S_FATAL, "OpenBSD ifconfig inet6 failed");
+            
+            /* and, hooray, we explicitely need to add a route... */
+            add_route_connected_v6_net(tt, es);
+          }
+          tt->did_ifconfig = true;
+      }
 
 #elif defined(TARGET_NETBSD)
 
@@ -1006,286 +1036,317 @@ do_ifconfig (struct tuntap *tt,
 # define NETBSD_MULTI_AF
 #endif
 
-      if (tun)
-	argv_printf (&argv,
-			  "%s %s %s %s mtu %d netmask 255.255.255.255 up",
-			  IFCONFIG_PATH,
-			  actual,
-			  ifconfig_local,
-			  ifconfig_remote_netmask,
-			  tun_mtu
-			  );
-      else
-	if ( tt->topology == TOP_SUBNET )
-	{
-	    argv_printf (&argv,
-			  "%s %s %s %s mtu %d netmask %s up",
-			  IFCONFIG_PATH,
-			  actual,
-			  ifconfig_local,
-			  ifconfig_local,
-			  tun_mtu,
-			  ifconfig_remote_netmask
-			  );
-	}
-      else
-      /*
-       * NetBSD has distinct tun and tap devices
-       * so we don't need the "link0" extra parameter to specify we want to do 
-       * tunneling at the ethernet level
-       */
-		argv_printf (&argv,
-			  "%s %s %s netmask %s mtu %d broadcast %s",
-			  IFCONFIG_PATH,
-			  actual,
-			  ifconfig_local,
-			  ifconfig_remote_netmask,
-			  tun_mtu,
-			  ifconfig_broadcast
-			  );
+      argv_printf (&argv,
+              "%s %s mtu %d",
+              IFCONFIG_PATH,
+              actual,
+              tun_mtu
+              );
       argv_msg (M_INFO, &argv);
       openvpn_execve_check (&argv, es, S_FATAL, "NetBSD ifconfig failed");
 
-      if ( do_ipv6 )
-	{
-#ifdef NETBSD_MULTI_AF
-	  argv_printf (&argv,
-			  "%s %s inet6 %s/%d",
-			  IFCONFIG_PATH,
-			  actual,
-			  ifconfig_ipv6_local,
-			  tt->netbits_ipv6
-			  );
-	  argv_msg (M_INFO, &argv);
-	  openvpn_execve_check (&argv, es, S_FATAL, "NetBSD ifconfig inet6 failed");
+      if (!tt->did_ifconfig)
+        {
+          if (tun)
+            argv_printf (&argv,
+                    "%s %s %s %s netmask 255.255.255.255 up",
+                    IFCONFIG_PATH,
+                    actual,
+                    ifconfig_local,
+                    ifconfig_remote_netmask
+                    );
+          else
+          if ( tt->topology == TOP_SUBNET )
+            {
+              argv_printf (&argv,
+                    "%s %s %s %s netmask %s up",
+                    IFCONFIG_PATH,
+                    actual,
+                    ifconfig_local,
+                    ifconfig_local,
+                    ifconfig_remote_netmask
+                    );
+            }
+          else
+              /*
+               * NetBSD has distinct tun and tap devices
+               * so we don't need the "link0" extra parameter to specify we want to do 
+               * tunneling at the ethernet level
+               */
+            argv_printf (&argv,
+                    "%s %s %s netmask %s broadcast %s",
+                    IFCONFIG_PATH,
+                    actual,
+                    ifconfig_local,
+                    ifconfig_remote_netmask,
+                    ifconfig_broadcast
+                    );
+          argv_msg (M_INFO, &argv);
+          openvpn_execve_check (&argv, es, S_FATAL, "NetBSD ifconfig failed");
 
-	  /* and, hooray, we explicitely need to add a route... */
-	  add_route_connected_v6_net(tt, es);
-#else
-	  msg( M_INFO, "no IPv6 support for tun interfaces on NetBSD before 4.0 (if your system is newer, recompile openvpn)" );
-	  tt->ipv6 = false;
-#endif
-	}
-      tt->did_ifconfig = true;
+          if ( do_ipv6 )
+            {
+#ifdef NETBSD_MULTI_AF
+              argv_printf (&argv,
+                    "%s %s inet6 %s/%d",
+                    IFCONFIG_PATH,
+                    actual,
+                    ifconfig_ipv6_local,
+                    tt->netbits_ipv6
+                    );
+              argv_msg (M_INFO, &argv);
+              openvpn_execve_check (&argv, es, S_FATAL, "NetBSD ifconfig inet6 failed");
+          
+              /* and, hooray, we explicitely need to add a route... */
+              add_route_connected_v6_net(tt, es);
+#else     
+              msg( M_INFO, "no IPv6 support for tun interfaces on NetBSD before 4.0 (if your system is newer, recompile openvpn)" );
+              tt->ipv6 = false;
+#endif    
+            }
+          tt->did_ifconfig = true;
+        }
 
 #elif defined(TARGET_DARWIN)
       /*
        * Darwin (i.e. Mac OS X) seems to exhibit similar behaviour to OpenBSD...
        */
 
-      argv_printf (&argv,
-			"%s %s delete",
-			IFCONFIG_PATH,
-			actual);
-      argv_msg (M_INFO, &argv);
-      openvpn_execve_check (&argv, es, 0, NULL);
-      msg (M_INFO, "NOTE: Tried to delete pre-existing tun/tap instance -- No Problem if failure");
-
-
-      /* example: ifconfig tun2 10.2.0.2 10.2.0.1 mtu 1450 netmask 255.255.255.255 up */
-      if (tun)
-	argv_printf (&argv,
-			  "%s %s %s %s mtu %d netmask 255.255.255.255 up",
-			  IFCONFIG_PATH,
-			  actual,
-			  ifconfig_local,
-			  ifconfig_remote_netmask,
-			  tun_mtu
-			  );
-      else
+      if (!tt->did_ifconfig)
         {
-          if (tt->topology == TOP_SUBNET)
-    	    argv_printf (&argv,
-			      "%s %s %s %s netmask %s mtu %d up",
-			      IFCONFIG_PATH,
-			      actual,
-			      ifconfig_local,
-			      ifconfig_local,
-			      ifconfig_remote_netmask,
-			      tun_mtu
-			      );
-	  else
-    	    argv_printf (&argv,
-			      "%s %s %s netmask %s mtu %d up",
-			      IFCONFIG_PATH,
-			      actual,
-			      ifconfig_local,
-			      ifconfig_remote_netmask,
-			      tun_mtu
-			      );
-	}
+          argv_printf (&argv,
+                "%s %s delete",
+                IFCONFIG_PATH,
+                actual);
+          argv_msg (M_INFO, &argv);
+          openvpn_execve_check (&argv, es, 0, NULL);
+          msg (M_INFO, "NOTE: Tried to delete pre-existing tun/tap instance -- No Problem if failure");
+        }
+
+      argv_printf (&argv,
+              "%s %s mtu %d",
+              IFCONFIG_PATH,
+              actual,
+              tun_mtu
+              );
 
       argv_msg (M_INFO, &argv);
       openvpn_execve_check (&argv, es, S_FATAL, "Mac OS X ifconfig failed");
-      tt->did_ifconfig = true;
 
-      /* Add a network route for the local tun interface */
-      if (!tun && tt->topology == TOP_SUBNET)
-	{
-	  struct route_ipv4 r;
-	  CLEAR (r);
-	  r.flags = RT_DEFINED;
-	  r.network = tt->local & tt->remote_netmask;
-	  r.netmask = tt->remote_netmask;
-	  r.gateway = tt->local;
-	  add_route (&r, tt, 0, NULL, es);
-	}
+      /* example: ifconfig tun2 10.2.0.2 10.2.0.1 mtu 1450 netmask 255.255.255.255 up */
+      if (!tt->did_ifconfig)
+        {
+          if (tun)
+            argv_printf (&argv,
+                  "%s %s %s %s netmask 255.255.255.255 up",
+                  IFCONFIG_PATH,
+                  actual,
+                  ifconfig_local,
+                  ifconfig_remote_netmask
+                  );
+          else
+            {
+              if (tt->topology == TOP_SUBNET)
+                argv_printf (&argv,
+                      "%s %s %s %s netmask %s up",
+                      IFCONFIG_PATH,
+                      actual,
+                      ifconfig_local,
+                      ifconfig_local,
+                      ifconfig_remote_netmask
+                      );
+              else
+                argv_printf (&argv,
+                      "%s %s %s netmask %s up",
+                      IFCONFIG_PATH,
+                      actual,
+                      ifconfig_local,
+                      ifconfig_remote_netmask
+                      );
+            }
 
-      if ( do_ipv6 )
-	{
-          argv_printf (&argv,
-                              "%s %s inet6 %s/%d",
-                              IFCONFIG_PATH,
-                              actual,
-                              ifconfig_ipv6_local,
-                              tt->netbits_ipv6
-                              );
-	  argv_msg (M_INFO, &argv);
-	  openvpn_execve_check (&argv, es, S_FATAL, "MacOS X ifconfig inet6 failed");
+          argv_msg (M_INFO, &argv);
+          openvpn_execve_check (&argv, es, S_FATAL, "Mac OS X ifconfig failed");
 
-	  /* and, hooray, we explicitely need to add a route... */
-	  add_route_connected_v6_net(tt, es);
-	}
+          /* Add a network route for the local tun interface */
+          if (!tun && tt->topology == TOP_SUBNET)
+            {
+              struct route_ipv4 r;
+              CLEAR (r);
+              r.flags = RT_DEFINED;
+              r.network = tt->local & tt->remote_netmask;
+              r.netmask = tt->remote_netmask;
+              r.gateway = tt->local;
+              add_route (&r, tt, 0, NULL, es);
+            }
+
+          if ( do_ipv6 )
+            {
+              argv_printf (&argv,
+                                      "%s %s inet6 %s/%d",
+                                      IFCONFIG_PATH,
+                                      actual,
+                                      ifconfig_ipv6_local,
+                                      tt->netbits_ipv6
+                                      );
+              argv_msg (M_INFO, &argv);
+              openvpn_execve_check (&argv, es, S_FATAL, "MacOS X ifconfig inet6 failed");
+
+              /* and, hooray, we explicitely need to add a route... */
+              add_route_connected_v6_net(tt, es);
+            }
+          tt->did_ifconfig = true;
+        }
 
 #elif defined(TARGET_FREEBSD)||defined(TARGET_DRAGONFLY)
 
       in_addr_t remote_end;		/* for "virtual" subnet topology */
 
-      /* example: ifconfig tun2 10.2.0.2 10.2.0.1 mtu 1450 netmask 255.255.255.255 up */
-      if (tun)
-	argv_printf (&argv,
-			  "%s %s %s %s mtu %d netmask 255.255.255.255 up",
-			  IFCONFIG_PATH,
-			  actual,
-			  ifconfig_local,
-			  ifconfig_remote_netmask,
-			  tun_mtu
-			  );
-      else if ( tt->topology == TOP_SUBNET )
-	{
-	    remote_end = create_arbitrary_remote( tt );
-	    argv_printf (&argv,
-			  "%s %s %s %s mtu %d netmask %s up",
-			  IFCONFIG_PATH,
-			  actual,
-			  ifconfig_local,
-			  print_in_addr_t (remote_end, 0, &gc),
-			  tun_mtu,
-			  ifconfig_remote_netmask
-			  );
-	}
-      else
-	argv_printf (&argv,
-		      "%s %s %s netmask %s mtu %d up",
-                              IFCONFIG_PATH,
-                              actual,
-                              ifconfig_local,
-                              ifconfig_remote_netmask,
-                              tun_mtu
-                              );
-
+      argv_printf (&argv,
+              "%s %s mtu %d",
+              IFCONFIG_PATH,
+              actual,
+              tun_mtu
+              );
       argv_msg (M_INFO, &argv);
       openvpn_execve_check (&argv, es, S_FATAL, "FreeBSD ifconfig failed");
-      tt->did_ifconfig = true;
 
-	/* Add a network route for the local tun interface */
-      if (!tun && tt->topology == TOP_SUBNET)
+      if (!tt->did_ifconfig)
         {
-          struct route_ipv4 r;
-          CLEAR (r);
-          r.flags = RT_DEFINED;
-          r.network = tt->local & tt->remote_netmask;
-          r.netmask = tt->remote_netmask;
-          r.gateway = remote_end;
-          add_route (&r, tt, 0, NULL, es);
+          /* example: ifconfig tun2 10.2.0.2 10.2.0.1 mtu 1450 netmask 255.255.255.255 up */
+          if (tun)
+            argv_printf (&argv,
+                  "%s %s %s %s netmask 255.255.255.255 up",
+                  IFCONFIG_PATH,
+                  actual,
+                  ifconfig_local,
+                  ifconfig_remote_netmask
+                  );
+          else if ( tt->topology == TOP_SUBNET )
+            {
+                remote_end = create_arbitrary_remote( tt );
+                argv_printf (&argv,
+                      "%s %s %s %s netmask %s up",
+                      IFCONFIG_PATH,
+                      actual,
+                      ifconfig_local,
+                      print_in_addr_t (remote_end, 0, &gc),
+                      ifconfig_remote_netmask
+                      );
+            }
+          else
+            argv_printf (&argv,
+                  "%s %s %s netmask %s up",
+                                  IFCONFIG_PATH,
+                                  actual,
+                                  ifconfig_local,
+                                  ifconfig_remote_netmask
+                                  );
+
+          argv_msg (M_INFO, &argv);
+          openvpn_execve_check (&argv, es, S_FATAL, "FreeBSD ifconfig failed");
+
+          /* Add a network route for the local tun interface */
+          if (!tun && tt->topology == TOP_SUBNET)
+            {
+              struct route_ipv4 r;
+              CLEAR (r);
+              r.flags = RT_DEFINED;
+              r.network = tt->local & tt->remote_netmask;
+              r.netmask = tt->remote_netmask;
+              r.gateway = remote_end;
+              add_route (&r, tt, 0, NULL, es);
+            }
+
+          if ( do_ipv6 )
+            {
+              argv_printf (&argv,
+                                      "%s %s inet6 %s/%d",
+                                      IFCONFIG_PATH,
+                                      actual,
+                                      ifconfig_ipv6_local,
+                                      tt->netbits_ipv6
+                                      );
+              argv_msg (M_INFO, &argv);
+              openvpn_execve_check (&argv, es, S_FATAL, "FreeBSD ifconfig inet6 failed");
+            }
+          tt->did_ifconfig = true;
         }
 
-      if ( do_ipv6 )
-	{
-          argv_printf (&argv,
-                              "%s %s inet6 %s/%d",
-                              IFCONFIG_PATH,
-                              actual,
-                              ifconfig_ipv6_local,
-                              tt->netbits_ipv6
-                              );
-	  argv_msg (M_INFO, &argv);
-	  openvpn_execve_check (&argv, es, S_FATAL, "FreeBSD ifconfig inet6 failed");
-	}
-
 #elif defined (WIN32)
-      {
-	/*
-	 * Make sure that both ifconfig addresses are part of the
-	 * same .252 subnet.
-	 */
-	if (tun)
-	  {
-	    verify_255_255_255_252 (tt->local, tt->remote_netmask);
-	    tt->adapter_netmask = ~3;
-	  }
-	else
-	  {
-	    tt->adapter_netmask = tt->remote_netmask;
-	  }
+      if (!tt->did_ifconfig)
+        {
+          /*
+           * Make sure that both ifconfig addresses are part of the
+           * same .252 subnet.
+           */
+          if (tun)
+            {
+              verify_255_255_255_252 (tt->local, tt->remote_netmask);
+              tt->adapter_netmask = ~3;
+            }
+          else
+            {
+              tt->adapter_netmask = tt->remote_netmask;
+            }
 
-	switch (tt->options.ip_win32_type)
-	  {
-	  case IPW32_SET_MANUAL:
-	    msg (M_INFO, "******** NOTE:  Please manually set the IP/netmask of '%s' to %s/%s (if it is not already set)",
-		 actual,
-		 ifconfig_local,
-		 print_in_addr_t (tt->adapter_netmask, 0, &gc));
-	    break;
-	  case IPW32_SET_NETSH:
-	    if (!strcmp (actual, "NULL"))
-	      msg (M_FATAL, "Error: When using --ip-win32 netsh, if you have more than one TAP-Windows adapter, you must also specify --dev-node");
+          switch (tt->options.ip_win32_type)
+            {
+              case IPW32_SET_MANUAL:
+                msg (M_INFO, "******** NOTE:  Please manually set the IP/netmask of '%s' to %s/%s (if it is not already set)",
+                 actual,
+                 ifconfig_local,
+                 print_in_addr_t (tt->adapter_netmask, 0, &gc));
+                break;
+              case IPW32_SET_NETSH:
+                if (!strcmp (actual, "NULL"))
+                  msg (M_FATAL, "Error: When using --ip-win32 netsh, if you have more than one TAP-Windows adapter, you must also specify --dev-node");
+  
+                netsh_ifconfig (&tt->options,
+                        actual,
+                        tt->local,
+                        tt->adapter_netmask,
+                        NI_IP_NETMASK|NI_OPTIONS);
+  
+                break;
+            }
 
-	    netsh_ifconfig (&tt->options,
-			    actual,
-			    tt->local,
-			    tt->adapter_netmask,
-			    NI_IP_NETMASK|NI_OPTIONS);
-
-	    break;
-	  }
-	tt->did_ifconfig = true;
-      }
-
-    /* IPv6 always uses "netsh" interface */
-    if ( do_ipv6 )
-      {
-	char * saved_actual;
-	char iface[64];
-	DWORD idx;
-
-	if (!strcmp (actual, "NULL"))
-	  msg (M_FATAL, "Error: When using --tun-ipv6, if you have more than one TAP-Windows adapter, you must also specify --dev-node");
-
-	idx = get_adapter_index_flexible(actual);
-	openvpn_snprintf(iface, sizeof(iface), "interface=%lu", idx);
-
-	/* example: netsh interface ipv6 set address interface=42 2001:608:8003::d store=active */
-	argv_printf (&argv,
-		     "%s%sc interface ipv6 set address %s %s store=active",
-		     get_win_sys_path(),
-		     NETSH_PATH_SUFFIX,
-		     win32_version_info() == WIN_XP ? actual : iface,
-		     ifconfig_ipv6_local);
-	netsh_command (&argv, 4, M_FATAL);
-
-	/* explicit route needed */
-	/* on windows, OpenVPN does ifconfig first, open_tun later, so
-	 * tt->actual_name might not yet be initialized, but routing code
-	 * needs to know interface name - point to "actual", restore later
-	 */
-	saved_actual = tt->actual_name;
-	tt->actual_name = (char*) actual;
-	/* we use adapter_index in add_route_ipv6 */
-	tt->adapter_index = idx;
-	add_route_connected_v6_net(tt, es);
-	tt->actual_name = saved_actual;
-      }
+          /* IPv6 always uses "netsh" interface */
+          if ( do_ipv6 )
+            {
+              char * saved_actual;
+              char iface[64];
+              DWORD idx;
+              
+              if (!strcmp (actual, "NULL"))
+                  msg (M_FATAL, "Error: When using --tun-ipv6, if you have more than one TAP-Windows adapter, you must also specify --dev-node");
+              
+              idx = get_adapter_index_flexible(actual);
+              openvpn_snprintf(iface, sizeof(iface), "interface=%lu", idx);
+              
+              /* example: netsh interface ipv6 set address interface=42 2001:608:8003::d store=active */
+              argv_printf (&argv,
+                      "%s%sc interface ipv6 set address %s %s store=active",
+                      get_win_sys_path(),
+                      NETSH_PATH_SUFFIX,
+                      win32_version_info() == WIN_XP ? actual : iface,
+                      ifconfig_ipv6_local);
+              netsh_command (&argv, 4, M_FATAL);
+              
+              /* explicit route needed */
+              /* on windows, OpenVPN does ifconfig first, open_tun later, so
+              * tt->actual_name might not yet be initialized, but routing code
+              * needs to know interface name - point to "actual", restore later
+              */
+              saved_actual = tt->actual_name;
+              tt->actual_name = (char*) actual;
+              /* we use adapter_index in add_route_ipv6 */
+              tt->adapter_index = idx;
+              add_route_connected_v6_net(tt, es);
+              tt->actual_name = saved_actual;
+            }
+          tt->did_ifconfig = true;
+        }
 #else
       msg (M_FATAL, "Sorry, but I don't know how to do 'ifconfig' commands on this operating system.  You should ifconfig your TUN/TAP device manually or use an --up script.");
 #endif

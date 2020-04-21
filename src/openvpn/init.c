@@ -1458,6 +1458,10 @@ do_open_tun (struct context *c)
 
   if (!c->c1.tuntap)
     {
+      uint16_t tun_mtu = (c->mode != CM_P2P || c->options.ce.tun_mtu_defined) ?
+              c->options.ce.tun_mtu :
+              frame_get_data_comp_payload_room(c->c2.frame);
+              
       /* initialize (but do not open) tun/tap object */
       do_init_tun (c);
 
@@ -1480,7 +1484,7 @@ do_open_tun (struct context *c)
 						c->options.dev_type,
 						c->options.dev_node,
 						&gc);
-	  do_ifconfig (c->c1.tuntap, guess, c->options.ce.tun_mtu, c->c2.es);
+	  do_ifconfig (c->c1.tuntap, guess, tun_mtu, c->c2.es);
 	}
 
       /* open the tun device */
@@ -1488,7 +1492,7 @@ do_open_tun (struct context *c)
 		c->c1.tuntap);
 
       /* Allocate tun/data buffers */
-      init_tun_buffers (c->c2.frame, &c->c1.tuntap->buffers);
+      init_tun_buffers (c->c2.frame, &c->c1.tuntap->buffers, tun_mtu);
 
 
       /* set the hardware address */
@@ -1500,7 +1504,7 @@ do_open_tun (struct context *c)
 	  && ifconfig_order () == IFCONFIG_AFTER_TUN_OPEN)
 	{
 	  do_ifconfig (c->c1.tuntap, c->c1.tuntap->actual_name, 
-                   c->options.ce.tun_mtu, c->c2.es);
+                   tun_mtu, c->c2.es);
 	}
 
       /* run the up script */
@@ -1514,7 +1518,8 @@ do_open_tun (struct context *c)
 		   c->c1.tuntap->adapter_index,
 #endif
 		   dev_type_string (c->options.dev, c->options.dev_type),
-		   c->options.ce.tun_mtu,
+                   c->options.ce.tun_mtu_defined ? 
+                     print_int (c->options.ce.tun_mtu, &gc) : NULL,
 		   print_in_addr_t (c->c1.tuntap->local, IA_EMPTY_IF_UNDEF, &gc),
 		   print_in_addr_t (c->c1.tuntap->remote_netmask, IA_EMPTY_IF_UNDEF, &gc),
 		   "init",
@@ -1569,7 +1574,8 @@ do_open_tun (struct context *c)
 		     c->c1.tuntap->adapter_index,
 #endif
 		     dev_type_string (c->options.dev, c->options.dev_type),
-		     c->options.ce.tun_mtu,
+                     c->options.ce.tun_mtu_defined ? 
+                       print_int (c->options.ce.tun_mtu, &gc) : NULL,
 		     print_in_addr_t (c->c1.tuntap->local, IA_EMPTY_IF_UNDEF, &gc),
 		     print_in_addr_t (c->c1.tuntap->remote_netmask, IA_EMPTY_IF_UNDEF, &gc),
 		     "restart",
@@ -1588,6 +1594,46 @@ do_open_tun (struct context *c)
     }
   gc_free (&gc);
   return ret;
+}
+
+/*
+ * Reliable callback to update TUN mtu and buffer sizes.
+ */
+void
+reliable_update_mtu(struct send_reliable *rel, struct frame *frame, size_t mtu)
+{
+    frame_set_mtu (frame, mtu);
+    reliable_realloc(rel, frame_get_link_bufsize (frame));
+    /* Other buffers needing resize:
+     * aux_buf
+     * encrypt_buf
+     * decrypt_buf
+     * frame_master.outgoing
+     * frame_master.outgoing_return
+     */
+    frame_print (frame, D_MTU_INFO, "Updated PMTU:");
+    struct context *c = rel->cb_arg;
+    /* Multi-server buffers/tun-mtu are not updated. If they were, it would be
+     * to the max mtu of all clients.
+     */
+    if (c && c->mode == CM_P2P)
+      {
+        if (c->c1.tuntap)
+          {
+            do_ifconfig (c->c1.tuntap, c->c1.tuntap->actual_name, 
+                    frame_get_data_comp_payload_room(frame), c->c2.es);
+
+            /* Reallocate tun/data buffers */
+            realloc_tun_buffers (frame, &c->c1.tuntap->buffers);
+          }
+#if defined(ENABLE_FRAGMENT)
+        if (c->options.ce.fragment)
+          {
+            fragment_frame_init (c->c2.fragment, frame);
+          }
+#endif
+
+      }
 }
 
 /*
@@ -1650,7 +1696,8 @@ do_close_tun (struct context *c, bool force)
                            adapter_index,
 #endif
                            NULL,
-                           c->options.ce.tun_mtu,
+                           c->options.ce.tun_mtu_defined ? 
+                             print_int (c->options.ce.tun_mtu, &gc) : NULL,
                            print_in_addr_t (local, IA_EMPTY_IF_UNDEF, &gc),
                            print_in_addr_t (remote_netmask, IA_EMPTY_IF_UNDEF, &gc),
                            "init",
@@ -1679,7 +1726,8 @@ do_close_tun (struct context *c, bool force)
 		       adapter_index,
 #endif
 		       NULL,
-		       c->options.ce.tun_mtu,
+                       c->options.ce.tun_mtu_defined ? 
+                         print_int (c->options.ce.tun_mtu, &gc) : NULL,
 		       print_in_addr_t (local, IA_EMPTY_IF_UNDEF, &gc),
 		       print_in_addr_t (remote_netmask, IA_EMPTY_IF_UNDEF, &gc),
 		       "init",
@@ -1714,7 +1762,8 @@ do_close_tun (struct context *c, bool force)
 			 adapter_index,
 #endif
 			 NULL,
-			 c->options.ce.tun_mtu,
+                         c->options.ce.tun_mtu_defined ? 
+                           print_int (c->options.ce.tun_mtu, &gc) : NULL,
 			 print_in_addr_t (local, IA_EMPTY_IF_UNDEF, &gc),
 			 print_in_addr_t (remote_netmask, IA_EMPTY_IF_UNDEF, &gc),
 			 "restart",
@@ -2371,6 +2420,7 @@ do_init_finalize_tls_frame (struct context *c)
   if (c->c2.tls_multi)
     {
       tls_multi_init_finalize (c->c2.tls_multi);
+      reliable_set_cb_arg(c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable, c);
     }
 }
 
@@ -2620,22 +2670,44 @@ do_init_frame_tls (struct context *c)
 #endif
 
 void
-init_tun_buffers (const struct frame *frame, struct tun_buffers *b)
+init_tun_buffers (const struct frame *frame, struct tun_buffers *b, int tun_mtu)
 {
   /* FIXME: These need to resizeable, new size auto-detected on read()
    */
-  b->read_tun_buf = alloc_buf (TUN_RECV_BUFSIZE_STARTUP + frame_get_data_comp_headroom(frame));
+  b->read_tun_buf = alloc_buf (tun_mtu + TUN_MSDU_GUARD + frame_get_data_comp_headroom(frame));
 
 #ifdef ENABLE_CRYPTO
   /* FIXME: This needs to be grown when PMTU is discovered,
    * and also when link receives a larger datagram than LINK_RECV_BUFSIZE_STARTUP
    * then also the link
    */
-  b->encrypt_buf = alloc_buf (ENCRYPTION_BUFSIZE (frame, TUN_MTU_DEFAULT));
+  b->encrypt_buf = alloc_buf (ENCRYPTION_BUFSIZE (frame, tun_mtu));
 #endif
 
 #ifdef ENABLE_LZO
-  b->lzo_compress_buf = alloc_buf (LZO_COMPRESSION_BUFSIZE(frame, BCAP(&b->read_tun_buf)));
+  b->lzo_compress_buf = alloc_buf (LZO_COMPRESSION_BUFSIZE(frame, tun_mtu));
+#endif
+}
+
+void
+realloc_tun_buffers (const struct frame *frame, struct tun_buffers *b)
+{
+  /* FIXME: These need to resizeable, new size auto-detected on read()
+   */
+  realloc_buf (&b->read_tun_buf, frame_get_data_comp_payload_room(frame) +
+                                 frame_get_data_comp_headroom(frame) +
+                                 TUN_MSDU_GUARD);
+
+#ifdef ENABLE_CRYPTO
+  /* FIXME: This needs to be grown when PMTU is discovered,
+   * and also when link receives a larger datagram than LINK_RECV_BUFSIZE_STARTUP
+   * then also the link
+   */
+  realloc_buf (&b->encrypt_buf, ENCRYPTION_BUFSIZE (frame, frame_get_data_comp_payload_room(frame)));
+#endif
+
+#ifdef ENABLE_LZO
+  realloc_buf (&b->lzo_compress_buf, LZO_COMPRESSION_BUFSIZE(frame, frame_get_data_comp_payload_room(frame)));
 #endif
 }
 

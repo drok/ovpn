@@ -130,6 +130,10 @@ struct send_reliable
    * Path MTU discovery should not need to be redone when keys get renegotiated.
    */
   struct plpmtud pmtud_state;
+  
+  /* callback args
+   */
+  void *cb_arg;
 };
 
 struct rec_reliable
@@ -575,6 +579,11 @@ reliable_set_timeout (struct send_reliable *rel, interval_t timeout)
 const char *reliable_ack_print (struct buffer *buf, bool verbose, struct gc_arena *gc);
 
 void reliable_ack_debug_print (const struct reliable_ack *ack, char *desc);
+
+/* Set callback argument
+ * 
+ */
+void reliable_set_cb_arg(struct send_reliable *rel, void *arg);
 
 /** @} name Miscellaneous functions */
 
