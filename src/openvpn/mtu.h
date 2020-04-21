@@ -78,6 +78,16 @@
 #define TUN_MTU_DEFAULT    1500
 #endif
 
+#ifndef IP_MIN_MTU
+/* TODO: Should this be net.ipv4.route.min_pmtu on linux ? */
+#define IP_MIN_MTU 576
+#endif /* IP_MIN_MTU */
+
+#ifndef IPV6_MIN_MTU
+/* TODO: Should this be net.ipv6.conf.default.mtu on linux ? */
+#define IPV6_MIN_MTU 1280
+#endif /* IPV6_MIN_MTU */
+
 /* Initial Receive buffer size. The largest UDP frame is 65535 - IP - UDP
  * Since a server may receive both IPv4 and IPv6, a link receive buffer sized
  * for IPv4 is good for IPv6 also (max datagrams size on IPv6 is smaller than

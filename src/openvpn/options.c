@@ -103,6 +103,7 @@ const char title_string[] =
   " [MH]"
 #endif
   " [IPv6]"
+  " [RFC4821]"
   " built on " __DATE__
 ;
 

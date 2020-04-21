@@ -15,6 +15,7 @@
 #include "icmp.h"
 #include "proto.h"
 #include "buffer.h"
+#include "mtu.h"
 
 #pragma pack(1)
 

@@ -227,7 +227,14 @@ frame_init_link (struct frame *frame,
   frame->link.is_init = true;
 #endif
 
-  frame->link.pmtu = LINK_MTU_STARTUP;
+  if (proto_sa_family(proto) == AF_INET)
+    {
+      frame->link.pmtu = IP_MIN_MTU;
+    }
+  else
+    {
+      frame->link.pmtu = IPV6_MIN_MTU;
+    }
   frame->link.encapsulation = datagram_overhead(proto);
 
   frame_print (frame, D_MTU_INFO, "Frame Init Link:");

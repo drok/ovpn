@@ -1112,7 +1112,7 @@ reject_tun_packet (struct context *c)
   uint16_t pmtu = frame_get_data_comp_payload_room(c->c2.frame);
   struct buffer ipbuf = c->c2.buf;
   int tunnel_type = TUNNEL_TYPE (c->c1.tuntap);
-  
+
   /* TODO: Implement ICMP for TAP device */
   if (tunnel_type == DEV_TYPE_TAP)
     return false;

@@ -29,17 +29,6 @@
 #include "buffer.h" /* for struct buffer */
 #include "stdint.h" /* for uint*_t */
 
-
-#ifndef IP_MIN_MTU
-/* TODO: Should this be net.ipv4.route.min_pmtu on linux ? */
-#define IP_MIN_MTU 576
-#endif /* IP_MIN_MTU */
-
-#ifndef IPV6_MIN_MTU
-/* TODO: Should this be net.ipv6.conf.default.mtu on linux ? */
-#define IPV6_MIN_MTU 1280
-#endif /* IPV6_MIN_MTU */
-
 #ifdef __cplusplus
 extern "C" {
 #endif
