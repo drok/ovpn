@@ -1455,6 +1455,10 @@ do_open_tun (struct context *c)
 
   if (!c->c1.tuntap)
     {
+      uint16_t tun_mtu = (c->mode != CM_P2P || c->options.ce.tun_mtu_defined) ?
+              c->options.ce.tun_mtu :
+              frame_get_data_comp_payload_room(c->c2.frame);
+              
       /* initialize (but do not open) tun/tap object */
       do_init_tun (c);
 
@@ -1477,7 +1481,7 @@ do_open_tun (struct context *c)
 						c->options.dev_type,
 						c->options.dev_node,
 						&gc);
-	  do_ifconfig (c->c1.tuntap, guess, c->options.ce.tun_mtu, c->c2.es);
+	  do_ifconfig (c->c1.tuntap, guess, tun_mtu, c->c2.es);
 	}
 
       /* open the tun device */
@@ -1485,7 +1489,7 @@ do_open_tun (struct context *c)
 		c->c1.tuntap);
 
       /* Allocate tun/data buffers */
-      init_tun_buffers (c->c2.frame, &c->c1.tuntap->buffers, c->options.ce.tun_mtu);
+      init_tun_buffers (c->c2.frame, &c->c1.tuntap->buffers, tun_mtu);
 
 
       /* set the hardware address */
@@ -1497,7 +1501,7 @@ do_open_tun (struct context *c)
 	  && ifconfig_order () == IFCONFIG_AFTER_TUN_OPEN)
 	{
 	  do_ifconfig (c->c1.tuntap, c->c1.tuntap->actual_name, 
-                   c->options.ce.tun_mtu, c->c2.es);
+                   tun_mtu, c->c2.es);
 	}
 
       /* run the up script */
