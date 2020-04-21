@@ -69,7 +69,7 @@ void run_up_down (const char *command,
 		  DWORD adapter_index,
 #endif
 		  const char *dev_type,
-		  int tun_mtu,
+		  const char *tun_mtu,
 		  const char *ifconfig_local,
 		  const char* ifconfig_remote,
 		  const char *context,

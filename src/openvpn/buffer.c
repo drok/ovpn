@@ -951,6 +951,19 @@ string_replace_leading (char *str, const char match, const char replace)
     }
 }
 
+/*
+ * Convert an int a string, storing the buffer in gc_arena.
+ */
+const char *
+print_int (int n, struct gc_arena *gc)
+{
+  struct buffer out = alloc_buf_gc (64, gc);
+
+  buf_printf (&out, "%d", n);
+
+  return BSTR (&out);
+}
+
 #ifdef CHARACTER_CLASS_DEBUG
 
 #define CC_INCLUDE    (CC_PRINT)

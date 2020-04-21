@@ -270,19 +270,11 @@ reliable_ack_get_frame_extra(int n_acks)
   return ACK_SIZE(n_acks);
 }
 
-static void
-reliable_update_mtu(struct send_reliable *rel, struct frame *frame, size_t mtu)
+
+void
+reliable_set_cb_arg(struct send_reliable *rel, void *arg)
 {
-    frame_set_mtu (frame, mtu);
-    reliable_realloc(rel, frame_get_link_bufsize (frame));
-    /* Other buffers needing resize:
-     * aux_buf
-     * encrypt_buf
-     * decrypt_buf
-     * frame_master.outgoing
-     * frame_master.outgoing_return
-     */
-    frame_print (frame, D_MTU_INFO, "Updated PMTU:");
+  rel->cb_arg = arg;
 }
 
 /*
