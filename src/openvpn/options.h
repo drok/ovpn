@@ -117,7 +117,7 @@ struct connection_entry
   int link_mtu;          /* MTU of device over which tunnel packets pass via TCP/UDP */
   bool link_mtu_defined; /* true if user overriding parm with command line option */
 
-  int fragment;          /* internal fragmentation size */
+  bool enable_fragment;   /* enable internal fragmentation */
 #if !defined(FIXME) || !defined(WORKAROUND_UNRELIABLE_RELIABLE)
   /* FIXME: Remove mssfix, it should be automatic and always enabled */
   bool enable_mssfix;    /* true if --mssfix is present */

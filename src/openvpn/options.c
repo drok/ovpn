@@ -282,8 +282,7 @@ static const char usage_message[] =
   "--link-mtu n    : Take the TCP/UDP device MTU to be n and derive the tun MTU\n"
   "                  from it.\n"
 #ifdef ENABLE_FRAGMENT
-  "--fragment max  : Enable internal datagram fragmentation so that no UDP\n"
-  "                  datagrams are sent which are larger than max bytes.\n"
+  "--fragment      : Enable inter-operation with old peers that use this option.\n"
   "                  Adds 4 bytes of overhead per datagram.\n"
 #endif
 #if !defined(FIXME) || !defined(WORKAROUND_UNRELIABLE_RELIABLE)
@@ -1386,7 +1385,7 @@ show_connection_entry (const struct connection_entry *o)
   SHOW_BOOL (UNUSED_tun_mtu_extra_defined);
 
 #ifdef ENABLE_FRAGMENT
-  SHOW_INT (fragment);
+  SHOW_BOOL (enable_fragment);
 #endif
   SHOW_BOOL (enable_mssfix);
 
@@ -1970,7 +1969,7 @@ options_postprocess_verify_ce (const struct options *options, const struct conne
    */
 
 #ifdef ENABLE_FRAGMENT
-  if (!proto_is_udp(ce->proto) && ce->fragment)
+  if (!proto_is_udp(ce->proto) && ce->enable_fragment)
     msg (M_USAGE, "--fragment can only be used with --proto udp");
 #endif
 
@@ -3025,7 +3024,7 @@ options_string (const struct options *o,
 #endif
 
 #ifdef ENABLE_FRAGMENT
-  if (o->ce.fragment)
+  if (o->ce.enable_fragment)
     buf_printf (&out, ",mtu-dynamic");
 #endif
 
@@ -4950,11 +4949,11 @@ add_option (struct options *options,
       msg (msglevel, "--mtu-dynamic has been replaced by --fragment");
       goto err;
     }
-  else if (streq (p[0], "fragment") && p[1])
+  else if (streq (p[0], "fragment") )
     {
 /*      VERIFY_PERMISSION (OPT_P_MTU); */
       VERIFY_PERMISSION (OPT_P_MTU|OPT_P_CONNECTION);
-      options->ce.fragment = positive_atoi (p[1]);
+      options->ce.enable_fragment = true;
     }
 #endif
   else if (streq (p[0], "mtu-disc") && p[1])

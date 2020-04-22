@@ -1666,7 +1666,7 @@ reliable_update_mtu(struct send_reliable *rel, struct frame *frame, size_t mtu)
             realloc_tun_buffers (frame, &c->c1.tuntap->buffers);
           }
 #if defined(ENABLE_FRAGMENT)
-        if (c->options.ce.fragment)
+        if (c->options.ce.enable_fragment)
           {
             fragment_frame_init (c->c2.fragment, frame);
           }
@@ -2535,7 +2535,7 @@ do_init_frame (struct context *c)
         lzo_get_headroom(!!(c->options.lzo & LZO_SELECTED)),
 #endif
 #ifdef ENABLE_FRAGMENT
-        fragment_get_headroom(!!c->options.ce.fragment),
+        fragment_get_headroom(c->options.ce.enable_fragment),
 #endif
         c->options.ciphername_defined,
 #if 1
@@ -2831,7 +2831,7 @@ do_init_buffers (struct context *c)
 static void
 do_init_fragment (struct context *c)
 {
-  ASSERT (c->options.ce.fragment);
+  ASSERT (c->options.ce.enable_fragment);
 
   fragment_frame_init (c->c2.fragment, c->c2.frame);
 }
@@ -3593,7 +3593,7 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
 
 #ifdef ENABLE_FRAGMENT
   /* initialize internal fragmentation object */
-  if (options->ce.fragment && (c->mode == CM_P2P || child))
+  if (options->ce.enable_fragment && (c->mode == CM_P2P || child))
     c->c2.fragment = fragment_init (c->c2.frame);
 #endif
 
@@ -3617,7 +3617,7 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
 
 #ifdef ENABLE_FRAGMENT
   /* initialize internal fragmentation capability with known frame size */
-  if (options->ce.fragment && (c->mode == CM_P2P || child))
+  if (options->ce.enable_fragment && (c->mode == CM_P2P || child))
     do_init_fragment (c);
 #endif
 
