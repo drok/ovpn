@@ -2380,6 +2380,9 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
       
       /* set flag so we don't get called again */
       mi->context.c2.connection_established_flag = true;
+#if defined(NOTIFY_ROUTE_CACHE)
+      do_notify_route_cache(&mi->context);
+#endif
 
       /* increment number of current authenticated clients */
       ++m->n_clients;
