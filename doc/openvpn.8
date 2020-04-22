@@ -362,7 +362,6 @@ block:
 .B rport,
 .B socks-proxy,
 .B socks-proxy-retry,
-.B tun-mtu and
 .B tun-mtu-extra.
 
 A defaulting mechanism exists for specifying options to apply to
@@ -1245,23 +1244,34 @@ gateway.  Useful when pushing private subnets.
 .\"*********************************************************
 .TP
 .B \-\-tun\-mtu n
-Take the TUN device MTU to be
+Set TUN device MTU to
 .B n
-and derive the link MTU
-from it (default=1500).  In most cases, you will probably want to
-leave this parameter set to its default value.
+(default=automatic on clients, 1500 on servers). In most cases,
+this should not be set. It is useful for servers running on
+gigabit networks, where a 9000-byte TUN MTU may be desireable.
+
+Clients without this setting will automatically update their
+TUN mtu when network conditions change (ie, when a new Path MTU
+is discovered).
+
+Servers without this settings default to a 1500-byte MTU.
+
+Both clients and servers respond with "Needs fragmentation and
+DF is set" (IPv4) or "Packet Too Big" (IPv6) ICMP messages when
+appropriate, so connecting applications can perform Path MTU
+discovery of the tunnel.
 
 The MTU (Maximum Transmission Units) is
 the maximum datagram size in bytes that can be sent unfragmented
 over a particular network path.  OpenVPN requires that packets
 on the control or data channels be sent unfragmented.
 
-MTU problems often manifest themselves as connections which
-hang during periods of active usage.
+If the MTU is set larger than the underlying network is capable of,
+fragmentation will occur. Leaving the TUN MTU to automatic (ie, unset)
+will avoid all avoidable fragmentation. Necessary fragmentation, such
+as for datagrams between 1500-64k will be done by the host O/S at the
+IP level.
 
-It's best to use the
-.B \-\-fragment
-option to deal with MTU sizing issues.
 .\"*********************************************************
 .TP
 .B \-\-tun\-mtu\-extra n
@@ -3426,7 +3436,7 @@ Clients that connect with options that are incompatible
 with those of the server will be disconnected.
 
 Options that will be compared for compatibility include
-dev-type, tun-mtu, proto, tun-ipv6, ifconfig,
+dev-type, proto, tun-ipv6, ifconfig,
 comp-lzo, fragment, keydir, cipher, auth, keysize, secret,
 no-replay, no-iv, tls-auth, key-method, tls-server, and tls-client.
 
