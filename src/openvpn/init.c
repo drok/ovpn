@@ -1086,37 +1086,37 @@ do_init_timers (struct context *c, bool deferred)
 {
   reset_coarse_timers (c);
 
-  /* initialize inactivity timeout */
-  if (c->options.inactivity_timeout)
-    {
-      event_timeout_init (&c->c2.inactivity_interval, c->options.inactivity_timeout, now);
-        if (deferred)
-          event_timeout_trigger (&c->c2.inactivity_interval, &c->c2.timeval, ETT_DEFAULT);
-    }
-
-  /* initialize pings */
-
-  if (c->options.ping_send_timeout)
-    {
-      event_timeout_init (&c->c2.ping_send_interval, c->options.ping_send_timeout, 0);
-      if (deferred)
-        event_timeout_trigger (&c->c2.ping_send_interval, &c->c2.timeval, ETT_DEFAULT);
-    }
-
-  if (c->options.ping_rec_timeout)
-    {
-      event_timeout_init (&c->c2.ping_rec_interval, c->options.ping_rec_timeout, now);
-        if (deferred)
-          event_timeout_trigger (&c->c2.ping_rec_interval, &c->c2.timeval, ETT_DEFAULT);
-    }
-
 #if P2MP
   if (c->options.server_poll_timeout)
     event_timeout_init (&c->c2.server_poll_interval, c->options.server_poll_timeout, now);
 #endif
 
-  if (!deferred)
+  if (deferred)
     {
+      /* initialize inactivity timeout */
+      if (c->options.inactivity_timeout)
+        {
+          event_timeout_init (&c->c2.inactivity_interval, c->options.inactivity_timeout, now);
+            if (deferred)
+              event_timeout_trigger (&c->c2.inactivity_interval, &c->c2.timeval, ETT_DEFAULT);
+        }
+
+      /* initialize pings */
+
+      if (c->options.ping_send_timeout)
+        {
+          event_timeout_init (&c->c2.ping_send_interval, c->options.ping_send_timeout, 0);
+          if (deferred)
+            event_timeout_trigger (&c->c2.ping_send_interval, &c->c2.timeval, ETT_DEFAULT);
+        }
+
+      if (c->options.ping_rec_timeout)
+        {
+          event_timeout_init (&c->c2.ping_rec_interval, c->options.ping_rec_timeout, now);
+            if (deferred)
+              event_timeout_trigger (&c->c2.ping_rec_interval, &c->c2.timeval, ETT_DEFAULT);
+        }
+
       /* initialize connection establishment timer */
 
 #ifdef ENABLE_OCC
@@ -1136,7 +1136,9 @@ do_init_timers (struct context *c, bool deferred)
       if (c->options.packet_id_file)
 	event_timeout_init (&c->c2.packet_id_persist_interval, 60, now);
 #endif
-
+    }
+  else
+    {
       c->c2.timeval.tv_sec = BIG_TIMEOUT;
       c->c2.timeval.tv_usec = 0;
     }
@@ -1826,9 +1828,9 @@ do_deferred_options (struct context *c, const unsigned int found)
       init_verb_mute (c, IVM_LEVEL_1|IVM_LEVEL_2);
       msg (D_PUSH, "OPTIONS IMPORT: --verb and/or --mute level changed");
     }
+  do_init_timers (c, true);
   if (found & OPT_P_TIMER)
     {
-      do_init_timers (c, true);
       msg (D_PUSH, "OPTIONS IMPORT: timers and/or timeouts modified");
     }
 
