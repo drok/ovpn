@@ -3298,7 +3298,10 @@ multi_pmtud_all(struct multi_context *m)
                 plpmtud_start (pmtud_state);
                 tls_schedule_poll (c->c2.tls_multi);
                 
-                event_timeout_init(&c->c2.tls_wakeup, 0, now);
+                event_timeout_init (&c->c2.tls_wakeup, 0, now);
+                event_timeout_trigger (&c->c2.tls_wakeup, &c->c2.timeval, ETT_DEFAULT);
+                c->c2.timeval.tv_usec = 50000;
+
                 multi_schedule_context_wakeup(m, mi);
               }
             clear_prefix();
