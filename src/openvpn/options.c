@@ -299,7 +299,7 @@ static const char usage_message[] =
   "--mlock         : Disable Paging -- ensures key material and tunnel\n"
   "                  data will never be written to disk.\n"
   "--up cmd        : Run command cmd after successful tun device open.\n"
-  "                  Execute as: cmd tun/tap-dev tun-mtu link-mtu \\\n"
+  "                  Execute as: cmd tun/tap-dev tun-mtu \"\" \\\n"
   "                              ifconfig-local-ip ifconfig-remote-ip\n"
   "                  (pre --user or --group UID/GID change)\n"
   "--up-delay      : Delay tun/tap open and possible --up script execution\n"
@@ -779,7 +779,6 @@ init_options (struct options *o, const bool init_gc)
   o->status_file_version = 1;
   o->ce.bind_local = true;
   o->ce.tun_mtu = TUN_MTU_DEFAULT;
-  o->ce.link_mtu = LINK_MTU_DEFAULT;
   o->ce.enable_mssfix = true;
   o->route_delay_window = 30;
   o->max_routes = MAX_ROUTES_DEFAULT;
@@ -1376,8 +1375,6 @@ show_connection_entry (const struct connection_entry *o)
 #endif
   SHOW_INT (tun_mtu);
   SHOW_BOOL (tun_mtu_defined);
-  SHOW_INT (link_mtu);
-  SHOW_BOOL (link_mtu_defined);
   SHOW_INT (UNUSED_tun_mtu_extra);
   SHOW_BOOL (UNUSED_tun_mtu_extra_defined);
 
@@ -4918,12 +4915,6 @@ add_option (struct options *options,
 	  msg (msglevel, "--remap-usr1 parm must be 'SIGHUP' or 'SIGTERM'");
 	  goto err;
 	}
-    }
-  else if ((streq (p[0], "link-mtu") || streq (p[0], "udp-mtu")) && p[1])
-    {
-      VERIFY_PERMISSION (OPT_P_MTU|OPT_P_CONNECTION);
-      options->ce.link_mtu = positive_atoi (p[1]);
-      options->ce.link_mtu_defined = true;
     }
   else if (streq (p[0], "tun-mtu") && p[1])
     {

@@ -62,11 +62,6 @@
 #define TUN_MTU_MIN        100
 #endif
 
-/*
- * Default MTU of network over which tunnel data will pass by TCP/UDP.
- */
-#define LINK_MTU_DEFAULT   1500
-
 /* Link MTU to initialize with, pre PMTU discovery.
  */
 #define LINK_MTU_STARTUP   250
