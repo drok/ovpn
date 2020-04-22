@@ -105,13 +105,13 @@ fragment_init (struct frame *frame)
   return ret;
 }
 
-size_t
+uint16_t
 fragment_get_headroom(bool config)
 {
   return config ? sizeof(fragment_header_type) : 0;
 }
 
-size_t
+uint16_t
 fragment_get_overhead(bool config, size_t datalen)
 {
   (void) sizeof(datalen);
@@ -157,7 +157,6 @@ fragment_incoming (struct context *c)
    */
   struct fragment_master *f = c->c2.fragment;
   struct buffer *buf = &c->c2.buf;
-  const struct frame* frame = &c->c2.frame_fragment;
   const char *errmsg = NULL;
   fragment_header_type flags = 0;
   int frag_type = 0;

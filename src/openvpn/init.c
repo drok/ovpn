@@ -29,7 +29,6 @@
 #endif
 
 #include "syshead.h"
-#include "quirks.h"
 
 #include "win32.h"
 #include "init.h"
@@ -53,13 +52,6 @@
 #include "occ-inline.h"
 
 static struct context *static_context; /* GLOBAL */
-
-/*
- * Crypto initialization flags
- */
-#define CF_LOAD_PERSISTED_PACKET_ID (1<<0)
-#define CF_INIT_TLS_MULTI           (1<<1)
-#define CF_INIT_TLS_AUTH_STANDALONE (1<<2)
 
 static void do_init_first_time (struct context *c);
 
@@ -608,7 +600,7 @@ init_static (void)
   }
 #endif
 
-  update_time ();
+  time_init ();
   srand (now); /* pseudorandom data used to fill MTU probe packets */
 
 #ifdef ENABLE_CRYPTO
@@ -1119,13 +1111,40 @@ do_init_timers (struct context *c, bool deferred)
         }
 
       /* initialize connection establishment timer */
+      dmsg(D_MTU_DEBUG, "PMTUD: Starting PMTUD timer --------------------");
+      time_t pmtud_start_time;
+#if 0
+#if defined (UNRELIABLE_RELIABLE_V2)
+
+      WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+        {
+          /* Start the first Path discovery right after connection.
+           * It needs max_recv_size_local to be primed to something reasonable. The
+           * authentication and key exchange will do just that. As time goes on,
+           * max_recv_size_local will get closer to the actual remote's buffer size,
+           * and PMTUD will be more accurate.
+           * If the peer is not affected by the UNRELIABLE_RELIABLE layer, discovery
+           * starts after the initial HARD_RESET, and will repeat every
+           * PMTUD_INTERVAL.
+           */
+          pmtud_start_time = 0;
+//        check_pmtud (c);
+        }
+      else
+#endif
+#endif
+        {
+          pmtud_start_time = now;
+        }
+
+      /* Initialize Path MTU Discovery timer */
+      event_timeout_init (&c->c2.pmtud_interval, PMTUD_INTERVAL, pmtud_start_time);
 
 #ifdef ENABLE_OCC
       /* initialize occ timers */
 
       if (c->options.occ
-	  && !TLS_MODE (c)
-	  && c->c2.options_string_local && c->c2.options_string_remote)
+	  && !TLS_MODE (c))
 	event_timeout_init (&c->c2.occ_interval, OCC_INTERVAL_SECONDS, now);
 
       if (c->options.mtu_test)
@@ -1418,7 +1437,7 @@ do_init_tun (struct context *c)
   c->c1.tuntap->ipv6 = c->options.tun_ipv6;
 
   init_tun_post (c->c1.tuntap,
-		 &c->c2.frame,
+		 c->c2.frame,
 		 &c->options.tuntap_options);
 
   c->c1.tuntap_owned = true;
@@ -1467,6 +1486,10 @@ do_open_tun (struct context *c)
       /* open the tun device */
       open_tun (c->options.dev, c->options.dev_type, c->options.dev_node,
 		c->c1.tuntap);
+
+      /* Allocate tun/data buffers */
+      init_tun_buffers (c->c2.frame, &c->c1.tuntap->buffers);
+
 
       /* set the hardware address */
       if (c->options.lladdr)
@@ -1574,6 +1597,9 @@ do_open_tun (struct context *c)
 static void
 do_close_tun_simple (struct context *c)
 {
+  /* Free tun/data buffers */
+  free_tun_buffers (&c->c1.tuntap->buffers);
+
   msg (D_CLOSE, "Closing TUN/TAP interface");
   close_tun (c->c1.tuntap);
   c->c1.tuntap = NULL;
@@ -1897,10 +1923,12 @@ do_deferred_options (struct context *c, const unsigned int found)
       msg (D_PUSH, "OPTIONS IMPORT: peer-id set");
       c->c2.tls_multi->use_peer_id = true;
       c->c2.tls_multi->peer_id = c->options.peer_id;
-      frame_init_pulled_opts(&c->c2.frame, c->c2.tls_multi->use_peer_id);
     }
+  frame_init_pulled_opts(&c->c2.tls_multi->opt.frame, c->c2.tls_multi->use_peer_id);
 #endif
 #endif
+
+  init_socket_data_buffers (c->c2.frame, &c->c2.link_socket->buffers.data);
 }
 
 /*
@@ -2010,12 +2038,12 @@ key_schedule_free (struct key_schedule *ks, bool free_ssl_ctx)
 #ifdef ENABLE_CRYPTO
 
 static void
-init_crypto_pre (struct context *c, const unsigned int flags)
+init_crypto_pre (struct context *c)
 {
   if (c->options.engine)
     crypto_init_lib_engine (c->options.engine);
 
-  if (flags & CF_LOAD_PERSISTED_PACKET_ID)
+  if (c->mode == CM_P2P)
     {
       /* load a persisted packet-id for cross-session replay-protection */
       if (c->options.packet_id_file)
@@ -2041,12 +2069,12 @@ init_crypto_pre (struct context *c, const unsigned int flags)
  * Static Key Mode (using a pre-shared key)
  */
 static void
-do_init_crypto_static (struct context *c, const unsigned int flags)
+do_init_crypto_static (struct context *c)
 {
   const struct options *options = &c->options;
   ASSERT (options->shared_secret_file);
 
-  init_crypto_pre (c, flags);
+  init_crypto_pre (c);
 
   /* Initialize packet ID tracking */
   if (options->replay)
@@ -2198,7 +2226,7 @@ do_init_crypto_tls_c1 (struct context *c)
 }
 
 static void
-do_init_crypto_tls (struct context *c, const unsigned int flags)
+do_init_crypto_tls (struct context *c)
 {
   const struct options *options = &c->options;
   struct tls_options to;
@@ -2207,7 +2235,7 @@ do_init_crypto_tls (struct context *c, const unsigned int flags)
   ASSERT (options->tls_server || options->tls_client);
   ASSERT (!options->test_crypto);
 
-  init_crypto_pre (c, flags);
+  init_crypto_pre (c);
 
   /* Make sure we are either a TLS client or server but not both */
   ASSERT (options->tls_server == !options->tls_client);
@@ -2307,38 +2335,6 @@ do_init_crypto_tls (struct context *c, const unsigned int flags)
 #endif
 #endif
 
-  /* Init configuration-dependent parameters of the packetization object */
-  frame_init_config(&c->c2.frame,
-                    options->tls_auth_file ? c->c1.ks.key_type.hmac_length : 0,
-#if defined(ENABLE_SOCKS)
-                    socks_get_headroom(c->c2.link_socket->socks_proxy && c->c2.link_socket->info.proto == PROTO_UDPv4) +
-#endif
-                    0);
-
-  // if (c->mode == CM_TOP)
-    frame_init_crypto (&c->c2.frame,
-#ifdef ENABLE_LZO
-        lzo_get_headroom(!!(c->options.lzo & LZO_SELECTED)),
-#endif
-#ifdef ENABLE_FRAGMENT
-        fragment_get_headroom(!!c->options.ce.fragment),
-#endif
-        crypto_get_headroom(&c->c1.ks.key_type,
-                             c->options.ciphername_defined,
-                             c->options.use_iv,
-                             c->options.replay,
-                             !!c->c2.crypto_options.flags & CO_PACKET_ID_LONG_FORM),
-        crypto_get_overhead(&c->c1.ks.key_type,
-                             c->options.ciphername_defined,
-                             c->options.use_iv,
-                             c->options.replay,
-                            !!c->c2.crypto_options.flags & CO_PACKET_ID_LONG_FORM),
-        crypto_get_alignment(&c->c1.ks.key_type,
-                             c->options.ciphername_defined)
-    );
-
-
-
   /* TLS handshake authentication (--tls-auth) */
   if (options->tls_auth_file)
     {
@@ -2350,25 +2346,23 @@ do_init_crypto_tls (struct context *c, const unsigned int flags)
   /*
    * Initialize OpenVPN's master TLS-mode object.
    */
-  if (flags & CF_INIT_TLS_MULTI)
-    c->c2.tls_multi = tls_multi_init (&to);
+  ASSERT (c->c2.frame == NULL);
+  if (c->mode == CM_P2P || c->mode == CM_CHILD_TCP || c->mode == CM_CHILD_UDP)
+      c->c2.tls_multi = tls_multi_init (&to);
 
-  if (flags & CF_INIT_TLS_AUTH_STANDALONE)
+  if (c->mode == CM_TOP)
     {
       c->c2.tls_auth_standalone = tls_auth_standalone_init (&to, &c->c2.gc);
-
-      /* Init configuration-dependent parameters of the packetization object */
       frame_init_config(&c->c2.tls_auth_standalone->frame,
-            options->tls_auth_file ? c->c1.ks.key_type.hmac_length : 0,
+                        false,
+                        (options->tls_auth_file) ? to.key_type.hmac_length : 0,
 #if defined(ENABLE_SOCKS)
-            socks_get_headroom(c->c2.link_socket->socks_proxy &&
-                               c->c2.link_socket->info.proto == PROTO_UDPv4) +
+                        socks_get_headroom(false) +
 #endif
-            0);
-
+                        0);
 
     }
-ASSERT(!(flags & CF_INIT_TLS_MULTI) || c->c2.tls_multi != NULL);
+ASSERT(!(c->mode == CM_P2P || c->mode == CM_CHILD_TCP || c->mode == CM_CHILD_UDP) || c->c2.tls_multi != NULL);
 }
 
 static void
@@ -2376,8 +2370,6 @@ do_init_finalize_tls_frame (struct context *c)
 {
   if (c->c2.tls_multi)
     {
-      ASSERT (c->c2.tls_multi->opt.frame == NULL);
-      c->c2.tls_multi->opt.frame = &c->c2.frame;
       tls_multi_init_finalize (c->c2.tls_multi);
     }
 }
@@ -2402,14 +2394,14 @@ do_init_crypto_none (const struct context *c)
 #endif
 
 static void
-do_init_crypto (struct context *c, const unsigned int flags)
+do_init_crypto (struct context *c)
 {
 #ifdef ENABLE_CRYPTO
   if (c->options.shared_secret_file)
-    do_init_crypto_static (c, flags);
+    do_init_crypto_static (c);
 #ifdef ENABLE_SSL
   else if (c->options.tls_server || c->options.tls_client)
-    do_init_crypto_tls (c, flags);
+    do_init_crypto_tls (c);
 #endif
   else				/* no encryption or authentication. */
     do_init_crypto_none (c);
@@ -2423,11 +2415,56 @@ do_init_crypto (struct context *c, const unsigned int flags)
 static void
 do_init_frame (struct context *c)
 {
+  ASSERT (c->c2.frame == NULL);
 
-  if (c->mode == CM_P2P)
+  if (c->c2.tls_multi)
+    {
+      c->c2.frame = &c->c2.tls_multi->opt.frame;
+    }
+  else
+    {
+      c->c2.frame = &c->c2.top_frame;
+    }
+
+    /* Init configuration-dependent parameters of the packetization object */
+    frame_init_config(c->c2.frame,
+                      c->mode == CM_TOP,
+                      c->options.tls_auth_file ? c->c1.ks.key_type.hmac_length : 0,
+#if defined(ENABLE_SOCKS)
+                      socks_get_headroom(c->c2.link_socket->socks_proxy && c->c2.link_socket->info.proto == PROTO_UDPv4) +
+#endif
+                      0);
+
+    frame_init_crypto (c->c2.frame,
+#ifdef ENABLE_LZO
+        lzo_get_headroom(!!(c->options.lzo & LZO_SELECTED)),
+#endif
+#ifdef ENABLE_FRAGMENT
+        fragment_get_headroom(c->options.ce.enable_fragment),
+#endif
+        c->options.ciphername_defined,
+#if 1
+        crypto_get_headroom(&c->c1.ks.key_type,
+                             c->options.ciphername_defined,
+                             c->options.use_iv,
+                             c->options.replay,
+                             !!(c->c2.crypto_options.flags & CO_PACKET_ID_LONG_FORM)),
+#else
+        0xffff,
+#endif
+        crypto_get_overhead(&c->c1.ks.key_type,
+                             c->options.ciphername_defined,
+                             c->options.use_iv,
+                             c->options.replay,
+                            !!(c->c2.crypto_options.flags & CO_PACKET_ID_LONG_FORM)),
+        crypto_get_alignment(&c->c1.ks.key_type,
+                             c->options.ciphername_defined)
+      );
+
+  if (c->mode == CM_P2P || c->mode == CM_CHILD_UDP)
     {
       /* Init packetization parameters which depend on link info */
-      frame_init_link(&c->c2.frame, c->c2.link_socket->info.proto);
+      // frame_init_link(c->c2.frame, c->c2.link_socket->info.proto);
     }
 
   /*
@@ -2437,10 +2474,11 @@ do_init_frame (struct context *c)
   if (c->options.ce.tun_mtu_extra_defined)
     tun_adjust_frame_parameters (&c->c2.frame, c->options.ce.tun_mtu_extra);
 #endif
-
+#if 0
 #if defined(ENABLE_CRYPTO)
   if (c->mode == CM_TOP)
-    frame_init_crypto (&c->c2.frame,
+    {
+      frame_init_crypto (c->c2.frame,
 #ifdef ENABLE_LZO
         lzo_get_headroom(!!(c->options.lzo & LZO_SELECTED)),
 #endif
@@ -2459,7 +2497,9 @@ do_init_frame (struct context *c)
                              !!c->c2.crypto_options.flags & CO_PACKET_ID_LONG_FORM),
         crypto_get_alignment(&c->c1.ks.key_type,
                              c->options.ciphername_defined)
-    );
+      );
+    }
+#endif
 #endif
 
 #if defined(ENABLE_FRAGMENT) && defined(ENABLE_OCC)
@@ -2473,17 +2513,6 @@ do_init_frame (struct context *c)
 	 "WARNING: using --fragment and --mtu-test together may produce an inaccurate MTU test result");
 #endif
 
-#if defined(FIXME)
-  /* Does this warning make sense with RFC4821?
-   */
-#ifdef ENABLE_FRAGMENT
-  if ((c->options.ce.mssfix || c->options.ce.fragment)
-      && TUN_MTU_SIZE (&c->c2.XXX_frame_fragment) != ETHERNET_MTU)
-    msg (M_WARN,
-	 "WARNING: normally if you use --mssfix and/or --fragment, you should also set --tun-mtu %d (currently it is %d)",
-	 ETHERNET_MTU, TUN_MTU_SIZE (&c->c2.XXX_frame_fragment));
-#endif
-#endif
 }
 
 static void
@@ -2580,6 +2609,7 @@ do_option_warnings (struct context *c)
    }
 }
 
+#if 0
 static void
 do_init_frame_tls (struct context *c)
 {
@@ -2587,19 +2617,39 @@ do_init_frame_tls (struct context *c)
   do_init_finalize_tls_frame (c);
 #endif
 }
+#endif
 
-struct context_buffers *
-init_context_buffers (const struct frame *frame)
+void
+init_tun_buffers (const struct frame *frame, struct tun_buffers *b)
 {
-  struct context_buffers *b;
+  /* FIXME: These need to resizeable, new size auto-detected on read()
+   */
+  b->read_tun_buf = alloc_buf (TUN_RECV_BUFSIZE_STARTUP + frame_get_data_comp_headroom(frame));
 
-  ALLOC_OBJ_CLEAR (b, struct context_buffers);
+#ifdef ENABLE_CRYPTO
+  /* FIXME: This needs to be grown when PMTU is discovered,
+   * and also when link receives a larger datagram than LINK_RECV_BUFSIZE_STARTUP
+   * then also the link
+   */
+  b->encrypt_buf = alloc_buf (ENCRYPTION_BUFSIZE (frame, TUN_MTU_DEFAULT));
+#endif
+
+#ifdef ENABLE_LZO
+  b->lzo_compress_buf = alloc_buf (LZO_COMPRESSION_BUFSIZE(frame, BCAP(&b->read_tun_buf)));
+#endif
+}
+
+void
+init_socket_shared_buffers (const struct frame *frame, struct socket_shared_buffers *b)
+{
+  b->read_link_buf = alloc_buf (LINK_RECV_BUFSIZE_STARTUP(frame));
+}
+void
+init_socket_data_buffers (const struct frame *frame, struct socket_data_buffers *b)
+{
 
   /* FIXME: These need to resizeable, new size auto-detected on read()
    */
-  b->read_link_buf = alloc_buf (LINK_RECV_BUFSIZE_STARTUP(frame));
-  b->read_tun_buf = alloc_buf (ENCRYPTION_BUFSIZE (frame, TUN_RECV_BUFSIZE_STARTUP));
-
   b->aux_buf = alloc_buf (LINK_AUX_BUFSIZE (frame));
 
 #ifdef ENABLE_CRYPTO
@@ -2607,41 +2657,44 @@ init_context_buffers (const struct frame *frame)
    * and also when link receives a larger datagram than LINK_RECV_BUFSIZE_STARTUP
    * then also the link
    */
-  b->encrypt_buf = alloc_buf (BCAP(&b->read_tun_buf));
-  b->decrypt_buf = alloc_buf (DECRYPTION_BUFSIZE (frame, BCAP(&b->read_link_buf)));
+  b->decrypt_buf = alloc_buf (DECRYPTION_BUFSIZE (frame, LINK_RECV_BUFSIZE_STARTUP(frame)));
 #endif
 
 #ifdef ENABLE_LZO
-  b->lzo_compress_buf = alloc_buf (LZO_COMPRESSION_BUFSIZE(frame, BCAP(&b->read_tun_buf)));
-  b->lzo_decompress_buf = alloc_buf (LZO_DECOMPRESSION_BUFSIZE(frame, BCAP(&b->read_link_buf)));
+  b->lzo_decompress_buf = alloc_buf (LZO_DECOMPRESSION_BUFSIZE(frame, LINK_RECV_BUFSIZE_STARTUP(frame)));
 #endif
-
-  return b;
 }
 
 void
-free_context_buffers (struct context_buffers *b)
+free_tun_buffers (struct tun_buffers *b)
 {
-  if (b)
-    {
-      free_buf (&b->read_link_buf);
-      free_buf (&b->read_tun_buf);
-      free_buf (&b->aux_buf);
+  free_buf (&b->read_tun_buf);
 
 #ifdef ENABLE_LZO
-      free_buf (&b->lzo_compress_buf);
-      free_buf (&b->lzo_decompress_buf);
+  free_buf (&b->lzo_compress_buf);
 #endif
 
 #ifdef ENABLE_CRYPTO
-      free_buf (&b->encrypt_buf);
-      free_buf (&b->decrypt_buf);
+  free_buf (&b->encrypt_buf);
 #endif
-
-      free (b);
-    }
 }
 
+void
+free_socket_buffers (struct socket_buffers *b)
+{
+  free_buf (&b->shared.read_link_buf);
+  free_buf (&b->data.aux_buf);
+
+#ifdef ENABLE_LZO
+  free_buf (&b->data.lzo_decompress_buf);
+#endif
+
+#ifdef ENABLE_CRYPTO
+  free_buf (&b->data.decrypt_buf);
+#endif
+}
+
+#if 0
 /*
  * Now that we know all frame parameters, initialize
  * our buffers.
@@ -2649,10 +2702,10 @@ free_context_buffers (struct context_buffers *b)
 static void
 do_init_buffers (struct context *c)
 {
-  c->c2.buffers = init_context_buffers (&c->c2.frame);
+  c->c2.buffers = init_tun_buffers (&c->c2.frame);
   c->c2.buffers_owned = true;
 }
-
+#endif
 #ifdef ENABLE_FRAGMENT
 /*
  * Fragmenting code has buffers to initialize
@@ -2661,9 +2714,9 @@ do_init_buffers (struct context *c)
 static void
 do_init_fragment (struct context *c)
 {
-  ASSERT (c->options.ce.fragment);
+  ASSERT (c->options.ce.enable_fragment);
 
-  fragment_frame_init (c->c2.fragment, &c->c2.frame);
+  fragment_frame_init (c->c2.fragment, c->c2.frame);
 }
 #endif
 
@@ -2731,10 +2784,11 @@ do_init_socket_1 (struct context *c, const int mode)
 static void
 do_init_socket_2 (struct context *c)
 {
-  link_socket_init_phase2 (c->c2.link_socket, &c->c2.frame,
+  link_socket_init_phase2 (c->c2.link_socket, c->c2.frame,
 			   &c->sig->signal_received);
 }
 
+#if 0
 /*
  * Print MTU INFO
  */
@@ -2743,47 +2797,7 @@ do_print_data_channel_mtu_parms (struct context *c)
 {
   frame_print (&c->c2.frame, D_MTU_INFO, "Data Channel MTU parms");
 }
-
-#ifdef ENABLE_OCC
-/*
- * Get local and remote options compatibility strings.
- */
-static void
-do_compute_occ_strings (struct context *c)
-{
-  struct gc_arena gc = gc_new ();
-
-  c->c2.options_string_local =
-    options_string (&c->options, &c->c2.bugfixes, &c->c2.frame, c->c1.tuntap, false, &gc);
-  c->c2.options_string_remote =
-    options_string (&c->options, &c->c2.bugfixes, &c->c2.frame, c->c1.tuntap, true, &gc);
-
-  msg (D_SHOW_OCC, "Local Options String: '%s'", c->c2.options_string_local);
-  msg (D_SHOW_OCC, "Expected Remote Options String: '%s'",
-       c->c2.options_string_remote);
-
-#ifdef ENABLE_CRYPTO
-  msg (D_SHOW_OCC_HASH, "Local Options hash (VER=%s): '%s'",
-       options_string_version (c->c2.options_string_local, &gc),
-       md5sum ((uint8_t*)c->c2.options_string_local,
-	       strlen (c->c2.options_string_local), 9, &gc));
-  msg (D_SHOW_OCC_HASH, "Expected Remote Options hash (VER=%s): '%s'",
-       options_string_version (c->c2.options_string_remote, &gc),
-       md5sum ((uint8_t*)c->c2.options_string_remote,
-	       strlen (c->c2.options_string_remote), 9, &gc));
 #endif
-
-#if defined(ENABLE_CRYPTO) && defined(ENABLE_SSL)
-  if (c->c2.tls_multi)
-    tls_multi_init_set_options (c->c2.tls_multi,
-				c->c2.options_string_local,
-				c->c2.options_string_remote);
-#endif
-
-  gc_free (&gc);
-}
-#endif
-
 /*
  * These things can only be executed once per program instantiation.
  * Set up for possible UID/GID downgrade, but don't do it yet.
@@ -2833,16 +2847,18 @@ do_close_check_if_restart_permitted (struct context *c)
 /*
  * free buffers
  */
+#if 0
 static void
 do_close_free_buf (struct context *c)
 {
   if (c->c2.buffers_owned)
     {
-      free_context_buffers (c->c2.buffers);
+      free_tun_buffers (c->c2.buffers);
       c->c2.buffers = NULL;
       c->c2.buffers_owned = false;
     }
 }
+#endif
 
 /*
  * close TLS
@@ -3331,6 +3347,7 @@ init_instance_handle_signals (struct context *c, const struct env_set *env, cons
     }
 }
 
+#if 0
 /* Initialize tunnel's frame related structure (tls/reliable buffers)
  */
 void init_instance_mtu_related (struct context *c)
@@ -3340,12 +3357,14 @@ void init_instance_mtu_related (struct context *c)
   do_init_frame_tls (c);
 
   /* init workspace buffers whose size is derived from frame size */
-  if (c->mode == CM_P2P || c->mode == CM_CHILD_TCP)
-    do_init_buffers (c);
+//  if (c->mode == CM_P2P || c->mode == CM_CHILD_TCP)
+//    do_init_buffers (c);
 
   /* print MTU info XXX */
   do_print_data_channel_mtu_parms (c);
 }
+#endif
+
 /*
  * Initialize a tunnel instance.
  */
@@ -3355,9 +3374,6 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
   const struct options *options = &c->options;
   const bool child = (c->mode == CM_CHILD_TCP || c->mode == CM_CHILD_UDP);
   int link_socket_mode = LS_MODE_DEFAULT;
-
-  /* Bug Maintenance */
-  c->c2.has_bugfixes_v2 = 0 BUGFIXES_V2(DEFINE_BITMAP);
 
   /* init garbage collection level */
   gc_init (&c->c2.gc);
@@ -3460,23 +3476,14 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
 
 #ifdef ENABLE_FRAGMENT
   /* initialize internal fragmentation object */
-  if (options->ce.fragment && (c->mode == CM_P2P || child))
-    c->c2.fragment = fragment_init (&c->c2.frame);
+  if (options->ce.enable_fragment && (c->mode == CM_P2P || child))
+    c->c2.fragment = fragment_init (c->c2.frame);
 #endif
 
   /* init crypto layer */
-  {
-    unsigned int crypto_flags = 0;
-    if (c->mode == CM_TOP)
-      crypto_flags = CF_INIT_TLS_AUTH_STANDALONE;
-    else if (c->mode == CM_P2P)
-      crypto_flags = CF_LOAD_PERSISTED_PACKET_ID | CF_INIT_TLS_MULTI;
-    else if (child)
-      crypto_flags = CF_INIT_TLS_MULTI;
-    do_init_crypto (c, crypto_flags);
-    if (IS_SIG (c) && !child)
-      goto sig;
-  }
+  do_init_crypto (c);
+  if (IS_SIG (c) && !(c->mode == CM_CHILD_TCP || c->mode == CM_CHILD_UDP))
+    goto sig;
 
 #ifdef ENABLE_LZO
   /* initialize LZO compression library. */
@@ -3487,16 +3494,9 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
   /* initialize MTU variables */
   do_init_frame (c);
 
-  /* initialize TLS MTU variables */
-  do_init_frame_tls (c);
-
-  /* init workspace buffers whose size is derived from frame size */
-  if (c->mode == CM_P2P || c->mode == CM_CHILD_TCP)
-    do_init_buffers (c);
-
 #ifdef ENABLE_FRAGMENT
   /* initialize internal fragmentation capability with known frame size */
-  if (options->ce.fragment && (c->mode == CM_P2P || child))
+  if (options->ce.enable_fragment && (c->mode == CM_P2P || child))
     do_init_fragment (c);
 #endif
 
@@ -3532,20 +3532,25 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
   if (c->mode == CM_P2P || c->mode == CM_TOP || c->mode == CM_CHILD_TCP)
     do_init_socket_2 (c);
 
-  if (c->mode == CM_P2P)
+  if (c->mode == CM_P2P || c->mode == CM_CHILD_UDP)
     {
+      /* Init packetization parameters which depend on link info */
+//      frame_init_link(c->c2.frame, c->c2.link_socket->info.proto);
+
 #if defined(FIXME)
-      frame_init_crypto (&c->c2.frame,
+      frame_init_crypto (c->c2.frame,
 #ifdef ENABLE_LZO
           lzo_get_headroom(!!(c->options.lzo & LZO_SELECTED)),
 #endif
 #ifdef ENABLE_LZO
           fragment_get_headroom(!!c->options.ce.fragment),
 #endif
-                         
+          c->options.ciphername_defined,
           crypto_get_headroom(&c->c1.ks.key_type,
                                c->options.ciphername_defined,
-                               c->options.use_iv),
+                               c->options.use_iv,
+                               c->options.replay,
+                               !!c->c2.crypto_options.flags & CO_PACKET_ID_LONG_FORM),
           crypto_get_overhead(&c->c1.ks.key_type,
                                c->options.ciphername_defined,
                                c->options.use_iv,
@@ -3554,17 +3559,13 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
           crypto_get_alignment(&c->c1.ks.key_type,
                                c->options.ciphername_defined)
       );
-  /* Init packetization parameters which depend on link info */
-  frame_init_link(&c->c2.frame, c->c2.link_socket->info.proto);
-#endif
 
+#endif
+      /* Init packetization parameters which depend on link info */
+      frame_init_link(c->c2.frame, c->c2.link_socket->info.proto);
     }
 
-#ifdef ENABLE_OCC
-  /* get local and remote options compatibility strings */
-  if (c->mode == CM_P2P || child)
-    do_compute_occ_strings (c);
-#endif
+  do_init_finalize_tls_frame (c);
 
   /* initialize timers */
   if (c->mode == CM_P2P || child)
@@ -3631,8 +3632,8 @@ close_instance (struct context *c)
 	  lzo_compress_uninit (&c->c2.lzo_compwork);
 #endif
 
-	/* free buffers */
-	do_close_free_buf (c);
+//	/* free buffers */
+//	do_close_free_buf (c);
 
 	/* close TLS */
 	do_close_tls (c);
@@ -3729,14 +3730,6 @@ inherit_context_child (struct context *dest,
   do_inherit_plugins (dest, src);
 #endif
 
-  if (dest->mode == CM_CHILD_UDP)
-    frame_init_link(&dest->c2.frame, src->c2.link_socket->info.proto);
-
-  /* context init */
-  init_instance (dest, src->c2.es, CC_NO_CLOSE | CC_USR1_TO_HUP);
-  if (IS_SIG (dest))
-    return;
-
   /* inherit tun/tap interface object */
   dest->c1.tuntap = src->c1.tuntap;
 
@@ -3744,7 +3737,7 @@ inherit_context_child (struct context *dest,
   if (dest->mode == CM_CHILD_UDP)
     {
       /* inherit buffers */
-      dest->c2.buffers = src->c2.buffers;
+//      dest->c2.buffers = src->c2.buffers;
 
       /* inherit parent link_socket and tuntap */
       dest->c2.link_socket = src->c2.link_socket;
@@ -3780,6 +3773,13 @@ inherit_context_child (struct context *dest,
 #endif                      
 
     }
+
+  /* context init */
+  init_instance (dest, src->c2.es, CC_NO_CLOSE | CC_USR1_TO_HUP);
+  if (IS_SIG (dest))
+    return;
+
+
 }
 
 void
@@ -3822,7 +3822,7 @@ inherit_context_top (struct context *dest,
   /* detach c2 ownership */
   dest->c2.event_set_owned = false;
   dest->c2.link_socket_owned = false;
-  dest->c2.buffers_owned = false;
+//  dest->c2.buffers_owned = false;
   dest->c2.es_owned = false;
 
   dest->c2.event_set = NULL;
@@ -3868,9 +3868,12 @@ test_crypto_thread (void *arg)
   ASSERT (options->test_crypto);
   init_verb_mute (c, IVM_LEVEL_1);
   context_init_1 (c);
-  do_init_crypto_static (c, 0);
+  ASSERT (c->mode == CM_TOP);
+  do_init_crypto_static (c);
 
-  frame_init_crypto (&c->c2.frame,
+  do_init_frame (c);
+#if 0
+  frame_init_crypto (c->c2.frame,
 #ifdef ENABLE_LZO
       lzo_get_headroom(!!(c->options.lzo & LZO_SELECTED)),
 #endif
@@ -3890,8 +3893,9 @@ test_crypto_thread (void *arg)
       crypto_get_alignment(&c->c1.ks.key_type,
                            c->options.ciphername_defined)
   );
+#endif
 
-  test_crypto (&c->c2.crypto_options, &c->c2.frame);
+  test_crypto (&c->c2.crypto_options, c->c2.frame);
 
   key_schedule_free (&c->c1.ks, true);
   packet_id_free (&c->c2.packet_id);

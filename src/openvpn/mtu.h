@@ -78,6 +78,16 @@
 #define TUN_MTU_DEFAULT    1500
 #endif
 
+#ifndef IP_MIN_MTU
+/* TODO: Should this be net.ipv4.route.min_pmtu on linux ? */
+#define IP_MIN_MTU 576
+#endif /* IP_MIN_MTU */
+
+#ifndef IPV6_MIN_MTU
+/* TODO: Should this be net.ipv6.conf.default.mtu on linux ? */
+#define IPV6_MIN_MTU 1280
+#endif /* IPV6_MIN_MTU */
+
 /* Initial Receive buffer size. The largest UDP frame is 65535 - IP - UDP
  * Since a server may receive both IPv4 and IPv6, a link receive buffer sized
  * for IPv4 is good for IPv6 also (max datagrams size on IPv6 is smaller than
@@ -108,7 +118,16 @@
  * --enable-link-mss=200)
  * 
  */
-
+/* Fixme: remove LINK_MSS
+ * It breaks big ipv6 packets coming via fragmented ipv4, and therefore
+ * resulting in UDPv4 incoming frames up to 64k
+ * 
+ * OR:
+ * 
+ * peers with limited receive buffers must inform peers of their buffer size
+ * (eg, with a DONT ping of LINK_MSS size at connect time)
+ * Support 9k ipv6 over 1500-byte ipv4 tunnel.
+ */
 #if !defined(LINK_MSS)
 #define LINK_RECV_BUFSIZE_STARTUP(f) (IP_MAXPACKET  - \
                                     sizeof(struct openvpn_iphdr) - \
@@ -119,6 +138,9 @@
  */
 #define LINK_MSS_GUARD 1
 #define LINK_RECV_BUFSIZE_STARTUP(f)  ((LINK_MSS) + LINK_MSS_GUARD)
+#if !defined(UNRELIABLE_RELIABLE_V2)
+#error Peers with limited link receive buffers must advertise UNRELIABLE_RELIABLE
+#endif
 #endif
 
 /* TUN read buffer will be oversized by 1 byte to detect when a packet larger
@@ -146,15 +168,6 @@
  * MTU Defaults for TAP devices
  */
 #define TAP_MTU_EXTRA_DEFAULT  32
-
-
-#if !defined(FIXME) || !defined(WORKAROUND_UNRELIABLE_RELIABLE)
-/*
- * Default MSSFIX value, used for reducing TCP MTU size
- */
-#define MSSFIX_DEFAULT     1450
-
-#endif
 
 /**************************************************************************/
 /**
@@ -337,9 +350,11 @@ struct frame {
 #define FIXME_HEADROOM(f) (0)
 
 /* Initialize packetization parameters dependent on runtime configuration.
+ * @param shared = true if these parameters will be shared among several clients
  */
 void
 frame_init_config (struct frame *frame,
+                   bool shared,
                    uint16_t tls_auth_size,
                    uint16_t headroom);
 
@@ -471,6 +486,12 @@ frame_get_data_comp_encapsulation (const struct frame *frame);
 
 uint16_t inline
 frame_get_data_comp_payload_room (const struct frame *frame);
+
+/* The max TUN MTU that can be supported by an arbitrary peer receive buffer
+ * size
+ */
+uint16_t inline
+frame_calculate_comp_mtu (const struct frame *frame, uint16_t rec_bufsize);
 
 /* Calculate the amount of overhead needed to compress, fragment and encrypt
  * a TUN packet of a given length.

@@ -110,9 +110,12 @@ void inherit_context_top (struct context *dest,
 
 void close_context (struct context *c, int sig, unsigned int flags);
 
-struct context_buffers *init_context_buffers (const struct frame *frame);
+void init_tun_buffers (const struct frame *frame, struct tun_buffers *b);
+void init_socket_shared_buffers (const struct frame *frame, struct socket_shared_buffers *b);
+void init_socket_data_buffers (const struct frame *frame, struct socket_data_buffers *b);
 
-void free_context_buffers (struct context_buffers *b);
+void free_tun_buffers (struct tun_buffers *b);
+void free_socket_buffers (struct socket_buffers *b);
 
 #define ISC_ERRORS (1<<0)
 #define ISC_SERVER (1<<1)

@@ -2377,7 +2377,7 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
 	  /* set context-level authentication flag */
 	  mi->context.c2.context_auth = cc_succeeded_count ? CAS_PARTIAL : CAS_FAILED;
 	}
-
+      
       /* set flag so we don't get called again */
       mi->context.c2.connection_established_flag = true;
 
@@ -2676,7 +2676,19 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
              ASSERT(CONNECTION_ESTABLISHED (c));
              // TODO: remove CONNECTION_ESTABLISHED (c) from if condition.
              if (!c->c2.connection_established_flag && CONNECTION_ESTABLISHED (c))
-               multi_connection_established (m, mi);
+                {
+                  WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+                    {
+                      struct plpmtud *pmtud_state = 
+                          &c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state;
+                      plpmtud_set_max_probe (pmtud_state,
+                         c->c2.max_recv_size_local + frame_get_link_encapsulation(c->c2.frame));
+
+                      /* Start PMTU discovery */
+                       plpmtud_start(pmtud_state);
+                    }
+                   multi_connection_established (m, mi);
+                }
          }
 #if P2MP
         if (r & TLS_CONTROLMSG)
@@ -3009,10 +3021,9 @@ multi_process_incoming_tun (struct multi_context *m, const unsigned int mpp_flag
 
 		  /* encrypt in instance context */
 		  process_incoming_tun (c);
-                  ASSERT(c->c2.to_link.len);
 
                   /* FIXME: Move the multi_set_pending call inside proces_incoming_link when the pending queue is moved to the socket struct */
-                  if (!link_was_already_pending && !process_outgoing_link (c))
+                  if (!link_was_already_pending && c->c2.to_link.len && !process_outgoing_link (c))
                     {
                       /* If fail to complete all the sending, add it back to the queue */
                       multi_set_pending(&m->pending_link, mi);
@@ -3135,20 +3146,15 @@ gremlin_flood_clients (struct multi_context *m)
     {
       struct gc_arena gc = gc_new ();
       struct packet_flood_parms parm = get_packet_flood_parms (level);
-      struct buffer buf = alloc_buf_gc (parm.packet_size + frame_get_data_headroom (&m->top.c2.frame), &gc);
+      struct buffer buf = alloc_buf_gc (parm.packet_size, &gc);
       int i;
-
-      bool success = buf_init (&buf, frame_get_data_headroom (&m->top.c2.frame));
-      ASSERT (success && "gremlin flood buffer initialization succeeded");
-      ASSERT(parm.packet_size == BCAP(&buf));
-      parm.packet_size = min_int (parm.packet_size, BCAP(&buf));
 
       msg (D_GREMLIN, "GREMLIN_FLOOD_CLIENTS: flooding clients with %d packets of size %d",
 	   parm.n_packets,
 	   parm.packet_size);
 
       for (i = 0; i < parm.packet_size; ++i)
-	ASSERT (buf_write_u8 (&buf, get_random () & 0xFF));
+	buf_write_u8 (&buf, get_random () & 0xFF);
 
       for (i = 0; i < parm.n_packets; ++i)
 	multi_bcast (m, &buf, NULL, NULL);
@@ -3201,19 +3207,15 @@ multi_process_per_second_timers_dowork (struct multi_context *m)
 }
 
 void
-multi_top_init (struct multi_context *m, const struct context *top, const bool alloc_buffers)
+multi_top_init (struct multi_context *m, const struct context *top)
 {
   inherit_context_top (&m->top, top);
-  m->top.c2.buffers = NULL;
-  if (alloc_buffers) /* FIXME: Always true */
-    m->top.c2.buffers = init_context_buffers (&top->c2.frame);
 }
 
 void
 multi_top_free (struct multi_context *m)
 {
   close_context (&m->top, -1, CC_GC_FREE);
-  free_context_buffers (m->top.c2.buffers);
 }
 
 /** Send SSL shutdown to all clients
@@ -3263,6 +3265,51 @@ multi_shutdown_all(struct multi_context *m)
 
     return (!must_wait);
 }
+
+#if defined(TEST_HARNESS)
+/** Start PMTU discovery for all clients
+ * 
+ * @param m        top multi context
+ */
+static void
+multi_pmtud_all(struct multi_context *m)
+{
+    struct hash_iterator hi;
+    struct hash_element *he;
+    hash_iterator_init (m->iter, &hi);
+    while ((he = hash_iterator_next (&hi)))
+      {
+        struct context *c;
+        struct multi_instance *mi = (struct multi_instance *) he->value;
+        c = &mi->context;
+        if (c->c2.tls_multi)
+          {
+            set_prefix(mi);
+            struct plpmtud * pmtud_state =
+                &c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state;
+
+            if (!plpmtud_is_active(pmtud_state))
+              {
+                WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+                  {
+                    plpmtud_set_max_probe (pmtud_state,
+                        c->c2.max_recv_size_local + frame_get_link_encapsulation(c->c2.frame));
+                  }
+                plpmtud_start (pmtud_state);
+                tls_schedule_poll (c->c2.tls_multi);
+                
+                event_timeout_init (&c->c2.tls_wakeup, 0, now);
+                event_timeout_trigger (&c->c2.tls_wakeup, &c->c2.timeval, ETT_DEFAULT);
+                c->c2.timeval.tv_usec = 50000;
+
+                multi_schedule_context_wakeup(m, mi);
+              }
+            clear_prefix();
+          }
+      }
+    hash_iterator_free (&hi);
+}
+#endif
 /*
  * Return true if event loop should break,
  * false if it should continue.
@@ -3275,6 +3322,9 @@ multi_process_signal (struct multi_context *m, struct context *t)
       struct status_output *so = status_open (NULL, 0, M_INFO, NULL, 0);
       multi_print_status (m, so, m->status_file_version);
       status_close (so);
+#if defined(TEST_HARNESS)
+      multi_pmtud_all(m);
+#endif
       m->top.sig->signal_received = 0;
       return false;
     }

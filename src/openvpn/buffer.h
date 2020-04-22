@@ -183,8 +183,6 @@ struct buffer string_alloc_buf (const char *str, struct gc_arena *gc);
 #ifdef BUF_INIT_TRACKING
 #define buf_init(buf, offset) buf_init_debug (buf, offset, __FILE__, __LINE__)
 bool buf_init_debug (struct buffer *buf, int offset, const char *file, int line);
-#else
-#define buf_init(buf, offset) buf_init_dowork (buf, offset)
 #endif
 
 
@@ -269,8 +267,13 @@ buf_reset_len (struct buffer *buf)
   buf->offset = 0;
 }
 
+#ifdef BUF_INIT_TRACKING
 static inline bool
 buf_init_dowork (struct buffer *buf, int offset)
+#else
+static inline bool
+buf_init (struct buffer *buf, int offset)
+#endif
 {
   if (offset < 0 || offset > buf->capacity || buf->data == NULL)
     return false;

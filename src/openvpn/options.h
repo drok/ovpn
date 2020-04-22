@@ -117,12 +117,8 @@ struct connection_entry
   int link_mtu;          /* MTU of device over which tunnel packets pass via TCP/UDP */
   bool link_mtu_defined; /* true if user overriding parm with command line option */
 
-  int fragment;          /* internal fragmentation size */
-#if !defined(FIXME) || !defined(WORKAROUND_UNRELIABLE_RELIABLE)
-  /* FIXME: Remove mssfix, it should be automatic and always enabled */
-  int mssfix;            /* Upper bound on TCP MSS */
-  bool mssfix_default;   /* true if --mssfix was supplied without a parameter */
-#endif
+  bool enable_fragment;   /* enable internal fragmentation */
+  bool enable_mssfix;    /* true if --mssfix is present */
 
 #ifdef ENABLE_OCC
   int explicit_exit_notification;  /* Explicitly tell peer when we are exiting via OCC_EXIT message */

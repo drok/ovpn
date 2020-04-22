@@ -755,13 +755,13 @@ key_state_init (struct tls_session *session, struct key_state *ks)
   /* allocate buffers */
   ks->plaintext_read_buf = alloc_buf (TLS_CHANNEL_BUF_SIZE);
   ks->plaintext_write_buf = alloc_buf (TLS_CHANNEL_BUF_SIZE);
-  ks->ack_write_buf = alloc_buf (frame_get_control_encapsulation (session->opt->frame, RELIABLE_ACK_SIZE));
-  reliable_send_init (ks->send_reliable, frame_get_link_bufsize (session->opt->frame),
-		 frame_get_control_headroom(session->opt->frame, CONTROL_SEND_ACK_MAX));
-  reliable_rec_init (ks->rec_reliable, LINK_RECV_BUFSIZE_STARTUP(session->opt->frame));
+  ks->ack_write_buf = alloc_buf (frame_get_control_encapsulation (&session->opt->frame, RELIABLE_ACK_SIZE));
+  reliable_send_init (ks->send_reliable, frame_get_link_bufsize (&session->opt->frame),
+		 frame_get_control_headroom(&session->opt->frame, CONTROL_SEND_ACK_MAX));
+  reliable_rec_init (ks->rec_reliable, LINK_RECV_BUFSIZE_STARTUP(&session->opt->frame));
 
   /* Tell peer what bugfixes I have implemented
-   * The packet_id in the initial HARD_RESET = peer's bugfix_map 
+   * The packet_id in the initial HARD_RESET = peer's bugfix_map
    * (c->c2.has_bugfixes_v2)
    */
   ks->send_reliable->packet_id = 0 BUGFIXES_V2(DEFINE_BITMAP);
@@ -1243,7 +1243,7 @@ quirk_name_str(quirks_v2_type bug)
 }
 
 static void
-read_peer_bugfixes_v2 (struct buffer *buf, quirks_v2_type *peer_bugfixes)
+read_peer_bugfixes_v2 (struct buffer *buf, struct quirks *bugfixes)
 {
   quirks_v2_type known_bugs = 0 BUGFIXES_V2(DEFINE_BITMAP);
   quirks_v2_type net_bugfixes;
@@ -1254,10 +1254,10 @@ read_peer_bugfixes_v2 (struct buffer *buf, quirks_v2_type *peer_bugfixes)
     {
       if (buf_read (buf, &net_bugfixes, sizeof (net_bugfixes)))
         {
-          *peer_bugfixes = ntohpid (net_bugfixes);
-          
-          quirks_v2_type peer_bugs = known_bugs & ~*peer_bugfixes;
-          quirks_v2_type my_bugs = *peer_bugfixes & ~known_bugs;
+          quirks_init_v2(bugfixes, ntohpid (net_bugfixes));
+
+          quirks_v2_type peer_bugs = known_bugs & ~bugfixes->v2;
+          quirks_v2_type my_bugs = bugfixes->v2 & ~known_bugs;
           if (my_bugs != 0)
             {
               msg (D_HANDSHAKE, "Peer knows of new bugs: 0x%08x - please update.",
@@ -1332,8 +1332,10 @@ do_new_link_startup(struct tls_multi *multi,
 
     WORKAROUND(bugfixes, UNRELIABLE_RELIABLE)
       {
-        /* Do not start PMTU discovery now, but after TLS
-         * handshake.
+        /* Do not start PMTU discovery now, but after TLS handshake, because
+         * the max_recv_size_local needs to be primed first. This will be the
+         * maximum probe size that can be sent, because the unreliable peer will
+         * ack larger probes, even though it truncates them on link read.
          */
       }
     else
@@ -2452,7 +2454,7 @@ tls_process (struct tls_multi *multi,
                    * that need to be sent, as excess headroom is checked in
                    * write_control_auth.
                    */
-                  buf_init(buf, frame_get_control_headroom(multi->opt.frame, 
+                  buf_init(buf, frame_get_control_headroom(&multi->opt.frame,
                              MIN(CONTROL_SEND_ACK_MAX, ks->rec_ack->len)));
 
 		  /* null buffer */
@@ -2503,8 +2505,8 @@ tls_process (struct tls_multi *multi,
 	  if (!to_link->len && !reliable_ack_empty (ks->rec_ack))
 	    {
 	      buf = &ks->ack_write_buf;
-	      ASSERT (buf_init (buf, frame_get_reliable_headroom(multi->opt.frame, 0)));
-	      write_control_auth (session, ks, buf, to_link_addr, multi->opt.frame, P_ACK_V1,
+	      ASSERT (buf_init (buf, frame_get_reliable_headroom(&multi->opt.frame, 0)));
+	      write_control_auth (session, ks, buf, to_link_addr, &multi->opt.frame, P_ACK_V1,
 				  RELIABLE_ACK_SIZE, false);
 	      *to_link = *buf;
 	      active = true;
@@ -2658,11 +2660,11 @@ tls_process (struct tls_multi *multi,
 	    while ( (buf = reliable_get_buf_output_sequenced (ks->send_reliable)) != NULL)
             {
                 /* Setup buffer headroom for REL_PMTUD_PROBE - no acks. */
-                buf_init(buf, frame_get_control_headroom(multi->opt.frame, 0));
-                
+                buf_init(buf, frame_get_control_headroom(&multi->opt.frame, 0));
+
                 /* Send any pmtu probes before attempting to send TLS data */
                 if (reliable_mark_active_outgoing (ks->send_reliable, buf, P_CONTROL_V1,
-                      REL_PMTUD_PROBE, frame_get_probe_encapsulation(multi->opt.frame)))
+                      REL_PMTUD_PROBE, frame_get_probe_encapsulation(&multi->opt.frame)))
                   {
 		    INCR_GENERATED;
 		    state_change = true; /* do Reliable > Link before returning */
@@ -2689,12 +2691,25 @@ tls_process (struct tls_multi *multi,
                    * that need to be sent, in order to fill the PMTU with useful
                    * data.
                    */
-                  buf_init(buf, frame_get_control_headroom(multi->opt.frame, acks_to_be_sent));
+                  buf_init(buf, frame_get_control_headroom(&multi->opt.frame, acks_to_be_sent));
 
- 
+
+                  /* As client in S_GOT_KEY, we must send a turnaround barrier
+                   * for the server to process our key-exchange ACK before our
+                   * PUSH_REQUEST. Processing our ACK means the server will
+                   * fetch our PUSH_REPLY data from its client-connect script,
+                   * Otherwise, if the PUSH_REQUEST arrives before our
+                   * key exchange ACK, the server drops it, because the
+                   * connection is not considered established yet.
+                   * A turnaround barrier is anything that delivers our key
+                   * exchange ACK and is not a PUSH_REQUEST, but is guaranteed
+                   * to be seen before the PUSH_REQUEST. Ie, a P_CONTROL with
+                   * the exchange ACK as aggregate. If we have nothing to send,
+                   * a P_CONTROL with no data will do.
+                   */
 		  int status = key_state_read_ciphertext (
                     &ks->ks_ssl, buf,
-                    frame_get_control_payload_room(multi->opt.frame, acks_to_be_sent));
+                    frame_get_control_payload_room(&multi->opt.frame, acks_to_be_sent));
 
 		  if (status == -1)
 		    {
@@ -2765,7 +2780,7 @@ tls_process (struct tls_multi *multi,
 
 	  /* Reliable buffer to outgoing TCP/UDP (send up to CONTROL_SEND_ACK_MAX ACKs
 	     for previously received packets) */
-	  if (reliable_can_send (ks->send_reliable, &multi->opt.frame))
+	  if (reliable_can_send (ks->send_reliable, multi->opt.frame))
             {
               ret |= TLSMP_ACTIVE;
               if (!to_link->len)
@@ -2778,13 +2793,13 @@ tls_process (struct tls_multi *multi,
                   b = *buf;
                   INCR_SENT;
 
-                  write_control_auth (session, ks, &b, to_link_addr, &multi->opt.frame, opcode,
+                  write_control_auth (session, ks, &b, to_link_addr, multi->opt.frame, opcode,
                                       CONTROL_SEND_ACK_MAX, true);
                   *to_link = b;
                   // send in loop or break/return;
                   // multi_set_pending(queue, this);
 
-                  multi->tls_not_sync = reliable_can_send (ks->send_reliable, &multi->opt.frame);
+                  multi->tls_not_sync = reliable_can_send (ks->send_reliable, multi->opt.frame);
                   dmsg (D_TLS_DEBUG, "Reliable -> TCP/UDP");
                   break;
                 }
@@ -3018,6 +3033,12 @@ tls_multi_process (struct tls_multi *multi,
   gc_free (&gc);
 
   return active;
+}
+
+void
+tls_schedule_poll (struct tls_multi *multi)
+{
+  multi->tls_not_sync = true;
 }
 
 /*
@@ -3477,7 +3498,7 @@ tls_pre_decrypt (struct tls_multi *multi,
 		  goto error;
 		}
 
-              reliable_send_purge (ks->send_reliable, &send_ack, multi->opt.frame);
+              reliable_send_purge (ks->send_reliable, &send_ack, &multi->opt.frame);
               if (new_link)
                 {
                   do_new_link_startup(multi, session, bugfixes, !!send_ack.len);

@@ -58,6 +58,7 @@ openvpn_SOURCES = \
 	helper.c helper.h \
 	httpdigest.c httpdigest.h \
 	lladdr.c lladdr.h \
+	icmp.c icmp.h \
 	init.c init.h \
 	integer.h \
 	interval.c interval.h \

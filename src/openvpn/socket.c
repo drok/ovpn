@@ -40,6 +40,7 @@
 #include "ps.h"
 #include "manage.h"
 #include "misc.h"
+#include "init.h" /* for {init,free}_socket_shared_buffers */
 
 #include "mtu.h" /* for alloc_buf_sock_tun() */
 
@@ -1545,6 +1546,10 @@ link_socket_init_phase2 (struct link_socket *sock,
    */
   if (sock->resolve_retry_seconds)
     remote_dynamic = sock->remote_host;
+  if (sock->info.proto == PROTO_UDPv4 || sock->info.proto == PROTO_UDPv6)
+    {
+      init_socket_shared_buffers (frame, &sock->buffers.shared);
+    }
 
   /* were we started by inetd or xinetd? */
   if (sock->inetd)
@@ -1831,6 +1836,8 @@ link_socket_close (struct link_socket *sock)
 
       stream_buf_close (&sock->stream_buf);
       free_buf (&sock->stream_buf_data);
+      free_socket_buffers(&sock->buffers);
+
       if (!gremlin)
 	free (sock);
     }
@@ -2688,7 +2695,6 @@ link_socket_read_tcp (struct link_socket *sock,
 
 static socklen_t
 link_socket_read_udp_posix_recvmsg (struct link_socket *sock,
-				    struct buffer *buf,
 				    struct link_socket_actual *from)
 {
   struct iovec iov;
@@ -2696,16 +2702,16 @@ link_socket_read_udp_posix_recvmsg (struct link_socket *sock,
   struct msghdr mesg;
   socklen_t fromlen = sizeof (from->dest.addr);
 
-  iov.iov_base = BPTR (buf);
-  iov.iov_len = buf_forward_capacity_total (buf);
+  iov.iov_base = BPTR (&sock->buffers.shared.read_link_buf);
+  iov.iov_len = buf_forward_capacity_total (&sock->buffers.shared.read_link_buf);
   mesg.msg_iov = &iov;
   mesg.msg_iovlen = 1;
   mesg.msg_name = &from->dest.addr;
   mesg.msg_namelen = fromlen;
   mesg.msg_control = pktinfo_buf;
   mesg.msg_controllen = sizeof pktinfo_buf;
-  buf->len = recvmsg (sock->sd, &mesg, 0);
-  if (buf->len >= 0)
+  sock->buffers.shared.read_link_buf.len = recvmsg (sock->sd, &mesg, 0);
+  if (sock->buffers.shared.read_link_buf.len >= 0)
     {
       struct cmsghdr *cmsg;
       fromlen = mesg.msg_namelen;
@@ -2751,7 +2757,6 @@ link_socket_read_udp_posix_recvmsg (struct link_socket *sock,
 
 ssize_t
 link_socket_read_udp_posix (struct link_socket *sock,
-			    struct buffer *buf,
 			    struct link_socket_actual *from)
 {
   socklen_t fromlen = sizeof (from->dest.addr);
@@ -2760,14 +2765,15 @@ link_socket_read_udp_posix (struct link_socket *sock,
 #if ENABLE_IP_PKTINFO
   /* Both PROTO_UDPv4 and PROTO_UDPv6 */
   if (proto_is_udp(sock->info.proto) && sock->sockflags & SF_USE_IP_PKTINFO)
-    fromlen = link_socket_read_udp_posix_recvmsg (sock, buf, from);
+    fromlen = link_socket_read_udp_posix_recvmsg (sock, from);
   else
 #endif
-    buf->len = recvfrom (sock->sd, BPTR (buf), buf_forward_capacity(buf), 0,
+    sock->buffers.shared.read_link_buf.len = recvfrom (sock->sd, BPTR (&sock->buffers.shared.read_link_buf),
+                         buf_forward_capacity(&sock->buffers.shared.read_link_buf), 0,
 			 &from->dest.addr.sa, &fromlen);
-  if (buf->len >= 0 && expectedlen && fromlen != expectedlen)
+  if (sock->buffers.shared.read_link_buf.len >= 0 && expectedlen && fromlen != expectedlen)
     bad_address_length (fromlen, expectedlen);
-  return buf->len;
+  return sock->buffers.shared.read_link_buf.len;
 }
 
 #endif

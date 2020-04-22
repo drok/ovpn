@@ -104,7 +104,6 @@ struct link_socket_info
   const struct plugin_list *plugins;
   bool remote_float;  
   int proto;                    /* Protocol (PROTO_x defined below) */
-  int mtu_changed;              /* Set to true when mtu value is changed */
 };
 
 /*
@@ -205,6 +204,29 @@ struct link_socket
 # define SF_HOST_RANDOMIZE (1<<3)
 # define SF_GETADDRINFO_DGRAM (1<<4)
   unsigned int sockflags;
+
+  /* for datagram socket*/
+  struct socket_buffers {
+    struct socket_shared_buffers {
+      /* Buffers used to read from TCP/UDP port. */
+      struct buffer read_link_buf;
+    } shared;
+
+    struct socket_data_buffers {
+      /* miscellaneous buffer, used by ping, occ, etc. */
+      struct buffer aux_buf;
+
+#ifdef ENABLE_CRYPTO
+      /* workspace buffers used by crypto routines */
+      struct buffer decrypt_buf;
+#endif
+
+#ifdef ENABLE_LZO
+      /* workspace buffers for LZO compression */
+      struct buffer lzo_decompress_buf;
+#endif
+    } data;
+  } buffers;
 
   /* for stream sockets */
   struct stream_buf stream_buf;
@@ -529,7 +551,7 @@ extern const int proto_overhead[];
 static inline int
 datagram_overhead (int proto)
 {
-  ASSERT (proto >= 0 && proto < PROTO_N);
+  ASSERT (proto > PROTO_NONE && proto < PROTO_N);
   return proto_overhead [proto];
 }
 
@@ -849,16 +871,14 @@ int link_socket_read_tcp (struct link_socket *sock,
 
 static inline int
 link_socket_read_udp_win32 (struct link_socket *sock,
-			    struct buffer *buf,
 			    struct link_socket_actual *from)
 {
-  return socket_finalize (sock->sd, &sock->reads, buf, from);
+  return socket_finalize (sock->sd, &sock->reads, &sock->read_link_buf, from);
 }
 
 #else
 
 ssize_t link_socket_read_udp_posix (struct link_socket *sock,
-				struct buffer *buf,
 				struct link_socket_actual *from);
 
 #endif
@@ -866,25 +886,35 @@ ssize_t link_socket_read_udp_posix (struct link_socket *sock,
 /* read a TCP or UDP packet from link */
 static inline ssize_t
 link_socket_read (struct link_socket *sock,
-		  struct buffer *buf,
 		  struct link_socket_actual *from)
 {
+  buf_reset_len(&sock->buffers.shared.read_link_buf);
+
   if (proto_is_udp(sock->info.proto)) /* unified UDPv4 and UDPv6 */
     {
       int res;
 
 #ifdef WIN32
-      res = link_socket_read_udp_win32 (sock, buf, from);
+      res = link_socket_read_udp_win32 (sock, from);
 #else
-      res = link_socket_read_udp_posix (sock, buf, from);
+      res = link_socket_read_udp_posix (sock, from);
 #endif
+      if (BCAP(&sock->buffers.shared.read_link_buf) == 0)
+        {
+          /* Guard byte was overwritten. Incomming datagram is certainly
+           * truncated.
+           * TODO: Respond with ICMP PTB
+           */
+          buf_reset_len(&sock->buffers.shared.read_link_buf);
+          res = 0;
+        }
       return res;
     }
   else if (proto_is_tcp(sock->info.proto)) /* unified TCPv4 and TCPv6 */
     {
       /* from address was returned by accept */
       addr_copy_sa(&from->dest, &sock->info.lsa->actual.dest);
-      return link_socket_read_tcp (sock, buf);
+      return link_socket_read_tcp (sock, &sock->buffers.shared.read_link_buf);
     }
   else
     {

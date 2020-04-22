@@ -91,5 +91,7 @@ is_occ_msg (const struct buffer* buf)
 
 void process_received_occ_msg (struct context *c);
 
+void occ_compute_strings (struct context *c);
+
 #endif
 #endif

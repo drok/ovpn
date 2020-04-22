@@ -103,6 +103,7 @@ const char title_string[] =
   " [MH]"
 #endif
   " [IPv6]"
+  " [RFC4821]"
   " built on " __DATE__
 ;
 
@@ -274,23 +275,14 @@ static const char usage_message[] =
 #if PASSTOS_CAPABILITY
   "--passtos       : TOS passthrough (applies to IPv4 only).\n"
 #endif
-  "--tun-mtu n     : MTU for the tun/tap interface (default=%d)\n"
+  "--tun-mtu n     : MTU for the tun/tap interface (default=auto on clients,\n"
+  "                  %d on servers)\n"
   "--tun-mtu-extra n : Assume that tun/tap device might return as many\n"
   "                  as n bytes more than the tun-mtu size on read\n"
   "                  (default TUN=0 TAP=%d).\n"
-  "--link-mtu n    : Take the TCP/UDP device MTU to be n and derive the tun MTU\n"
-  "                  from it.\n"
-#ifdef ENABLE_OCC
-  "--mtu-test      : Empirically measure and report MTU.\n"
-#endif
 #ifdef ENABLE_FRAGMENT
-  "--fragment max  : Enable internal datagram fragmentation so that no UDP\n"
-  "                  datagrams are sent which are larger than max bytes.\n"
+  "--fragment      : Enable inter-operation with old peers that use this option.\n"
   "                  Adds 4 bytes of overhead per datagram.\n"
-#endif
-#if !defined(FIXME) || !defined(WORKAROUND_UNRELIABLE_RELIABLE)
-  "--mssfix [n]    : Set upper bound on TCP MSS, default = tun-mtu size\n"
-  "                  or --fragment max value, whichever is lower.\n"
 #endif
 "--sndbuf size   : Set the TCP/UDP send buffer size.\n"
   "--rcvbuf size   : Set the TCP/UDP receive buffer size.\n"
@@ -786,7 +778,7 @@ init_options (struct options *o, const bool init_gc)
   o->ce.bind_local = true;
   o->ce.tun_mtu = TUN_MTU_DEFAULT;
   o->ce.link_mtu = LINK_MTU_DEFAULT;
-  o->ce.mssfix = MSSFIX_DEFAULT;
+  o->ce.enable_mssfix = true;
   o->route_delay_window = 30;
   o->max_routes = MAX_ROUTES_DEFAULT;
   o->resolve_retry_seconds = RESOLV_RETRY_INFINITE;
@@ -1388,9 +1380,9 @@ show_connection_entry (const struct connection_entry *o)
   SHOW_BOOL (UNUSED_tun_mtu_extra_defined);
 
 #ifdef ENABLE_FRAGMENT
-  SHOW_INT (fragment);
+  SHOW_BOOL (enable_fragment);
 #endif
-  SHOW_INT (mssfix);
+  SHOW_BOOL (enable_mssfix);
 
 #ifdef ENABLE_OCC
   SHOW_INT (explicit_exit_notification);
@@ -1980,7 +1972,7 @@ options_postprocess_verify_ce (const struct options *options, const struct conne
    */
 
 #ifdef ENABLE_FRAGMENT
-  if (!proto_is_udp(ce->proto) && ce->fragment)
+  if (!proto_is_udp(ce->proto) && ce->enable_fragment)
     msg (M_USAGE, "--fragment can only be used with --proto udp");
 #endif
 
@@ -2408,20 +2400,6 @@ options_postprocess_mutate_ce (struct options *o, struct connection_entry *ce)
   /* if protocol forcing is enabled, disable all protocols except for the forced one */
   if (o->proto_force >= 0 && proto_is_tcp(o->proto_force) != proto_is_tcp(ce->proto))
     ce->flags |= CE_DISABLED;
-
-  /*
-   * If --mssfix is supplied without a parameter, default
-   * it to --fragment value, if --fragment is specified.
-   */
-  if (o->ce.mssfix_default)
-    {
-#ifdef ENABLE_FRAGMENT
-      if (ce->fragment)
-	ce->mssfix = ce->fragment;
-#else
-      msg (M_USAGE, "--mssfix must specify a parameter");
-#endif      
-    }
 
   /*
    * Set MTU defaults
@@ -2940,9 +2918,7 @@ pre_pull_restore (struct options *o)
  *
  * --dev tun|tap [unit number need not match]
  * --dev-type tun|tap
- * --link-mtu (deprecated, UNRELIABLE_RELIABLE_V2)
  * --udp-mtu
- * --tun-mtu (deprecated, UNRELIABLE_RELIABLE_V2)
  * --proto udp (deprecated, UNRELIABLE_RELIABLE_V2)
  * --proto tcp-client [matched with --proto tcp-server
  *                     on the other end of the connection]
@@ -3049,7 +3025,7 @@ options_string (const struct options *o,
 #endif
 
 #ifdef ENABLE_FRAGMENT
-  if (o->ce.fragment)
+  if (o->ce.enable_fragment)
     buf_printf (&out, ",mtu-dynamic");
 #endif
 
@@ -4974,11 +4950,11 @@ add_option (struct options *options,
       msg (msglevel, "--mtu-dynamic has been replaced by --fragment");
       goto err;
     }
-  else if (streq (p[0], "fragment") && p[1])
+  else if (streq (p[0], "fragment") )
     {
 /*      VERIFY_PERMISSION (OPT_P_MTU); */
       VERIFY_PERMISSION (OPT_P_MTU|OPT_P_CONNECTION);
-      options->ce.fragment = positive_atoi (p[1]);
+      options->ce.enable_fragment = true;
     }
 #endif
   else if (streq (p[0], "mtu-disc") && p[1])
@@ -5550,13 +5526,8 @@ add_option (struct options *options,
   else if (streq (p[0], "mssfix"))
     {
       VERIFY_PERMISSION (OPT_P_GENERAL|OPT_P_CONNECTION);
-      if (p[1])
-	{
-	  options->ce.mssfix = positive_atoi (p[1]);
-	}
-      else
-	options->ce.mssfix_default = true;
-
+      if (p[1] && atoi (p[1]) == 0)
+        options->ce.enable_mssfix = false;
     }
 #ifdef ENABLE_OCC
   else if (streq (p[0], "disable-occ"))

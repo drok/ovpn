@@ -58,6 +58,9 @@
 #define RELIABLE_N_SEND_BUFFERS  4
 #define RELIABLE_N_REC_BUFFERS   8
 
+
+
+
 /**
  * The acknowledgment structure in which packet IDs are stored for later
  * acknowledgment.
@@ -270,6 +273,12 @@ void reliable_send_free (struct send_reliable *rel);
  * @param rel The rec_reliable structure to clean up.
  */
 void reliable_rec_free (struct rec_reliable *rel);
+
+/* How many bytes will it take to transmit n acks in one frame? */
+int reliable_ack_get_frame_extra (int n_acks);
+
+/* Change the buffer size */
+void reliable_realloc (struct send_reliable *rel, int buf_size);
 
 /* How many bytes will it take to transmit n acks in one frame? */
 int reliable_ack_get_frame_extra (int n_acks);

@@ -122,6 +122,14 @@ void plpmtud_set_max_probe (struct plpmtud *state, uint16_t max_probe);
 void
 plpmtud_start (struct plpmtud *state);
 
+static inline bool
+plpmtud_is_active (const struct plpmtud *state)
+{
+  ASSERT (IS_INITIALIZED(state));
+
+  return state->active != PMTUD_DONE;
+}
+
 /** @} name Functions for inserting incoming packets */
 
 
@@ -134,7 +142,7 @@ plpmtud_start (struct plpmtud *state);
  * @param state PMTUD state object
  * @return the current best Path MTU estimate 
  */
-uint16_t 
+uint16_t
 plpmtud_get_pmtu (const struct plpmtud *state);
 
 /* Probing Gate. Called when there is an opportunity to probe, responds

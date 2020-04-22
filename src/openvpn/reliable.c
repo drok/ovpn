@@ -443,6 +443,7 @@ reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack,
 	    }
 	}
     }
+  return ret;
 }
 
 /* print the current sequence of active packet IDs */
@@ -591,6 +592,8 @@ reliable_get_buf_output_sequenced (struct send_reliable *rel)
               ret = &e->buf;
               freshest_ack_age = rel->packet_id - e->packet_id;
             }
+          else if (ret == NULL)
+            ret = &e->buf;
         }
       else if (ret == NULL)
         ret = &e->buf;
@@ -661,7 +664,8 @@ reliable_can_send (struct send_reliable *rel, struct frame *frame)
         {
           if (e->next_try != 0 && now >= e->next_try)
             {
-                if (!plpmtud_lostprobe(&rel->pmtud_state, e->buf.len))
+                if (!plpmtud_lostprobe(&rel->pmtud_state, e->buf.len +
+                        frame_get_reliable_encapsulation(frame, 0)))
                   {
                     /* Discovery not done, can send another probe right away */
                     ++n_active;
@@ -871,7 +875,7 @@ reliable_mark_active_outgoing (struct send_reliable *rel, struct buffer *buf, in
           e->timeout = rel->initial_timeout;
           e->opcode = opcode;
 	  e->next_try = 0;
-          // e->sent_time = timeref;
+      e->sent_time = timeref;
 	  dmsg (D_REL_DEBUG, "ACK mark active outgoing ID " packet_id_format "%s",
            (packet_id_print_type)e->packet_id,
             e->active == REL_PMTUD_PROBE ? " (PMTU probe)" : "");

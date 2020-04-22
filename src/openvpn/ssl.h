@@ -252,6 +252,8 @@ int tls_multi_process (struct tls_multi *multi,
 
 int tls_multi_process_dowork(struct context *c);
 
+void tls_schedule_poll (struct tls_multi *multi);
+
 /**************************************************************************/
 /**
  * Determine whether an incoming packet is a data channel or control
