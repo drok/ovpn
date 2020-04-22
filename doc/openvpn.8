@@ -1299,20 +1299,24 @@ which were successfully received.  The
 process normally takes about 3 minutes to complete.
 .\"*********************************************************
 .TP
-.B \-\-fragment max
-Enable internal datagram fragmentation so
+.B \-\-fragment [max]
+[DEPRECATED] Enable internal datagram fragmentation so
 that no UDP datagrams are sent which
 are larger than
 .B max
 bytes.
 
-The
+This capability is only needed for inter\-operation with old peers
+which do not support RFC4821 PMTU discovery. The
 .B max
-parameter is interpreted in the same way as the
-.B \-\-link\-mtu
-parameter, i.e. the UDP packet size after encapsulation
-overhead has been added in, but not including
-the UDP header itself.
+parameter is ignored for backwards compatibility with old configurations. When
+connecting with peers that also support RFC4821, this option is completely
+ignored.
+Any necessary fragmentation is done by the host OS, with one notable exception:
+When connecting with pre-RFC4821 peers, configured with \-\-link\-mtu smaller
+than 1280+crypto overhead, TUN IPv6 packets smaller than 1280\-bytes will be
+fragmented internally if necessary, as host OS will force a minimum 1280\-byte
+minimum MTU for IPv6 TUN devices.
 
 The
 .B \-\-fragment
@@ -1321,22 +1325,8 @@ option only makes sense when you are using the UDP protocol (
 ).
 
 .B \-\-fragment
-adds 4 bytes of overhead per datagram.
+adds 4 bytes of overhead per datagram if the peer does not support RFC4821.
 
-See the
-.B \-\-mssfix
-option below for an important related option to
-.B \-\-fragment.
-
-It should also be noted that this option is not meant to replace
-UDP fragmentation at the IP stack level.  It is only meant as a
-last resort when path MTU discovery is broken.  Using this option
-is less efficient than fixing path MTU discovery for your IP link and
-using native IP fragmentation instead.
-
-Having said that, there are circumstances where using OpenVPN's
-internal fragmentation capability may be your only option, such
-as tunneling a UDP multicast stream which requires fragmentation.
 .\"*********************************************************
 .TP
 .B \-\-mssfix max
