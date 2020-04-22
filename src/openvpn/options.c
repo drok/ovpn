@@ -787,7 +787,7 @@ init_options (struct options *o, const bool init_gc)
   o->ce.bind_local = true;
   o->ce.tun_mtu = TUN_MTU_DEFAULT;
   o->ce.link_mtu = LINK_MTU_DEFAULT;
-  o->ce.mssfix = MSSFIX_DEFAULT;
+  o->ce.enable_mssfix = true;
   o->route_delay_window = 30;
   o->max_routes = MAX_ROUTES_DEFAULT;
   o->resolve_retry_seconds = RESOLV_RETRY_INFINITE;
@@ -1391,7 +1391,7 @@ show_connection_entry (const struct connection_entry *o)
 #ifdef ENABLE_FRAGMENT
   SHOW_INT (fragment);
 #endif
-  SHOW_INT (mssfix);
+  SHOW_BOOL (enable_mssfix);
 
 #ifdef ENABLE_OCC
   SHOW_INT (explicit_exit_notification);
@@ -2409,20 +2409,6 @@ options_postprocess_mutate_ce (struct options *o, struct connection_entry *ce)
   /* if protocol forcing is enabled, disable all protocols except for the forced one */
   if (o->proto_force >= 0 && proto_is_tcp(o->proto_force) != proto_is_tcp(ce->proto))
     ce->flags |= CE_DISABLED;
-
-  /*
-   * If --mssfix is supplied without a parameter, default
-   * it to --fragment value, if --fragment is specified.
-   */
-  if (o->ce.mssfix_default)
-    {
-#ifdef ENABLE_FRAGMENT
-      if (ce->fragment)
-	ce->mssfix = ce->fragment;
-#else
-      msg (M_USAGE, "--mssfix must specify a parameter");
-#endif      
-    }
 
   /*
    * Set MTU defaults
@@ -5551,13 +5537,7 @@ add_option (struct options *options,
   else if (streq (p[0], "mssfix"))
     {
       VERIFY_PERMISSION (OPT_P_GENERAL|OPT_P_CONNECTION);
-      if (p[1])
-	{
-	  options->ce.mssfix = positive_atoi (p[1]);
-	}
-      else
-	options->ce.mssfix_default = true;
-
+      /* Do nothing, it's enabled by default, cannot be turned off. */
     }
 #ifdef ENABLE_OCC
   else if (streq (p[0], "disable-occ"))

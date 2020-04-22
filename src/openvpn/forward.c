@@ -1268,7 +1268,7 @@ process_incoming_tun (struct context *c)
 void
 process_ip_header (struct context *c, unsigned int flags, struct buffer *buf)
 {
-  if (!c->options.ce.mssfix)
+  if (!c->options.ce.enable_mssfix)
     flags &= ~PIP_MSSFIX;
 #if PASSTOS_CAPABILITY
   if (!c->options.passtos)

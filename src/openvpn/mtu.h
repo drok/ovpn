@@ -169,15 +169,6 @@
  */
 #define TAP_MTU_EXTRA_DEFAULT  32
 
-
-#if !defined(FIXME) || !defined(WORKAROUND_UNRELIABLE_RELIABLE)
-/*
- * Default MSSFIX value, used for reducing TCP MTU size
- */
-#define MSSFIX_DEFAULT     1450
-
-#endif
-
 /**************************************************************************/
 /**
  * Packet geometry parameters.

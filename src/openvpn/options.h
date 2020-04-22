@@ -120,8 +120,7 @@ struct connection_entry
   int fragment;          /* internal fragmentation size */
 #if !defined(FIXME) || !defined(WORKAROUND_UNRELIABLE_RELIABLE)
   /* FIXME: Remove mssfix, it should be automatic and always enabled */
-  int mssfix;            /* Upper bound on TCP MSS */
-  bool mssfix_default;   /* true if --mssfix was supplied without a parameter */
+  bool enable_mssfix;    /* true if --mssfix is present */
 #endif
 
 #ifdef ENABLE_OCC
