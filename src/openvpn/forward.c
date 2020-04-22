@@ -992,6 +992,7 @@ read_incoming_tun (struct context *c)
   uint16_t oh = frame_get_data_comp_overhead(c->c2.frame, TUN_RECV_BUFSIZE_STARTUP);
   uint16_t hr = frame_get_data_comp_headroom(c->c2.frame);
   uint16_t expected = TUN_RECV_BUFSIZE_STARTUP - oh + hr;
+  uint16_t exp_p2p = c->mode == CM_P2P ? (TUN_MSDU_GUARD + (c->options.ce.tun_mtu_defined ? c->options.ce.tun_mtu : frame_get_data_comp_payload_room (c->c2.frame))) : 0;
   
   ASSERT ( ( 
           (c->mode == CM_P2P && 

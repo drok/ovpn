@@ -83,13 +83,10 @@ void icmp_ptb_build(struct buffer *buf, uint16_t mtu)
   } *orig_hdr = (void*) (BPTR(buf) + sizeof(*hdr));
  
   buf_inc_len (buf, -BLEN(buf));
-  ASSERT (BLEN(buf) == 0);
-  ASSERT (RETURNED_LEN == 20);
-  ASSERT (sizeof (*hdr) == 28);
+
   memmove(buf_write_alloc(buf, RETURNED_LEN + sizeof(*hdr)) + sizeof(*hdr),
         BPTR(buf), RETURNED_LEN);
 
-  ASSERT (BLEN(buf) == 48);
   hdr->ip.daddr = orig_hdr->ip.saddr;
   hdr->ip.saddr = orig_hdr->ip.daddr;
   hdr->ip.protocol = OPENVPN_IPPROTO_ICMP;
