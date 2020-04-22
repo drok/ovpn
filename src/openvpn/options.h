@@ -236,10 +236,6 @@ struct options
 
   int proto_force;
 
-#ifdef ENABLE_OCC
-  bool mtu_test;
-#endif
-
 #ifdef ENABLE_MEMSTATS
   char *memstats_fn;
 #endif
