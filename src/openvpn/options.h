@@ -114,8 +114,6 @@ struct connection_entry
   bool tun_mtu_defined;  /* true if user overriding parm with command line option */
   int UNUSED_tun_mtu_extra;
   bool UNUSED_tun_mtu_extra_defined;
-  int link_mtu;          /* MTU of device over which tunnel packets pass via TCP/UDP */
-  bool link_mtu_defined; /* true if user overriding parm with command line option */
 
   bool enable_fragment;   /* enable internal fragmentation */
   bool enable_mssfix;    /* true if --mssfix is present */
