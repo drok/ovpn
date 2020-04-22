@@ -285,8 +285,6 @@ static const char usage_message[] =
   "--fragment      : Enable inter-operation with old peers that use this option.\n"
   "                  Adds 4 bytes of overhead per datagram.\n"
 #endif
-#if !defined(FIXME) || !defined(WORKAROUND_UNRELIABLE_RELIABLE)
-#endif
 "--sndbuf size   : Set the TCP/UDP send buffer size.\n"
   "--rcvbuf size   : Set the TCP/UDP receive buffer size.\n"
 #if defined(TARGET_LINUX) && HAVE_DECL_SO_MARK

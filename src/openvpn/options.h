@@ -118,10 +118,7 @@ struct connection_entry
   bool link_mtu_defined; /* true if user overriding parm with command line option */
 
   bool enable_fragment;   /* enable internal fragmentation */
-#if !defined(FIXME) || !defined(WORKAROUND_UNRELIABLE_RELIABLE)
-  /* FIXME: Remove mssfix, it should be automatic and always enabled */
   bool enable_mssfix;    /* true if --mssfix is present */
-#endif
 
 #ifdef ENABLE_OCC
   int explicit_exit_notification;  /* Explicitly tell peer when we are exiting via OCC_EXIT message */
