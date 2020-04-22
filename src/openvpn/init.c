@@ -3600,10 +3600,6 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
   /* initialize MTU variables */
   do_init_frame (c);
 
-  /* init workspace buffers whose size is derived from frame size */
-//  if (c->mode == CM_P2P || c->mode == CM_CHILD_TCP)
-//    do_init_buffers (c);
-
 #ifdef ENABLE_FRAGMENT
   /* initialize internal fragmentation capability with known frame size */
   if (options->ce.enable_fragment && (c->mode == CM_P2P || child))
