@@ -275,12 +275,11 @@ static const char usage_message[] =
 #if PASSTOS_CAPABILITY
   "--passtos       : TOS passthrough (applies to IPv4 only).\n"
 #endif
-  "--tun-mtu n     : MTU for the tun/tap interface (default=%d)\n"
+  "--tun-mtu n     : MTU for the tun/tap interface (default=auto on clients,\n"
+  "                  %d on servers)\n"
   "--tun-mtu-extra n : Assume that tun/tap device might return as many\n"
   "                  as n bytes more than the tun-mtu size on read\n"
   "                  (default TUN=0 TAP=%d).\n"
-  "--link-mtu n    : Take the TCP/UDP device MTU to be n and derive the tun MTU\n"
-  "                  from it.\n"
 #ifdef ENABLE_FRAGMENT
   "--fragment      : Enable inter-operation with old peers that use this option.\n"
   "                  Adds 4 bytes of overhead per datagram.\n"
@@ -2911,9 +2910,7 @@ pre_pull_restore (struct options *o)
  *
  * --dev tun|tap [unit number need not match]
  * --dev-type tun|tap
- * --link-mtu (deprecated, UNRELIABLE_RELIABLE_V2)
  * --udp-mtu
- * --tun-mtu (deprecated, UNRELIABLE_RELIABLE_V2)
  * --proto udp (deprecated, UNRELIABLE_RELIABLE_V2)
  * --proto tcp-client [matched with --proto tcp-server
  *                     on the other end of the connection]
