@@ -353,7 +353,6 @@ block:
 .B http-proxy-option,
 .B http-proxy-retry,
 .B http-proxy-timeout,
-.B link-mtu,
 .B local,
 .B lport,
 .B nobind,
@@ -1238,13 +1237,6 @@ on non-Windows clients).
 Block access to local LAN when the tunnel is active, except for
 the LAN gateway itself.  This is accomplished by routing the local
 LAN (except for the LAN gateway address) into the tunnel.
-.\"*********************************************************
-.TP
-.B \-\-link\-mtu n
-Sets an upper bound on the size of UDP packets which are sent
-between OpenVPN peers.  It's best not to set this parameter unless
-you know what you're doing.
-.\"*********************************************************
 .\"*********************************************************
 .TP
 .B \-\-redirect\-private [flags]
@@ -3445,7 +3437,7 @@ Clients that connect with options that are incompatible
 with those of the server will be disconnected.
 
 Options that will be compared for compatibility include
-dev-type, link-mtu, tun-mtu, proto, tun-ipv6, ifconfig,
+dev-type, tun-mtu, proto, tun-ipv6, ifconfig,
 comp-lzo, fragment, keydir, cipher, auth, keysize, secret,
 no-replay, no-iv, tls-auth, key-method, tls-server, and tls-client.
 
@@ -5221,8 +5213,6 @@ option above).
 
 One disadvantage of persistent tunnels is that it is harder to automatically
 configure their MTU value (see
-.B \-\-link\-mtu
-and
 .B \-\-tun\-mtu
 above).
 
