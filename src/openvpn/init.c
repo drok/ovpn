@@ -2597,17 +2597,6 @@ do_init_frame (struct context *c)
 #endif
 #endif
 
-#if defined(FIXME)
-  /* Does this warning make sense with RFC4821?
-   */
-#ifdef ENABLE_FRAGMENT
-  if ((c->options.ce.mssfix || c->options.ce.fragment)
-      && TUN_MTU_SIZE (&c->c2.XXX_frame_fragment) != ETHERNET_MTU)
-    msg (M_WARN,
-	 "WARNING: normally if you use --mssfix and/or --fragment, you should also set --tun-mtu %d (currently it is %d)",
-	 ETHERNET_MTU, TUN_MTU_SIZE (&c->c2.XXX_frame_fragment));
-#endif
-#endif
 }
 
 static void

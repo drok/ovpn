@@ -286,8 +286,6 @@ static const char usage_message[] =
   "                  Adds 4 bytes of overhead per datagram.\n"
 #endif
 #if !defined(FIXME) || !defined(WORKAROUND_UNRELIABLE_RELIABLE)
-  "--mssfix [n]    : Set upper bound on TCP MSS, default = tun-mtu size\n"
-  "                  or --fragment max value, whichever is lower.\n"
 #endif
 "--sndbuf size   : Set the TCP/UDP send buffer size.\n"
   "--rcvbuf size   : Set the TCP/UDP receive buffer size.\n"
@@ -5518,7 +5516,8 @@ add_option (struct options *options,
   else if (streq (p[0], "mssfix"))
     {
       VERIFY_PERMISSION (OPT_P_GENERAL|OPT_P_CONNECTION);
-      /* Do nothing, it's enabled by default, cannot be turned off. */
+      if (p[1] && atoi (p[1]) == 0)
+        options->ce.enable_mssfix = false;
     }
 #ifdef ENABLE_OCC
   else if (streq (p[0], "disable-occ"))
