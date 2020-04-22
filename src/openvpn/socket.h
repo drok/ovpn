@@ -1026,6 +1026,18 @@ link_socket_write (struct link_socket *sock,
 {
   if (proto_is_udp(sock->info.proto)) /* unified UDPv4 and UDPv6 */
     {
+      /* TODO: (maybe)
+       * When connecting peers over networks with very small PMTU (say under
+       * 576+overhead for IPv4 connections or 1280+overhead for IPv6, we should
+       * send fragmented IP packets (as opposed to UDP datagrams)
+       * This will allow TUN with minimum OS-enforced MTU of 576/1280 to be
+       * connected to a remote TUN even though the underlying network would be
+       * unable to carry the same traffic.
+       * Something similar is accomplished with --fragment, at greater
+       * resource cost, and it must be turned on in the configuration, thus
+       * it cannot be enabled depending on (changing) network conditions.
+       */
+
       return link_socket_write_udp (sock, buf, to);
     }
   else if (proto_is_tcp(sock->info.proto)) /* unified TCPv4 and TCPv6 */
