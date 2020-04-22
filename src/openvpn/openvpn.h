@@ -307,18 +307,16 @@ struct context_2
    * Keep track of maximum packet size received so far
    * (of authenticated packets).
    */
+#if defined (UNRELIABLE_RELIABLE_V2)
   int original_recv_size;	/* temporary */
   int max_recv_size_local;	/* max packet size received */
-  int max_recv_size_remote;	/* max packet size received by remote */
   int max_send_size_local;	/* max packet size sent */
-  int max_send_size_remote;	/* max packet size sent by remote */
 
 #ifdef ENABLE_OCC
   /* remote wants us to send back a load test packet of this size */
-  int XXX_occ_mtu_load_size;
+  int occ_mtu_load_size;
 
-  struct event_timeout XXX_occ_mtu_load_test_interval;
-  int XXX_occ_mtu_load_n_tries;
+#endif
 #endif
 
 #ifdef ENABLE_CRYPTO

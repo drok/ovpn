@@ -49,6 +49,7 @@
 #define OCC_INTERVAL_SECONDS 10
 #define OCC_N_TRIES          12
 
+#if defined(UNRELIABLE_RELIABLE_V2)
 /*
  * Other OCC protocol opcodes used to estimate the MTU empirically.
  */
@@ -63,12 +64,14 @@
  * once every n seconds, if --mtu-test is specified.
  */
 #define OCC_MTU_LOAD_INTERVAL_SECONDS 3
+#endif
 
 /*
  * Send an exit message to remote.
  */
 #define OCC_EXIT               6
 
+#if defined(UNRELIABLE_RELIABLE_V2)
 /*
  * Used to conduct a load test command sequence
  * of UDP connection for empirical MTU measurement.
@@ -80,6 +83,7 @@ struct mtu_load_test
 				   this delta against currently
 				   configured MTU */
 };
+#endif
 
 extern const uint8_t occ_magic[];
 

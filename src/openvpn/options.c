@@ -280,6 +280,8 @@ static const char usage_message[] =
   "--tun-mtu-extra n : Assume that tun/tap device might return as many\n"
   "                  as n bytes more than the tun-mtu size on read\n"
   "                  (default TUN=0 TAP=%d).\n"
+  "--link-mtu n    : Take the TCP/UDP device MTU to be n and derive the tun MTU\n"
+  "                  from it.\n"
 #ifdef ENABLE_FRAGMENT
   "--fragment      : Enable inter-operation with old peers that use this option.\n"
   "                  Adds 4 bytes of overhead per datagram.\n"
@@ -1458,9 +1460,6 @@ show_settings (const struct options *o)
 #ifdef ENABLE_FEATURE_SHAPER
   SHOW_INT (shaper);
 #endif
-#ifdef ENABLE_OCC
-  SHOW_INT (mtu_test);
-#endif
 
   SHOW_BOOL (mlock);
 
@@ -1890,11 +1889,6 @@ options_postprocess_verify_ce (const struct options *options, const struct conne
       && ce->proto != PROTO_TCPv6_CLIENT)
     msg (M_USAGE, "--connect-timeout doesn't make sense unless also used with "
 	 "--proto tcp-client or tcp6-client");
-
-#ifdef ENABLE_OCC
-  if (!proto_is_udp(ce->proto) && options->mtu_test)
-    msg (M_USAGE, "--mtu-test only makes sense with --proto udp");
-#endif
 
   /* will we be pulling options from server? */
 #if P2MP
@@ -4962,13 +4956,6 @@ add_option (struct options *options,
       VERIFY_PERMISSION (OPT_P_MTU|OPT_P_CONNECTION);
       msg (msglevel, "--mtu-disc is ignored (obsolete)");
     }
-#ifdef ENABLE_OCC
-  else if (streq (p[0], "mtu-test"))
-    {
-      VERIFY_PERMISSION (OPT_P_GENERAL);
-      options->mtu_test = true;
-    }
-#endif
   else if (streq (p[0], "nice") && p[1])
     {
       VERIFY_PERMISSION (OPT_P_NICE);

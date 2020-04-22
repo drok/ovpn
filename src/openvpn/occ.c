@@ -67,92 +67,6 @@ const uint8_t occ_magic[] = {
 static_assert (OCC_STRING_SIZE == sizeof(occ_magic),
                "OCC_STRING_SIZE must be set to sizeof (occ_magic)");
 
-static const struct mtu_load_test XXX_mtu_load_test_sequence[] = {
-
-  {OCC_MTU_LOAD_REQUEST, -1000},
-  {OCC_MTU_LOAD, -1000},
-  {OCC_MTU_LOAD_REQUEST, -1000},
-  {OCC_MTU_LOAD, -1000},
-  {OCC_MTU_LOAD_REQUEST, -1000},
-  {OCC_MTU_LOAD, -1000},
-
-  {OCC_MTU_LOAD_REQUEST, -750},
-  {OCC_MTU_LOAD, -750},
-  {OCC_MTU_LOAD_REQUEST, -750},
-  {OCC_MTU_LOAD, -750},
-  {OCC_MTU_LOAD_REQUEST, -750},
-  {OCC_MTU_LOAD, -750},
-
-  {OCC_MTU_LOAD_REQUEST, -500},
-  {OCC_MTU_LOAD, -500},
-  {OCC_MTU_LOAD_REQUEST, -500},
-  {OCC_MTU_LOAD, -500},
-  {OCC_MTU_LOAD_REQUEST, -500},
-  {OCC_MTU_LOAD, -500},
-
-  {OCC_MTU_LOAD_REQUEST, -400},
-  {OCC_MTU_LOAD, -400},
-  {OCC_MTU_LOAD_REQUEST, -400},
-  {OCC_MTU_LOAD, -400},
-  {OCC_MTU_LOAD_REQUEST, -400},
-  {OCC_MTU_LOAD, -400},
-
-  {OCC_MTU_LOAD_REQUEST, -300},
-  {OCC_MTU_LOAD, -300},
-  {OCC_MTU_LOAD_REQUEST, -300},
-  {OCC_MTU_LOAD, -300},
-  {OCC_MTU_LOAD_REQUEST, -300},
-  {OCC_MTU_LOAD, -300},
-
-  {OCC_MTU_LOAD_REQUEST, -200},
-  {OCC_MTU_LOAD, -200},
-  {OCC_MTU_LOAD_REQUEST, -200},
-  {OCC_MTU_LOAD, -200},
-  {OCC_MTU_LOAD_REQUEST, -200},
-  {OCC_MTU_LOAD, -200},
-
-  {OCC_MTU_LOAD_REQUEST, -150},
-  {OCC_MTU_LOAD, -150},
-  {OCC_MTU_LOAD_REQUEST, -150},
-  {OCC_MTU_LOAD, -150},
-  {OCC_MTU_LOAD_REQUEST, -150},
-  {OCC_MTU_LOAD, -150},
-
-  {OCC_MTU_LOAD_REQUEST, -100},
-  {OCC_MTU_LOAD, -100},
-  {OCC_MTU_LOAD_REQUEST, -100},
-  {OCC_MTU_LOAD, -100},
-  {OCC_MTU_LOAD_REQUEST, -100},
-  {OCC_MTU_LOAD, -100},
-
-  {OCC_MTU_LOAD_REQUEST, -50},
-  {OCC_MTU_LOAD, -50},
-  {OCC_MTU_LOAD_REQUEST, -50},
-  {OCC_MTU_LOAD, -50},
-  {OCC_MTU_LOAD_REQUEST, -50},
-  {OCC_MTU_LOAD, -50},
-
-  {OCC_MTU_LOAD_REQUEST, 0},
-  {OCC_MTU_LOAD, 0},
-  {OCC_MTU_LOAD_REQUEST, 0},
-  {OCC_MTU_LOAD, 0},
-  {OCC_MTU_LOAD_REQUEST, 0},
-  {OCC_MTU_LOAD, 0},
-
-  {OCC_MTU_REQUEST, 0},
-  {OCC_MTU_REQUEST, 0},
-  {OCC_MTU_REQUEST, 0},
-  {OCC_MTU_REQUEST, 0},
-  {OCC_MTU_REQUEST, 0},
-  {OCC_MTU_REQUEST, 0},
-  {OCC_MTU_REQUEST, 0},
-  {OCC_MTU_REQUEST, 0},
-  {OCC_MTU_REQUEST, 0},
-  {OCC_MTU_REQUEST, 0},
-
-  {-1, 0}
-};
-
 /*
  * Get local and remote options compatibility strings.
  */
@@ -226,34 +140,6 @@ check_send_occ_req_dowork (struct context *c)
 }
 
 void
-XXX_check_send_occ_load_test_dowork (struct context *c)
-{
-  if (CONNECTION_ESTABLISHED (c))
-    {
-      const struct mtu_load_test *entry;
-
-      if (!c->c2.XXX_occ_mtu_load_n_tries)
-	msg (M_INFO,
-	     "NOTE: Beginning empirical MTU test -- results should be available in 3 to 4 minutes.");
-
-      entry = &XXX_mtu_load_test_sequence[c->c2.XXX_occ_mtu_load_n_tries++];
-      if (entry->op >= 0)
-	{
-	  c->c2.occ_op = entry->op;
-	  c->c2.XXX_occ_mtu_load_size =
-	    frame_get_link_pmtu (c->c2.frame) + entry->delta;
-	}
-      else
-	{
-	  msg (M_INFO,
-	       "NOTE: failed to empirically measure MTU (requires " PACKAGE_NAME " 1.5 or higher at other end of connection).");
-	  event_timeout_clear (&c->c2.XXX_occ_mtu_load_test_interval);
-	  c->c2.XXX_occ_mtu_load_n_tries = 0;
-	}
-    }
-}
-
-void
 check_send_occ_msg_dowork (struct context *c)
 {
   bool doit = false;
@@ -298,13 +184,6 @@ check_send_occ_msg_dowork (struct context *c)
               }
             break;
 
-          case OCC_MTU_REQUEST:
-            if (!buf_write_u8 (&c->c2.buf, OCC_MTU_REQUEST))
-              break;
-            dmsg (D_PACKET_CONTENT, "SENT OCC_MTU_REQUEST");
-            doit = true;
-            break;
-
           case OCC_MTU_REPLY:
             if (!buf_write_u8 (&c->c2.buf, OCC_MTU_REPLY))
               break;
@@ -316,22 +195,14 @@ check_send_occ_msg_dowork (struct context *c)
             doit = true;
             break;
 
-          case OCC_MTU_LOAD_REQUEST:
-            if (!buf_write_u8 (&c->c2.buf, OCC_MTU_LOAD_REQUEST))
-              break;
-            if (!buf_write_u16 (&c->c2.buf, c->c2.XXX_occ_mtu_load_size))
-              break;
-            dmsg (D_PACKET_CONTENT, "SENT OCC_MTU_LOAD_REQUEST");
-            doit = true;
-            break;
-
+#if defined(UNRELIABLE_RELIABLE_V2)
           case OCC_MTU_LOAD:
             {
               int need_to_add, payload_requested, payload_room;
 
               if (!buf_write_u8 (&c->c2.buf, OCC_MTU_LOAD))
                 break;
-              payload_requested = c->c2.XXX_occ_mtu_load_size - 
+              payload_requested = c->c2.occ_mtu_load_size - 
                                 frame_get_data_comp_encapsulation(c->c2.frame) -
                                 sizeof(occ_magic) -
                                 sizeof (uint8_t);
@@ -356,7 +227,7 @@ check_send_occ_msg_dowork (struct context *c)
                   --need_to_add;
                 }
               dmsg (D_PACKET_CONTENT, "SENT OCC_MTU_LOAD min_int(%d-%"PRIu16"-%zd-%zd,%"PRIu16") size=%d",
-                   c->c2.XXX_occ_mtu_load_size,
+                   c->c2.occ_mtu_load_size,
                    frame_get_data_comp_encapsulation(c->c2.frame),
                    sizeof(occ_magic),
                    sizeof (uint8_t),
@@ -365,6 +236,7 @@ check_send_occ_msg_dowork (struct context *c)
               doit = true;
             }
             break;
+#endif
 
           case OCC_EXIT:
             if (!buf_write_u8 (&c->c2.buf, OCC_EXIT))
@@ -398,6 +270,7 @@ process_received_occ_msg (struct context *c)
       c->c2.occ_op = OCC_REPLY;
       break;
 
+#if defined(UNRELIABLE_RELIABLE_V2)
     case OCC_MTU_REQUEST:
       dmsg (D_PACKET_CONTENT, "RECEIVED OCC_MTU_REQUEST");
       c->c2.occ_op = OCC_MTU_REPLY;
@@ -405,10 +278,11 @@ process_received_occ_msg (struct context *c)
 
     case OCC_MTU_LOAD_REQUEST:
       dmsg (D_PACKET_CONTENT, "RECEIVED OCC_MTU_LOAD_REQUEST");
-      c->c2.XXX_occ_mtu_load_size = buf_read_u16 (&c->c2.buf);
-      if (c->c2.XXX_occ_mtu_load_size >= 0)
+      c->c2.occ_mtu_load_size = buf_read_u16 (&c->c2.buf);
+      if (c->c2.occ_mtu_load_size >= 0)
 	c->c2.occ_op = OCC_MTU_LOAD;
       break;
+#endif
 
     case OCC_REPLY:
       dmsg (D_PACKET_CONTENT, "RECEIVED OCC_REPLY");
@@ -424,30 +298,6 @@ process_received_occ_msg (struct context *c)
 	    }
 	}
       event_timeout_clear (&c->c2.occ_interval);
-      break;
-
-    case OCC_MTU_REPLY:
-      dmsg (D_PACKET_CONTENT, "RECEIVED OCC_MTU_REPLY");
-      c->c2.max_recv_size_remote = buf_read_u16 (&c->c2.buf);
-      c->c2.max_send_size_remote = buf_read_u16 (&c->c2.buf);
-      if (c->options.mtu_test
-	  && c->c2.max_recv_size_remote > 0
-	  && c->c2.max_send_size_remote > 0)
-	{
-	  msg (M_INFO, "NOTE: Empirical MTU test completed [Tried,Actual] local->remote=[%d,%d] remote->local=[%d,%d]",
-	       c->c2.max_send_size_local,
-	       c->c2.max_recv_size_remote,
-	       c->c2.max_send_size_remote,
-	       c->c2.max_recv_size_local);
-	  if (!c->options.ce.fragment
-	      && (proto_is_dgram(c->options.ce.proto))
-	      && c->c2.max_send_size_local > TUN_MTU_MIN
-	      && (c->c2.max_recv_size_remote < c->c2.max_send_size_local
-		  || c->c2.max_recv_size_local < c->c2.max_send_size_remote))
-	    msg (M_INFO, "NOTE: This connection is unable to accommodate a UDP packet size of %d. Consider using --fragment or --mssfix options as a workaround.",
-		 c->c2.max_send_size_local);
-	}
-      event_timeout_clear (&c->c2.XXX_occ_mtu_load_test_interval);
       break;
 
     case OCC_EXIT:

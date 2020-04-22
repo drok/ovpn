@@ -598,9 +598,6 @@ process_coarse_timers (struct context *c)
   /* Should we send an OCC_REQUEST message? */
   check_send_occ_req (c);
 
-  /* Should we send an MTU load test? */
-  XXX_check_send_occ_load_test (c);
-
   /* Should we send an OCC_EXIT message to remote? */
   if (c->c2.explicit_exit_notification_time_wait)
     process_explicit_exit_notification_timer_wakeup (c);
@@ -790,7 +787,9 @@ process_incoming_link (struct context *c)
       if (mmap_stats)
 	mmap_stats->link_read_bytes = link_read_bytes_global;
 #endif
+#if defined (UNRELIABLE_RELIABLE_V2)
       c->c2.original_recv_size = c->c2.buf.len;
+#endif
 #ifdef ENABLE_MANAGEMENT
       if (management)
 	{
@@ -801,8 +800,10 @@ process_incoming_link (struct context *c)
 	}
 #endif
     }
+#if defined (UNRELIABLE_RELIABLE_V2)
   else
     c->c2.original_recv_size = 0;
+#endif
 
 #ifdef ENABLE_DEBUG
   /* take action to corrupt packet if we are in gremlin test mode */

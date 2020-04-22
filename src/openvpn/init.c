@@ -1147,9 +1147,6 @@ do_init_timers (struct context *c, bool deferred)
       if (c->options.occ
 	  && !TLS_MODE (c))
 	event_timeout_init (&c->c2.occ_interval, OCC_INTERVAL_SECONDS, now);
-
-      if (c->options.mtu_test)
-	event_timeout_init (&c->c2.XXX_occ_mtu_load_test_interval, OCC_MTU_LOAD_INTERVAL_SECONDS, now);
 #endif
 
       /* initialize packet_id persistence timer */
@@ -2575,17 +2572,6 @@ do_init_frame (struct context *c)
       );
     }
 #endif
-#endif
-
-#if defined(ENABLE_FRAGMENT) && defined(ENABLE_OCC)
-  /*
-   * MTU advisories
-   * FIXME: Remove this warning, and the mtu_test
-   * use fragment as pmtu ceiling in init call
-   */
-  if (c->options.ce.fragment && c->options.mtu_test)
-    msg (M_WARN,
-	 "WARNING: using --fragment and --mtu-test together may produce an inaccurate MTU test result");
 #endif
 
 }
