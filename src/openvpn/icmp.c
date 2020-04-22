@@ -109,6 +109,55 @@ void icmp_ptb_build(struct buffer *buf, uint16_t mtu)
 
 }
 
+#if defined(NOTIFY_ROUTE_CACHE)
+void
+icmp_mtu_notify_build(struct buffer *buf,
+                      const in_addr_t src,
+                      const in_addr_t dst,
+                      uint16_t mtu)
+{
+  ASSERT (BPTR(buf) != NULL);
+
+  struct {
+    struct openvpn_iphdr ip;
+    struct openvpn_icmphdr icmp;
+    struct openvpn_iphdr innerip;
+  } *hdr = (void*)BPTR(buf);
+
+  ASSERT (BCAP(buf) >= sizeof(*hdr));
+
+  buf_write_alloc(buf, sizeof(*hdr));
+          
+  hdr->ip.daddr = htonl(dst);
+  hdr->ip.saddr = htonl(src);
+  hdr->ip.protocol = OPENVPN_IPPROTO_ICMP;
+  hdr->ip.ttl = ICMP_TTL;
+  hdr->ip.frag_off = 0;
+  hdr->ip.tot_len = htons(sizeof(*hdr));
+  hdr->ip.version_len = 0x45;
+  hdr->ip.check = 0;
+  hdr->ip.check = checksum(&hdr->ip, sizeof(hdr->ip));
+
+  hdr->innerip.daddr = htonl(src);
+  hdr->innerip.saddr = htonl(dst);
+  hdr->innerip.protocol = OPENVPN_IPPROTO_ICMP;
+  hdr->innerip.ttl = ICMP_TTL;
+  hdr->innerip.frag_off = 0;
+  hdr->innerip.tot_len = htons(1500);
+  hdr->innerip.version_len = 0x45;
+  hdr->innerip.check = 0;
+  hdr->innerip.check = checksum(&hdr->innerip, sizeof(hdr->innerip));
+
+  hdr->icmp.type = OPENVPN_ICMP_DEST_UNREACH;
+  hdr->icmp.code = OPENVPN_ICMP_FRAG_NEEDED;
+  hdr->icmp.un.frag.mtu = htons(mtu);
+  hdr->icmp.un.frag.__unused = 0;
+  hdr->icmp.checksum = 0;
+  hdr->icmp.checksum = checksum(&hdr->icmp, sizeof (hdr->icmp) + sizeof(hdr->innerip));
+
+}
+#endif
+
 #define OPENVPN_ICMPV6_PKT_TOOBIG       2       /* IPv6 Packet Too Big */
 struct openvpn_icmpv6hdr {
   uint8_t          type;

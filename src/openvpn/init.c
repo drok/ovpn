@@ -46,6 +46,7 @@
 #include "socket.h"
 #include "options.h"
 #include "mtu.h"
+#include "icmp.h"
 
 #include "memdbg.h"
 
@@ -1596,6 +1597,24 @@ do_open_tun (struct context *c)
   return ret;
 }
 
+#if defined(NOTIFY_ROUTE_CACHE)
+void
+do_notify_route_cache (struct context *c)
+{
+  uint16_t pmtu = frame_get_data_comp_payload_room(c->c2.frame);
+  
+  c->c2.to_tun = c->c1.tuntap->buffers.read_tun_buf;
+  ASSERT (BLEN(&c->c2.to_tun) == 0);
+  buf_init(&c->c2.to_tun, 0);
+
+  icmp_mtu_notify_build (&c->c2.to_tun, c->c2.push_ifconfig_local,
+                         c->c1.tuntap->local,
+                         pmtu);
+  process_outgoing_tun(c);
+
+}
+#endif
+
 /*
  * Reliable callback to update TUN mtu and buffer sizes.
  */
@@ -1634,6 +1653,12 @@ reliable_update_mtu(struct send_reliable *rel, struct frame *frame, size_t mtu)
 #endif
 
       }
+#if defined(NOTIFY_ROUTE_CACHE)
+    else if (c && c->mode == CM_CHILD_UDP && c->c2.connection_established_flag)
+      {
+        do_notify_route_cache(c);
+      }
+#endif
 }
 
 /*

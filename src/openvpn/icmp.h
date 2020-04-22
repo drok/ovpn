@@ -36,6 +36,16 @@ extern "C" {
 void icmp_ptb_build(struct buffer *buf, uint16_t mtu);
 void icmpv6_ptb_build(struct buffer *buf, uint16_t mtu);
 
+#if defined(NOTIFY_ROUTE_CACHE)
+void icmp_mtu_notify_build(struct buffer *buf,
+                           const in_addr_t src,
+                           const in_addr_t dst,
+                           uint16_t mtu);
+void icmpv6_mtu_notify_build(struct buffer *buf,
+                             const struct in6_addr src,
+                             const struct in6_addr dst,
+                             uint16_t mtu);
+#endif
 
 #ifdef __cplusplus
 }
