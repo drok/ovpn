@@ -2790,12 +2790,16 @@ tls_process (struct tls_multi *multi,
 
                   buf = reliable_send (ks->send_reliable, &opcode);
                   ASSERT (buf);
-                  b = *buf;
                   INCR_SENT;
 
-                  write_control_auth (session, ks, &b, to_link_addr, multi->opt.frame, opcode,
+                  /* Add acks only on 1st send, otherwise on 2nd send there will
+                   * be a different number of acks available, but initial buffer
+                   * headroom allocation won't match subsequent # of acks.
+                   */
+                  if (cando == RELIABLE_CAN_SEND)
+                    write_control_auth (session, ks, buf, to_link_addr, &multi->opt.frame, opcode,
                                       CONTROL_SEND_ACK_MAX, true);
-                  *to_link = b;
+                  *to_link = *buf;
                   // send in loop or break/return;
                   // multi_set_pending(queue, this);
 
