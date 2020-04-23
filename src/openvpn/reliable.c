@@ -412,7 +412,7 @@ reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack,
                    * layer bytes, but not the packet_id
                    */
                   pmtu = plpmtud_ack (&rel->pmtud_state,
-                                    e->buf.len + frame_get_reliable_encapsulation(frame,0));
+                                    e->buf.len + frame_get_link_encapsulation(frame));
 
                   reliable_update_mtu(rel, frame, pmtu);
                 }
@@ -450,7 +450,9 @@ reliable_print_send_ids (const struct send_reliable *rel, struct gc_arena *gc)
     {
       const struct send_reliable_entry *e = &rel->array[i];
       if (e->active >= REL_ACTIVE)
-	buf_printf (&out, " " packet_id_format, (packet_id_print_type)e->packet_id);
+	buf_printf (&out, " %s" packet_id_format,
+                 e->active == REL_PMTUD_PROBE ? "p" : "",
+                 (packet_id_print_type)e->packet_id);
     }
   return BSTR (&out);
 }
@@ -637,31 +639,40 @@ void reliable_renumber (struct send_reliable *rel, int offset)
 }
 
 /* return true if reliable_send would return a non-NULL result */
-bool
+reliable_can_t
 reliable_can_send (struct send_reliable *rel, struct frame *frame)
 {
   struct gc_arena gc = gc_new ();
   int i;
-  int n_active = 0, n_current = 0;
+#if defined(ENABLE_DEBUG)
+  int n_active = 0;
+#endif
+  int n_resend = 0;
+  int n_current = 0;
+  bool can_probe = false;
+
   for (i = 0; i < SIZE(rel->array); ++i)
     {
       struct send_reliable_entry *e = &rel->array[i];
       if (e->active == REL_ACTIVE)
 	{
+#if defined(ENABLE_DEBUG)
 	  ++n_active;
-	  if (now >= e->next_try)
+#endif
+          if (e->next_try == 0)
 	    ++n_current;
+	  else if (now >= e->next_try)
+            ++n_resend;
 	}
       else if (e->active == REL_PMTUD_PROBE)
         {
           if (e->next_try != 0 && now >= e->next_try)
             {
                 if (!plpmtud_lostprobe(&rel->pmtud_state, e->buf.len +
-                        frame_get_reliable_encapsulation(frame, 0)))
+                        frame_get_link_encapsulation(frame)))
                   {
                     /* Discovery not done, can send another probe right away */
-                    ++n_active;
-                    ++n_current;
+                    can_probe = true;
                   }
                 else
                   reliable_update_mtu(rel, frame, plpmtud_get_pmtu(&rel->pmtud_state));
@@ -670,32 +681,33 @@ reliable_can_send (struct send_reliable *rel, struct frame *frame)
             }
           else
             {
+#if defined(ENABLE_DEBUG)
               ++n_active;
-              if (now >= e->next_try)
+#endif
+              if (e->next_try == 0)
                 ++n_current;
             }
         }
 
-      if (e->active == REL_ACKED)
+      if (e->active == REL_ACKED && can_probe)
         {
-          if (plpmtud_can_send(&rel->pmtud_state))
-            {
-              /* a probe is not in queue now, but PMTUD wants and can send one
-               * Tell the caller to not send anything else before this probe.
-               * note: n_active counter will be off, it's only used for dmsg
-               */
-              n_current = 0;
-              break;
-            }
+          break;
         }
     }
-  dmsg (D_REL_DEBUG, "ACK reliable_can_send active=%d current=%d : %s",
+  dmsg (D_REL_DEBUG, "ACK reliable_can_send active=%d current=%d resend=%d can_probe=%d : %s",
        n_active,
        n_current,
+       n_resend,
+       can_probe,
        reliable_print_send_ids (rel, &gc));
 
   gc_free (&gc);
-  return n_current > 0;
+    /* If a probe is not in queue now, but PMTUD wants and can send one,
+     * tell the caller to not send anything else before this probe.
+     */
+  return can_probe ? RELIABLE_CAN_PROBE :
+      n_resend > 0 ? RELIABLE_CAN_RESEND :
+      n_current > 0 ? RELIABLE_CAN_SEND : RELIABLE_CAN_NOT_SEND;
 }
 
 #ifdef EXPONENTIAL_BACKOFF
@@ -766,11 +778,11 @@ reliable_send_timeout (const struct send_reliable *rel)
   int i;
   const time_t local_now = now;
 
-  if (ret != BIG_TIMEOUT)
   for (i = 0; i < SIZE(rel->array); ++i)
     {
       const struct send_reliable_entry *e = &rel->array[i];
-      if (e->active >= REL_ACTIVE)
+
+      if (e->active >= REL_ACTIVE && e->next_try)
 	{
 	  if (e->next_try <= local_now)
 	    {

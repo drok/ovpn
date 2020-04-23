@@ -1643,7 +1643,7 @@ reliable_update_mtu(struct send_reliable *rel, struct frame *frame, size_t mtu)
             realloc_tun_buffers (frame, &c->c1.tuntap->buffers);
           }
 #if defined(ENABLE_FRAGMENT)
-        if (c->options.ce.fragment)
+        if (c->options.ce.enable_fragment)
           {
             fragment_frame_init (c->c2.fragment, frame);
           }

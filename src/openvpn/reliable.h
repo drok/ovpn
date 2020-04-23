@@ -480,6 +480,12 @@ bool reliable_mark_active_outgoing (struct send_reliable *rel,
 /** @name Functions for extracting outgoing packets
  *  @{ */
 
+typedef enum {
+    RELIABLE_CAN_NOT_SEND = 0,
+    RELIABLE_CAN_SEND,
+    RELIABLE_CAN_RESEND,
+    RELIABLE_CAN_PROBE
+} reliable_can_t;
 /**
  * Check whether a reliable structure has any active entries
  *     ready to be (re)sent.
@@ -494,7 +500,7 @@ bool reliable_mark_active_outgoing (struct send_reliable *rel,
  * @li False, if there are no active entries, or the active entries
  *     are not yet ready for resending.
  */
-bool reliable_can_send (struct send_reliable *rel, struct frame *frame);
+reliable_can_t reliable_can_send (struct send_reliable *rel, struct frame *frame);
 
 /**
  * Get the next packet to send to the remote peer.

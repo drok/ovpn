@@ -538,7 +538,7 @@ encrypt_sign (struct context *c, bool comp_frag)
   if (c->c2.tls_multi)
     {
       tls_post_encrypt (c->c2.tls_multi, &c->c2.buf);
-      ASSERT (buf_reverse_capacity (&c->c2.buf) == 0 /* frame_get_data_padding_max(c->c2.frame)*/ &&
+      ASSERT (BLEN (&c->c2.buf) == 0 || buf_reverse_capacity (&c->c2.buf) == 0 &&
               "No excess buffer headroom was allocated for TUN->LINK data");
     }
 #endif

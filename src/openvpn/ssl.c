@@ -2780,14 +2780,19 @@ tls_process (struct tls_multi *multi,
 
 	  /* Reliable buffer to outgoing TCP/UDP (send up to CONTROL_SEND_ACK_MAX ACKs
 	     for previously received packets) */
-	  if (reliable_can_send (ks->send_reliable, multi->opt.frame))
+          reliable_can_t cando = reliable_can_send (ks->send_reliable, &multi->opt.frame);
+	  if (cando != RELIABLE_CAN_NOT_SEND)
             {
-              ret |= TLSMP_ACTIVE;
-              if (!to_link->len)
+              if (!to_link->len && cando == RELIABLE_CAN_PROBE)
+                {
+                  /* Go back to the top and start a probe */
+                  state_change = true;
+                }
+              else if (!to_link->len)
                 {
                   int opcode;
-                  struct buffer b;
 
+                  ret |= TLSMP_ACTIVE;
                   buf = reliable_send (ks->send_reliable, &opcode);
                   ASSERT (buf);
                   INCR_SENT;
@@ -2803,12 +2808,14 @@ tls_process (struct tls_multi *multi,
                   // send in loop or break/return;
                   // multi_set_pending(queue, this);
 
-                  multi->tls_not_sync = reliable_can_send (ks->send_reliable, multi->opt.frame);
+                  multi->tls_not_sync =
+                          reliable_can_send (ks->send_reliable, &multi->opt.frame) != RELIABLE_CAN_NOT_SEND;
                   dmsg (D_TLS_DEBUG, "Reliable -> TCP/UDP");
                   break;
                 }
               else
                 {
+                  /* outgoing buffer is full now, but can send more */
                   multi->tls_not_sync = true;
                 }
             }
@@ -2840,9 +2847,9 @@ tls_process (struct tls_multi *multi,
   if (!multi->tls_not_sync && !to_link->len && !reliable_ack_empty (ks->rec_ack))
     {
       buf = &ks->ack_write_buf;
-      bool success = buf_init (buf, frame_get_reliable_headroom(multi->opt.frame, 0));
+      bool success = buf_init (buf, frame_get_reliable_headroom(&multi->opt.frame, 0));
       ASSERT (success && "Dedicated ACK buffer initialized successfully");
-      write_control_auth (session, ks, buf, to_link_addr, multi->opt.frame, P_ACK_V1,
+      write_control_auth (session, ks, buf, to_link_addr, &multi->opt.frame, P_ACK_V1,
 			  RELIABLE_ACK_SIZE, false);
       *to_link = *buf;
       ret |= TLSMP_ACTIVE;
@@ -2854,9 +2861,8 @@ tls_process (struct tls_multi *multi,
   /* When should we wake up again? */
     if (ks->state >= S_INITIAL)
       {
-	if (!to_link->len)
-          compute_earliest_wakeup (wakeup,
-            reliable_send_timeout (ks->send_reliable));
+        compute_earliest_wakeup (wakeup,
+          reliable_send_timeout (ks->send_reliable));
 
 	if (ks->must_negotiate)
 	  compute_earliest_wakeup (wakeup, ks->must_negotiate - now);

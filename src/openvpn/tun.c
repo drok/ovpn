@@ -717,6 +717,12 @@ do_ifconfig (struct tuntap *tt,
 
 
 #if defined(TARGET_LINUX)
+      /* Linux silently drops IPv6 settings from interfaces with MTU < 1280,
+       * so don't set any it lower.
+       */
+      if (do_ipv6 && tun_mtu < 1280)
+        tun_mtu = 1280;
+
 #ifdef ENABLE_IPROUTE
         /*
          * Set the MTU for the device
@@ -829,6 +835,12 @@ do_ifconfig (struct tuntap *tt,
        *    ifconfig tun2 10.2.0.2 10.2.0.1 mtu 1450 up
        *    ifconfig tun2 netmask 255.255.255.255
        */
+      /* Linux silently drops IPv6 settings from interfaces with MTU < 1280,
+       * so don't set any it lower. Assuming Solaris does the same.
+       */
+      if (do_ipv6 && tun_mtu < 1280)
+        tun_mtu = 1280;
+
       argv_printf (&argv,
                         "%s %s mtu %d",
                         IFCONFIG_PATH,
@@ -957,30 +969,41 @@ do_ifconfig (struct tuntap *tt,
        * "ifconfig tunX create", and auto-destroyed if created by
        * opening "/dev/tunX" (so we just use the /dev/tunX)
        */
+      /* Linux silently drops IPv6 settings from interfaces with MTU < 1280,
+       * so don't set any it lower. Assuming OpenBSD does the same.
+       */
+      if (do_ipv6 && tun_mtu < 1280)
+        tun_mtu = 1280;
+      argv_printf (&argv,
+            "%s %s mtu %d",
+            IFCONFIG_PATH,
+            actual,
+            tun_mtu
+            );
+      argv_msg (M_INFO, &argv);
+      openvpn_execve_check (&argv, es, S_FATAL, "OpenBSD ifconfig failed");
 
       /* example: ifconfig tun2 10.2.0.2 10.2.0.1 mtu 1450 netmask 255.255.255.255 up */
       if (!tt->did_ifconfig)
       {
         if (tun)
           argv_printf (&argv,
-                  "%s %s %s %s mtu %d netmask 255.255.255.255 up -link0",
+                  "%s %s %s %s netmask 255.255.255.255 up -link0",
                   IFCONFIG_PATH,
                   actual,
                   ifconfig_local,
-                  ifconfig_remote_netmask,
-                  tun_mtu
+                  ifconfig_remote_netmask
                   );
         else
         if ( tt->topology == TOP_SUBNET )
           {
             remote_end = create_arbitrary_remote( tt );
             argv_printf (&argv,
-                  "%s %s %s %s mtu %d netmask %s up -link0",
+                  "%s %s %s %s netmask %s up -link0",
                   IFCONFIG_PATH,
                   actual,
                   ifconfig_local,
                   print_in_addr_t (remote_end, 0, &gc),
-                  tun_mtu,
                   ifconfig_remote_netmask
                   );
           }
@@ -1035,6 +1058,11 @@ do_ifconfig (struct tuntap *tt,
 #ifdef TUNSIFHEAD
 # define NETBSD_MULTI_AF
 #endif
+      /* Linux silently drops IPv6 settings from interfaces with MTU < 1280,
+       * so don't set any it lower. Assuming NetBSD does the same.
+       */
+      if (do_ipv6 && tun_mtu < 1280)
+        tun_mtu = 1280;
 
       argv_printf (&argv,
               "%s %s mtu %d",
@@ -1200,6 +1228,12 @@ do_ifconfig (struct tuntap *tt,
 
 #elif defined(TARGET_FREEBSD)||defined(TARGET_DRAGONFLY)
 
+      /* Linux silently drops IPv6 settings from interfaces with MTU < 1280,
+       * so don't set any it lower. Assuming FreeBSD does the same.
+       */
+      if (do_ipv6 && tun_mtu < 1280)
+        tun_mtu = 1280;
+
       in_addr_t remote_end;		/* for "virtual" subnet topology */
 
       argv_printf (&argv,
@@ -1274,6 +1308,13 @@ do_ifconfig (struct tuntap *tt,
         }
 
 #elif defined (WIN32)
+      /* Linux silently drops IPv6 settings from interfaces with MTU < 1280,
+       * so don't set any it lower. Assuming Windows does the same; At this time
+       * mtu cannot be set on Windows. Maybe in the future it will be able to.
+       */
+      if (do_ipv6 && tun_mtu < 1280)
+        tun_mtu = 1280;
+
       if (!tt->did_ifconfig)
         {
           /*
