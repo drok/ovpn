@@ -1441,6 +1441,23 @@ do_init_tun (struct context *c)
   c->c1.tuntap_owned = true;
 }
 
+/* Linux silently drops IPv6 settings from interfaces with
+ * MTU < 1280, so don't set any it lower.
+ */
+uint16_t
+calculate_tun_mtu_tweaks (bool do_ipv6, uint16_t tun_mtu)
+{
+#if defined (WIN32)
+  /* On Win32, the TUN mtu is not set at all; assuming default is 1500 */
+  tun_mtu = 1500;
+#else
+  if (do_ipv6 && tun_mtu < 1280)
+    tun_mtu = 1280;
+#endif
+
+  return tun_mtu;
+}
+
 /*
  * Open tun/tap device, ifconfig, call up script, etc.
  */
@@ -1459,9 +1476,11 @@ do_open_tun (struct context *c)
       uint16_t tun_mtu = (c->mode != CM_P2P || c->options.ce.tun_mtu_defined) ?
               c->options.ce.tun_mtu :
               frame_get_data_comp_payload_room(c->c2.frame);
-              
+
       /* initialize (but do not open) tun/tap object */
       do_init_tun (c);
+
+      tun_mtu = calculate_tun_mtu_tweaks(c->c1.tuntap->ipv6, tun_mtu);
 
       /* allocate route list structure */
       do_alloc_route_list (c);
@@ -1636,11 +1655,15 @@ reliable_update_mtu(struct send_reliable *rel, struct frame *frame, size_t mtu)
       {
         if (c->c1.tuntap)
           {
+            uint16_t tun_mtu = frame_get_data_comp_payload_room(frame);
+
+            tun_mtu = calculate_tun_mtu_tweaks(c->c1.tuntap->ipv6, tun_mtu);
+
             do_ifconfig (c->c1.tuntap, c->c1.tuntap->actual_name, 
-                    frame_get_data_comp_payload_room(frame), c->c2.es);
+                    tun_mtu, c->c2.es);
 
             /* Reallocate tun/data buffers */
-            realloc_tun_buffers (frame, &c->c1.tuntap->buffers);
+            realloc_tun_buffers (frame, &c->c1.tuntap->buffers, tun_mtu);
           }
 #if defined(ENABLE_FRAGMENT)
         if (c->options.ce.enable_fragment)
@@ -2681,7 +2704,7 @@ do_init_frame_tls (struct context *c)
 #endif
 
 void
-init_tun_buffers (const struct frame *frame, struct tun_buffers *b, int tun_mtu)
+init_tun_buffers (const struct frame *frame, struct tun_buffers *b, uint16_t tun_mtu)
 {
   /* FIXME: These need to resizeable, new size auto-detected on read()
    */
@@ -2701,11 +2724,11 @@ init_tun_buffers (const struct frame *frame, struct tun_buffers *b, int tun_mtu)
 }
 
 void
-realloc_tun_buffers (const struct frame *frame, struct tun_buffers *b)
+realloc_tun_buffers (const struct frame *frame, struct tun_buffers *b, uint16_t tun_mtu)
 {
   /* FIXME: These need to resizeable, new size auto-detected on read()
    */
-  realloc_buf (&b->read_tun_buf, frame_get_data_comp_payload_room(frame) +
+  realloc_buf (&b->read_tun_buf, tun_mtu +
                                  frame_get_data_comp_headroom(frame) +
                                  TUN_MSDU_GUARD);
 
@@ -2714,11 +2737,11 @@ realloc_tun_buffers (const struct frame *frame, struct tun_buffers *b)
    * and also when link receives a larger datagram than LINK_RECV_BUFSIZE_STARTUP
    * then also the link
    */
-  realloc_buf (&b->encrypt_buf, ENCRYPTION_BUFSIZE (frame, frame_get_data_comp_payload_room(frame)));
+  realloc_buf (&b->encrypt_buf, ENCRYPTION_BUFSIZE (frame, tun_mtu));
 #endif
 
 #ifdef ENABLE_LZO
-  realloc_buf (&b->lzo_compress_buf, LZO_COMPRESSION_BUFSIZE(frame, frame_get_data_comp_payload_room(frame)));
+  realloc_buf (&b->lzo_compress_buf, LZO_COMPRESSION_BUFSIZE(frame, tun_mtu));
 #endif
 }
 

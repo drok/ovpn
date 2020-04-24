@@ -110,8 +110,9 @@ void inherit_context_top (struct context *dest,
 
 void close_context (struct context *c, int sig, unsigned int flags);
 
-void init_tun_buffers (const struct frame *frame, struct tun_buffers *b, int tun_mtu);
-void realloc_tun_buffers (const struct frame *frame, struct tun_buffers *b);
+uint16_t calculate_tun_mtu_tweaks (bool do_ipv6, uint16_t tun_mtu);
+void init_tun_buffers (const struct frame *frame, struct tun_buffers *b, uint16_t tun_mtu);
+void realloc_tun_buffers (const struct frame *frame, struct tun_buffers *b, uint16_t tun_mtu);
 void init_socket_shared_buffers (const struct frame *frame, struct socket_shared_buffers *b);
 void init_socket_data_buffers (const struct frame *frame, struct socket_data_buffers *b);
 
