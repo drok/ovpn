@@ -989,12 +989,6 @@ read_incoming_tun (struct context *c)
   bool success = buf_init (&c->c2.buf, frame_get_data_comp_headroom (c->c2.frame));
   ASSERT (success && "tun receive buffer initialization succeeded");
 
-  size_t cap = BCAP (&c->c2.buf);
-  uint16_t oh = frame_get_data_comp_overhead(c->c2.frame, TUN_RECV_BUFSIZE_STARTUP);
-  uint16_t hr = frame_get_data_comp_headroom(c->c2.frame);
-  uint16_t expected = TUN_RECV_BUFSIZE_STARTUP - oh + hr;
-  uint16_t exp_p2p = c->mode == CM_P2P ? (TUN_MSDU_GUARD + (c->options.ce.tun_mtu_defined ? c->options.ce.tun_mtu : frame_get_data_comp_payload_room (c->c2.frame))) : 0;
-  
   ASSERT ( ( 
           (c->mode == CM_P2P && 
              BCAP (&c->c2.buf) == TUN_MSDU_GUARD + calculate_tun_mtu_tweaks(
@@ -1173,10 +1167,13 @@ reject_tun_packet (struct context *c)
           return true;
         }
 
-      if (BLEN(&c->c2.buf) > pmtu && BLEN(&ipbuf) < IPV6_MIN_MTU)
+      if (BLEN(&c->c2.buf) > pmtu)
         {
+          /* Figure out who will fragment this. Internal fragmeting, OS, or
+           * impossible?
+           */
 #if defined(ENABLE_FRAGMENT)
-          if (fragment_outgoing_defined (c->c2.fragment))
+          if (c->c2.fragment)
             { /* Will fragment ourselves, packets smaller than this */
               pmtu = IPV6_MIN_MTU;
             }

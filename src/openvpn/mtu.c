@@ -436,7 +436,7 @@ frame_get_data_overhead (const struct frame *frame, uint16_t datalen)
 
   return    frame_get_data_headroom(frame) +
             frame->config.crypto.headroom +
-            frame_get_data_padding (frame, datalen /* data + packet_id */);
+            frame_get_data_padding (frame, datalen);
 }
 
 uint16_t inline

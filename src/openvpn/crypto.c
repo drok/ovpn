@@ -105,6 +105,9 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
 	  const cipher_kt_t *cipher_kt = cipher_ctx_get_cipher_kt (ctx->cipher);
 	  int outlen;
 
+          ASSERT (buf_safe (&work, buf->len + frame_get_data_padding(frame, buf->len)) &&
+                  "Work buffer has enough room for plaintext, IV and ciphertext padding");
+
 	  if (cipher_kt_mode_cbc(cipher_kt))
 	    {
 	      /* generate pseudo-random IV */
@@ -157,8 +160,6 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
           uint16_t frame_padding = frame_get_data_padding(frame, 0);
           uint16_t cipher_block_size = cipher_ctx_block_size(ctx->cipher);
 //          ASSERT (frame_get_data_padding(frame, 0) == cipher_ctx_block_size(ctx->cipher));
-          ASSERT (buf_safe (&work, buf->len + frame_get_data_padding(frame, buf->len)) &&
-                  "Work buffer has enough room for plaintext, IV and ciphertext padding");
 #else
 	  if (!buf_safe (&work, buf->len + frame_get_data_padding(frame, buf->len)))
 	    {
