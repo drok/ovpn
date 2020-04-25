@@ -873,86 +873,95 @@ process_incoming_link (struct context *c)
 #endif
 #endif /* ENABLE_SSL */
 
-      /* authenticate and decrypt the incoming packet */
-      bool decrypt_status = openvpn_decrypt (&c->c2.buf,
-                            c->c2.link_socket->buffers.data.decrypt_buf,
-                            &c->c2.crypto_options,
-                            c->c2.frame);
-
-      if (!decrypt_status && link_socket_connection_oriented (c->c2.link_socket))
-	{
-	  /* decryption errors are fatal in TCP mode */
-	  register_signal (c, SIGUSR1, "decryption-error"); /* SOFT-SIGUSR1 -- decryption error in TCP mode */
-	  msg (D_STREAM_ERRORS, "Fatal decryption error (process_incoming_link), restarting");
-	  goto done;
-	}
-
-#endif /* ENABLE_CRYPTO */
-
-#ifdef ENABLE_FRAGMENT
-      if (c->c2.fragment)
-            fragment_incoming (c);
-#endif
-
-#ifdef ENABLE_LZO
-      /* decompress the incoming packet */
-      if (lzo_defined (&c->c2.lzo_compwork))
-	lzo_decompress (&c->c2.buf,
-                        c->c2.link_socket->buffers.data.lzo_decompress_buf,
-                        &c->c2.lzo_compwork,
-                        c->c2.frame);
-#endif
-
-#ifdef PACKET_TRUNCATION_CHECK
-      /* if (c->c2.buf.len > 1) --c->c2.buf.len; */
-      ipv4_packet_size_verify (BPTR (&c->c2.buf),
-			       BLEN (&c->c2.buf),
-			       TUNNEL_TYPE (c->c1.tuntap),
-			       "POST_DECRYPT",
-			       &c->c2.n_trunc_post_decrypt);
-#endif
-
-      /*
-       * Set our "official" outgoing address, since
-       * if buf.len is non-zero, we know the packet
-       * authenticated.  In TLS mode we do nothing
-       * because TLS mode takes care of source address
-       * authentication.
-       *
-       * Also, update the persisted version of our packet-id.
-       */
-      if (!TLS_MODE (c))
-	link_socket_set_outgoing_addr (&c->c2.buf, lsi, &c->c2.from, NULL, c->c2.es);
-
-      /* reset packet received timer */
-      if (c->options.ping_rec_timeout && c->c2.buf.len > 0)
-	event_timeout_reset (&c->c2.ping_rec_interval);
-
       /* increment authenticated receive byte count */
       if (c->c2.buf.len > 0)
 	{
 	  c->c2.link_read_bytes_auth += c->c2.buf.len;
 	}
 
-      /* Did we just receive an openvpn ping packet? */
-      if (is_ping_msg (&c->c2.buf))
-	{
-	  dmsg (D_PING, "RECEIVED PING PACKET");
-	  c->c2.buf.len = 0; /* drop packet */
-	}
+      /* to_tun defined + unopened tuntap can cause deadlock */
+      /* TODO: Fix the race properly. The server should not send DATA before
+       * the PUSH_REPLY has been acked.
+       */
+      if (tuntap_defined (c->c1.tuntap))
+        {
+          /* authenticate and decrypt the incoming packet */
+          bool decrypt_status = openvpn_decrypt (&c->c2.buf,
+                              c->c2.link_socket->buffers.data.decrypt_buf,
+                              &c->c2.crypto_options,
+                              c->c2.frame);
 
-#ifdef ENABLE_OCC
-      /* Did we just receive an OCC packet? */
-      if (is_occ_msg (&c->c2.buf))
-	process_received_occ_msg (c);
+          if (!decrypt_status && link_socket_connection_oriented (c->c2.link_socket))
+	    {
+	      /* decryption errors are fatal in TCP mode */
+	      register_signal (c, SIGUSR1, "decryption-error"); /* SOFT-SIGUSR1 -- decryption error in TCP mode */
+	      msg (D_STREAM_ERRORS, "Fatal decryption error (process_incoming_link), restarting");
+	      goto done;
+	    }
+
+#endif /* ENABLE_CRYPTO */
+
+#ifdef ENABLE_FRAGMENT
+          if (c->c2.fragment)
+                fragment_incoming (c);
 #endif
 
-      buffer_turnover (orig_buf, &c->c2.to_tun, &c->c2.buf,
-                       &c->c2.link_socket->buffers.shared.read_link_buf);
+#ifdef ENABLE_LZO
+          /* decompress the incoming packet */
+          if (lzo_defined (&c->c2.lzo_compwork))
+	    lzo_decompress (&c->c2.buf,
+                            c->c2.link_socket->buffers.data.lzo_decompress_buf,
+                            &c->c2.lzo_compwork,
+                            c->c2.frame);
+#endif
 
-      /* to_tun defined + unopened tuntap can cause deadlock */
-      if (!tuntap_defined (c->c1.tuntap))
-	c->c2.to_tun.len = 0;
+#ifdef PACKET_TRUNCATION_CHECK
+          /* if (c->c2.buf.len > 1) --c->c2.buf.len; */
+          ipv4_packet_size_verify (BPTR (&c->c2.buf),
+			           BLEN (&c->c2.buf),
+			           TUNNEL_TYPE (c->c1.tuntap),
+			           "POST_DECRYPT",
+			           &c->c2.n_trunc_post_decrypt);
+#endif
+
+          /*
+           * Set our "official" outgoing address, since
+           * if buf.len is non-zero, we know the packet
+           * authenticated.  In TLS mode we do nothing
+           * because TLS mode takes care of source address
+           * authentication.
+           *
+           * Also, update the persisted version of our packet-id.
+           */
+          if (!TLS_MODE (c))
+	    link_socket_set_outgoing_addr (&c->c2.buf, lsi, &c->c2.from, NULL, c->c2.es);
+
+          /* reset packet received timer */
+          if (c->options.ping_rec_timeout && c->c2.buf.len > 0)
+	    event_timeout_reset (&c->c2.ping_rec_interval);
+
+          /* Did we just receive an openvpn ping packet? */
+          if (is_ping_msg (&c->c2.buf))
+	    {
+	      dmsg (D_PING, "RECEIVED PING PACKET");
+	      c->c2.buf.len = 0; /* drop packet */
+	    }
+
+#ifdef ENABLE_OCC
+          /* Did we just receive an OCC packet? */
+          if (is_occ_msg (&c->c2.buf))
+	    process_received_occ_msg (c);
+#endif
+
+          buffer_turnover (orig_buf, &c->c2.to_tun, &c->c2.buf,
+                           &c->c2.link_socket->buffers.shared.read_link_buf);
+
+      }
+    else
+      {
+          dmsg (D_MULTI_ERRORS, "DATA received before tun device is configured. Dropped.");
+      }
+        
       if (is_control_msg)
         ret = tls_multi_process_dowork(c);
     }
