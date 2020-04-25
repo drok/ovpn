@@ -2756,6 +2756,7 @@ init_socket_data_buffers (const struct frame *frame, struct socket_data_buffers 
 
   /* FIXME: These need to resizeable, new size auto-detected on read()
    */
+  ASSERT (!BDEF(&b->aux_buf));
   b->aux_buf = alloc_buf (LINK_AUX_BUFSIZE (frame));
 
 #ifdef ENABLE_CRYPTO
