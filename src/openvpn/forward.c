@@ -879,6 +879,12 @@ process_incoming_link (struct context *c)
 	  c->c2.link_read_bytes_auth += c->c2.buf.len;
 	}
 
+      if (is_control_msg)
+        {
+            ret = tls_multi_process_dowork(c);
+        }
+      else
+
       /* to_tun defined + unopened tuntap can cause deadlock */
       /* TODO: Fix the race properly. The server should not send DATA before
        * the PUSH_REPLY has been acked.
@@ -962,8 +968,6 @@ process_incoming_link (struct context *c)
           dmsg (D_MULTI_ERRORS, "DATA received before tun device is configured. Dropped.");
       }
         
-      if (is_control_msg)
-        ret = tls_multi_process_dowork(c);
     }
   else
     {
