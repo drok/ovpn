@@ -965,7 +965,7 @@ process_incoming_link (struct context *c)
       }
     else
       {
-          dmsg (D_MULTI_ERRORS, "DATA received before tun device is configured. Dropped.");
+          dmsg (D_MULTI_ERRORS, "MULTI: DATA received before tun device is configured. Dropped.");
       }
         
     }
