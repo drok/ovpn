@@ -1452,7 +1452,16 @@ calculate_tun_mtu_tweaks (bool do_ipv6, uint16_t tun_mtu)
   tun_mtu = 1500;
 #else
   if (do_ipv6 && tun_mtu < 1280)
+#if defined(SIMPLE_IPV6_MIN_MTU)
+    /* Most naive, set tun-mtu to the minimum required */
     tun_mtu = 1280;
+#else
+    /* Most optimal, since the ipv6 packet will be fragmented, it should
+     * be fragmented optimally, ie, each fragment should fill as much of the
+     * link MTU as possible.
+     */
+    tun_mtu += (1280 - 1280 % tun_mtu);
+#endif
 #endif
 
   return tun_mtu;
