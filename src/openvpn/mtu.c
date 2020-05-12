@@ -302,7 +302,22 @@ frame_get_data_comp_headroom (const struct frame *frame)
   if (!frame->config.crypto.enabled)
     {
       headroom += frame->config.headroom +
-                  frame_get_data_ciphertext_headroom (frame);
+              frame_get_data_ciphertext_headroom (frame);
+      if ( ! (true
+#if defined(ENABLE_LZO)
+              || frame->config.crypto.lzo.headroom
+#endif
+#if defined(ENABLE_FRAGMENT)
+              || frame->config.crypto.lzo.fragment.headroom
+#endif
+         ))
+        {
+          /* If neither compression nor fragmentation */
+//          headroom += 
+//            ((frame)->config.crypto.pulled_opts.use_peer_id ?
+//                P_OPCODE_DATA_V2_LEN :  P_OPCODE_DATA_V1_LEN);
+
+        }
     }
 
   return headroom;

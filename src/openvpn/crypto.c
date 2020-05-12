@@ -422,7 +422,7 @@ crypto_get_headroom(const struct key_type* kt,
             ) : 0;
 
   return // iv_len +
-         (cipher_kt_mode_cbc (kt->cipher) ? packet_id_len : 0 )+
+         ( (!cipher_defined || cipher_kt_mode_cbc (kt->cipher)) ? packet_id_len : 0 )+
          (cipher_defined ? 0 : kt->hmac_length);
 }
 
@@ -447,7 +447,7 @@ crypto_get_overhead(const struct key_type* kt,
 
   return kt->hmac_length +
          iv_len +
-         (cipher_kt_mode_cbc (kt->cipher) ? packet_id_len : 0 );
+         ((!cipher_defined || cipher_kt_mode_cbc (kt->cipher)) ? packet_id_len : 0 );
 }
 
 uint16_t

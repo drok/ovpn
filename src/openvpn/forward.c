@@ -1200,9 +1200,16 @@ reject_tun_packet (struct context *c)
              */
               pmtu = frame_calculate_comp_mtu (c->c2.frame, c->c2.max_recv_size_local);
             }
+           else if (pmtu < IPV6_MIN_MTU)
+            {
+              pmtu = calculate_tun_mtu_tweaks(true, pmtu);
+            }
           else
-            /* intermediate routers will fragment, but remote will handle it */
-            pmtu = IPV6_MIN_MTU;
+            /* intermediate routers will fragment, but remote will handle it
+             * Don't lower it.
+             */
+            {
+            }
         }
 
       if (BLEN(&ipbuf) > pmtu)

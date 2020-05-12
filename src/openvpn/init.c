@@ -1451,7 +1451,7 @@ calculate_tun_mtu_tweaks (bool do_ipv6, uint16_t tun_mtu)
   /* On Win32, the TUN mtu is not set at all; assuming default is 1500 */
   tun_mtu = 1500;
 #else
-  if (do_ipv6 && tun_mtu < 1280)
+  if (do_ipv6 && tun_mtu < IPV6_MIN_MTU)
 #if defined(SIMPLE_IPV6_MIN_MTU)
     /* Most naive, set tun-mtu to the minimum required */
     tun_mtu = 1280;
@@ -1460,7 +1460,7 @@ calculate_tun_mtu_tweaks (bool do_ipv6, uint16_t tun_mtu)
      * be fragmented optimally, ie, each fragment should fill as much of the
      * link MTU as possible.
      */
-    tun_mtu += (1280 - 1280 % tun_mtu);
+    tun_mtu += (IPV6_MIN_MTU - IPV6_MIN_MTU % tun_mtu);
 #endif
 #endif
 
