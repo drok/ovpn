@@ -589,15 +589,17 @@ multi_del_iroutes (struct multi_context *m,
     {
       for (ir = mi->context.options.iroutes; ir != NULL; ir = ir->next)
         {
-          mroute_get_in_addr_t(&addr, htonl(ir->network), MR_WITH_NETBITS);
-          addr.netbits = ir->netbits;
+          mroute_get_in_addr_t(&addr, htonl(ir->network), ir->netbits >= 0 ? MR_WITH_NETBITS : 0);
+          if (ir->netbits >= 0)
+            addr.netbits = ir->netbits;
           multi_unlearn_addr (m, mi, &addr);
         }
 
       for ( ir6 = mi->context.options.iroutes_ipv6; ir6 != NULL; ir6 = ir6->next )
         {
-          mroute_get_in6_addr(&addr, ir6->network, MR_WITH_NETBITS);
-          addr.netbits = ir6->netbits;
+          mroute_get_in6_addr(&addr, ir6->network, ir6->netbits >= 0 ? MR_WITH_NETBITS : 0);
+          if (ir6->netbits >= 0)
+              addr.netbits = ir6->netbits;
           multi_unlearn_addr (m, mi, &addr);
         }
     }
