@@ -652,6 +652,7 @@ reliable_can_send (struct send_reliable *rel, struct frame *frame)
 #endif
   int n_resend = 0;
   int n_current = 0;
+  int n_current_probe = 0;
   bool can_probe = false;
 
   for (i = 0; i < SIZE(rel->array); ++i)
@@ -688,7 +689,7 @@ reliable_can_send (struct send_reliable *rel, struct frame *frame)
               ++n_active;
 #endif
               if (e->next_try == 0)
-                ++n_current;
+                ++n_current_probe;
             }
         }
 
@@ -697,9 +698,10 @@ reliable_can_send (struct send_reliable *rel, struct frame *frame)
           break;
         }
     }
-  dmsg (D_REL_DEBUG, "ACK reliable_can_send active=%d current=%d resend=%d can_probe=%d : %s",
+  dmsg (D_REL_DEBUG, "ACK reliable_can_send active=%d current=%d current_probe=%d resend=%d can_probe=%d : %s",
        n_active,
        n_current,
+       n_current_probe,
        n_resend,
        can_probe,
        reliable_print_send_ids (rel, &gc));
@@ -709,8 +711,8 @@ reliable_can_send (struct send_reliable *rel, struct frame *frame)
      * tell the caller to not send anything else before this probe.
      */
   return can_probe ? RELIABLE_CAN_PROBE :
-      n_resend > 0 ? RELIABLE_CAN_RESEND :
-      n_current > 0 ? RELIABLE_CAN_SEND : RELIABLE_CAN_NOT_SEND;
+      (n_current_probe == 0 && n_resend > 0) ? RELIABLE_CAN_RESEND :
+      (n_current_probe > 0 || n_current > 0) ? RELIABLE_CAN_SEND : RELIABLE_CAN_NOT_SEND;
 }
 
 #ifdef EXPONENTIAL_BACKOFF
