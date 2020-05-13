@@ -353,7 +353,7 @@ reliable_empty (const struct send_reliable *rel)
   for (i = 0; i < SIZE(rel->array); ++i)
     {
       const struct send_reliable_entry *e = &rel->array[i];
-      if (e->active >= REL_ACTIVE)
+      if (e->active == REL_ACTIVE)
 	return false;
     }
   return true;

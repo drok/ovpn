@@ -255,7 +255,9 @@ register_activity (struct context *c, const int size)
 static inline unsigned int
 p2p_iow_flags (const struct context *c)
 {
-  unsigned int flags = (IOW_SHAPER|IOW_CHECK_RESIDUAL|IOW_FRAG|IOW_READ|IOW_WAIT_SIGNAL);
+  unsigned int flags = (IOW_SHAPER|IOW_CHECK_RESIDUAL|IOW_FRAG|IOW_READ_LINK|IOW_WAIT_SIGNAL);
+  if (c->c2.do_up_ran)
+    flags |= IOW_READ_TUN;
   if (c->c2.to_link.len > 0)
     flags |= IOW_TO_LINK;
   if (c->c2.to_tun.len > 0)
