@@ -81,6 +81,79 @@ show_wait_status (struct context *c)
 #endif
 
 /*
+ * Things that need to happen immediately after connection initiation should go here.
+ */
+void
+connection_established_dowork (struct context *c)
+{
+#if P2MP
+	  /* if --pull was specified, send a push request to server */
+	  if (c->c2.tls_multi && c->options.pull)
+	    {
+#ifdef ENABLE_MANAGEMENT
+	      if (management)
+		{
+		  management_set_state (management,
+					OPENVPN_STATE_GET_CONFIG,
+					NULL,
+					0,
+					0);
+		}
+#endif
+              send_push_request (c);
+
+	      reset_coarse_timers (c);
+	    }
+	  else
+#endif
+	    {
+	      do_up (c, false, 0);
+	    }
+
+#if 0
+#if defined (UNRELIABLE_RELIABLE_V2)
+        WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+          {
+            struct plpmtud * pmtud_state = 
+                &c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state;
+            event_timeout_init (&c->c2.pmtud_interval, PMTUD_INTERVAL, now);
+            plpmtud_set_max_probe (pmtud_state,
+                   c->c2.max_recv_size_local + frame_get_link_encapsulation(c->c2.frame));
+            plpmtud_start (pmtud_state);
+          }
+#endif
+#endif
+
+  time_t pmtud_start_time;
+#if defined (UNRELIABLE_RELIABLE_V2)
+  WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+    {
+      /* Start the first Path discovery right after connection.
+       * It needs max_recv_size_local to be primed to something reasonable. The
+       * authentication and key exchange will do just that. As time goes on,
+       * max_recv_size_local will get closer to the actual remote's buffer size,
+       * and PMTUD will be more accurate.
+       * If the peer is not affected by the UNRELIABLE_RELIABLE layer, discovery
+       * starts after the initial HARD_RESET, and will repeat every
+       * PMTUD_INTERVAL.
+       */
+      pmtud_start_time = 0;
+//        check_pmtud (c);
+    }
+  else
+#endif
+    {
+      pmtud_start_time = now;
+    }
+
+  /* Initialize Path MTU Discovery timer */
+  event_timeout_init (&c->c2.pmtud_interval, PMTUD_INTERVAL, pmtud_start_time);
+
+  /* set flag so we don't get called again */
+  c->c2.connection_established_flag = true;
+}
+
+/*
  * In TLS mode, let TLS level respond to any control-channel
  * packets which were received, or prepare any packets for
  * transmission.
@@ -206,79 +279,6 @@ check_incoming_control_channel_dowork (struct context *c)
 }
 
 #endif /* P2MP */
-
-/*
- * Things that need to happen immediately after connection initiation should go here.
- */
-void
-connection_established_dowork (struct context *c)
-{
-#if P2MP
-	  /* if --pull was specified, send a push request to server */
-	  if (c->c2.tls_multi && c->options.pull)
-	    {
-#ifdef ENABLE_MANAGEMENT
-	      if (management)
-		{
-		  management_set_state (management,
-					OPENVPN_STATE_GET_CONFIG,
-					NULL,
-					0,
-					0);
-		}
-#endif
-              send_push_request (c);
-
-	      reset_coarse_timers (c);
-	    }
-	  else
-#endif
-	    {
-	      do_up (c, false, 0);
-	    }
-
-#if 0
-#if defined (UNRELIABLE_RELIABLE_V2)
-        WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
-          {
-            struct plpmtud * pmtud_state = 
-                &c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state;
-            event_timeout_init (&c->c2.pmtud_interval, PMTUD_INTERVAL, now);
-            plpmtud_set_max_probe (pmtud_state,
-                   c->c2.max_recv_size_local + frame_get_link_encapsulation(c->c2.frame));
-            plpmtud_start (pmtud_state);
-          }
-#endif
-#endif
-
-  time_t pmtud_start_time;
-#if defined (UNRELIABLE_RELIABLE_V2)
-  WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
-    {
-      /* Start the first Path discovery right after connection.
-       * It needs max_recv_size_local to be primed to something reasonable. The
-       * authentication and key exchange will do just that. As time goes on,
-       * max_recv_size_local will get closer to the actual remote's buffer size,
-       * and PMTUD will be more accurate.
-       * If the peer is not affected by the UNRELIABLE_RELIABLE layer, discovery
-       * starts after the initial HARD_RESET, and will repeat every
-       * PMTUD_INTERVAL.
-       */
-      pmtud_start_time = 0;
-//        check_pmtud (c);
-    }
-  else
-#endif
-    {
-      pmtud_start_time = now;
-    }
-
-  /* Initialize Path MTU Discovery timer */
-  event_timeout_init (&c->c2.pmtud_interval, PMTUD_INTERVAL, pmtud_start_time);
-
-  /* set flag so we don't get called again */
-  c->c2.connection_established_flag = true;
-}
 
 /*
  * Send a string to remote over the TLS control channel.
