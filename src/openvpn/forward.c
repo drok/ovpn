@@ -91,6 +91,30 @@ show_wait_status (struct context *c)
  *
  */
 #if defined(ENABLE_CRYPTO) && defined(ENABLE_SSL)
+void static
+do_negotiated (struct context *c)
+{
+    /* Call back for connection established */
+    ASSERT(CONNECTION_ESTABLISHED (c));
+    // TODO: remove CONNECTION_ESTABLISHED (c) from if condition.
+    if (!c->c2.connection_established_flag && CONNECTION_ESTABLISHED (c))
+      {
+        WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+          {
+            struct plpmtud *pmtud_state = 
+                &c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state;
+
+            plpmtud_set_max_probe (pmtud_state,
+               c->c2.max_recv_size_local + frame_get_link_encapsulation(c->c2.frame));
+
+            /* Start PMTU discovery */
+            plpmtud_start(pmtud_state);
+          }
+
+        connection_established_dowork (c);
+      }
+}
+
 void
 check_tls_dowork (struct context *c)
 {
@@ -105,13 +129,16 @@ check_tls_dowork (struct context *c)
    * or TLSMP_INACTIVE if a Transition window expires and the old key is removed
    */
   ASSERT(tmp_status == TLSMP_ACTIVE || tmp_status == TLSMP_KILL 
-          || tmp_status == TLSMP_INACTIVE);
+          || tmp_status == TLSMP_INACTIVE || (tmp_status == TLSMP_ACTIVE | TLS_NEGOTIATED));
       if (unlikely(tmp_status == TLSMP_KILL))
 	{
 	  register_signal (c, c->c2.tls_exit_signal, "auth-control-exit");
 	}
       else
         {
+          if (unlikely(tmp_status & TLS_NEGOTIATED))
+            do_negotiated (c);
+
           event_timeout_init(&c->c2.tls_wakeup, wakeup, now);
           event_timeout_trigger (&c->c2.tls_wakeup, &c->c2.timeval, ETT_DEFAULT);
         }
@@ -1918,27 +1945,7 @@ process_io (struct context *c)
                    event_timeout_trigger (&c->c2.tls_wakeup, &c->c2.timeval, ETT_DEFAULT);
                 }
                if (r & TLS_NEGOTIATED)
-                {
-                    /* Call back for connection established */
-                    ASSERT(CONNECTION_ESTABLISHED (c));
-                    // TODO: remove CONNECTION_ESTABLISHED (c) from if condition.
-                    if (!c->c2.connection_established_flag && CONNECTION_ESTABLISHED (c))
-                      {
-                        WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
-                          {
-                            struct plpmtud *pmtud_state = 
-                                &c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state;
-
-                            plpmtud_set_max_probe (pmtud_state,
-                               c->c2.max_recv_size_local + frame_get_link_encapsulation(c->c2.frame));
-
-                            /* Start PMTU discovery */
-                            plpmtud_start(pmtud_state);
-                          }
-
-                        connection_established_dowork (c);
-                      }
-                }
+                 do_negotiated (c);
                if (r & TLS_DISCONNECTED)
                 {
                 }

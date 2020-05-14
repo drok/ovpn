@@ -2749,7 +2749,7 @@ tls_process (struct tls_multi *multi,
 	      if (turnaround_barrier || FULL_SYNC)
 		{
 		  ks->established = now;
-		  dmsg (D_TLS_DEBUG_MED, "STATE S_ACTIVE");
+		  dmsg (D_TLS_DEBUG_MED, "STATE S_ACTIVE barrier=%d FULL_SYNC=%d", turnaround_barrier, FULL_SYNC);
 		  if (check_debug_level (D_HANDSHAKE))
 		    print_details (&ks->ks_ssl, "Control Channel:");
 		  state_change = true;
@@ -2762,6 +2762,15 @@ tls_process (struct tls_multi *multi,
                    */
                   if (!session->opt->server)
                     multi->tls_not_sync = true;
+
+                  ASSERT (session->opt->server || turnaround_barrier);
+                  
+                  /* Cleanup later, FULL_SYNC can be removed if this assert never fails
+                   * At this time, I think FULL_SYNC is not the right trigger for NEGOTIATED,
+                   * but scheduling the ACK that tells the server to do NEGOTIATED.
+                   * Therefore, FULL_SYNC is not needed and can be removed from this if.
+                   */
+                  ASSERT (session->opt->server || (turnaround_barrier && !FULL_SYNC));
 
                   ret |= TLS_NEGOTIATED;
 		  INCR_SUCCESS;
