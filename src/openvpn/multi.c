@@ -275,7 +275,11 @@ multi_reap_instance (struct multi_context *m,
   if (mi->context.c2.push_ifconfig_defined)
     {
       mroute_get_in_addr_t(&addr,htonl(mi->context.c2.push_ifconfig_local), 0);
-      multi_unlearn_addr(m, mi, &addr);
+      route = (struct multi_route *) hash_lookup (m->vhash, &addr);
+      if (route)
+        {
+          multi_unlearn_addr(m, mi, &addr);
+        }
     }
   else
     {
@@ -299,7 +303,11 @@ multi_reap_instance (struct multi_context *m,
   if (mi->context.c2.push_ifconfig_ipv6_defined)
     {
       mroute_get_in6_addr(&addr, mi->context.c2.push_ifconfig_ipv6_local, 0);
-      multi_unlearn_addr(m, mi, &addr);
+      route = (struct multi_route *) hash_lookup (m->vhash, &addr);
+      if (route)
+        {
+          multi_unlearn_addr(m, mi, &addr);
+        }
     }
   
   ASSERT(mi->route_count == 0);
