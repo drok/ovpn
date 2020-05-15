@@ -3215,6 +3215,9 @@ void
 multi_top_init (struct multi_context *m, const struct context *top)
 {
   inherit_context_top (&m->top, top);
+
+  /* Allocate server socket data buffers, for worst-case client */
+  init_socket_data_buffers (top->c2.frame, &top->c2.link_socket->buffers.data);
 }
 
 void

@@ -1864,6 +1864,10 @@ do_up (struct context *c, bool pulled_options, unsigned int option_types_found)
       if (pulled_options && option_types_found)
 	do_deferred_options (c, option_types_found);
 
+      /* Allocate client socket data buffers */
+      if (pulled_options)
+        init_socket_data_buffers (c->c2.frame, &c->c2.link_socket->buffers.data);
+
       /* if --up-delay specified, open tun, do ifconfig, and run up script now */
       if (c->options.up_delay || PULL_DEFINED (&c->options))
 	{
@@ -2031,7 +2035,6 @@ do_deferred_options (struct context *c, const unsigned int found)
 #endif
 #endif
 
-  init_socket_data_buffers (c->c2.frame, &c->c2.link_socket->buffers.data);
 }
 
 /*
