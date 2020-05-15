@@ -2319,14 +2319,18 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
 	   */
 	  if (!ifconfig_push_constraint_satisfied (&mi->context))
 	    {
-	      /* JYFIXME -- this should cause the connection to fail */
 	      msg (D_MULTI_ERRORS, "MULTI ERROR: primary virtual IP for %s (%s) violates tunnel network/netmask constraint (%s/%s)",
 		   multi_instance_string (mi, false, &gc),
 		   print_in_addr_t (mi->context.c2.push_ifconfig_local, 0, &gc),
 		   print_in_addr_t (mi->context.options.push_ifconfig_constraint_network, 0, &gc),
 		   print_in_addr_t (mi->context.options.push_ifconfig_constraint_netmask, 0, &gc));
+              cc_succeeded = false;
+              cc_succeeded_count = 0;
 	    }
+        }
 
+      if (cc_succeeded)
+	{
 	  /*
 	   * For routed tunnels, set up internal route to endpoint
 	   * plus add all iroute routes.
@@ -2387,7 +2391,8 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
 	  /* set context-level authentication flag */
 	  mi->context.c2.context_auth = cc_succeeded_count ? CAS_PARTIAL : CAS_FAILED;
 	}
-      
+      if (cc_succeeded || cc_succeeded_count)
+        {
       /* set flag so we don't get called again */
       mi->context.c2.connection_established_flag = true;
 #if defined(NOTIFY_ROUTE_CACHE)
@@ -2398,7 +2403,7 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
       ++m->n_clients;
       update_mstat_n_clients(m->n_clients);
       --mi->n_clients_delta;
-
+        }
 #ifdef MANAGEMENT_DEF_AUTH
       if (management)
 	management_connection_established (management, &mi->context.c2.mda_context, mi->context.c2.es);
