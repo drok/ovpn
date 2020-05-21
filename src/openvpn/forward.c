@@ -1148,6 +1148,8 @@ drop_if_recursive_routing (struct context *c, struct buffer *buf)
     }
 }
 
+/* FIXME: Bounce peer-to-peer packets (not arriving from tun)
+ */
 static inline bool
 reject_tun_packet (struct context *c)
 {
@@ -1173,17 +1175,34 @@ reject_tun_packet (struct context *c)
           return true;
         }
 
+      /* bounce only if the source address is not my own
+       * otherwise, the next-hop is "direct attached"
+       */
       if (BLEN(&ipbuf) > IP_MIN_MTU &&
           (ntohs(pip->frag_off) & OPENVPN_IP_DF) &&
           BLEN(&c->c2.buf) > pmtu)
         {
-          icmp_ptb_build (&ipbuf, pmtu);
-          c->c2.buf = ipbuf;
-          if (tunnel_type == DEV_TYPE_TAP)
+          in_addr_t remote;
+          if (c->mode == CM_P2P)
             {
-              /* TODO : make response ether headers, calculate checksum */
+              remote = c->c1.route_list->spec.remote_endpoint;
             }
-          return true;
+#if P2MP_SERVER
+          else
+            {
+              remote = c->c2.push_ifconfig_local;
+            }
+#endif
+          if (pip->daddr != htonl(remote))
+            {
+              icmp_ptb_build (&ipbuf, pmtu, remote);
+              c->c2.buf = ipbuf;
+              if (tunnel_type == DEV_TYPE_TAP)
+                {
+                  /* TODO : make response ether headers, calculate checksum */
+                }
+              return true;
+            }
         }
     }
   else if (is_ipv6 (tunnel_type, &ipbuf))
@@ -1239,15 +1258,32 @@ reject_tun_packet (struct context *c)
             }
         }
 
+      /* bounce only if the source address is not my own
+       * otherwise, the next-hop is "direct attached"
+       */
       if (BLEN(&ipbuf) > pmtu)
         {
-          icmpv6_ptb_build (&ipbuf, pmtu);
-          c->c2.buf = ipbuf;
-          if (tunnel_type == DEV_TYPE_TAP)
+          struct in6_addr remote;
+          if (c->mode == CM_P2P)
             {
-              /* TODO : make response ether headers, calculate checksum */
+              remote = c->c1.route_ipv6_list->remote_endpoint_ipv6;
             }
-          return true;
+#if P2MP_SERVER
+          else
+            {
+              remote = c->c2.push_ifconfig_ipv6_local;
+            }
+#endif
+          if (memcmp(&pip->daddr, &remote, sizeof(pip->saddr)))
+            {
+              icmpv6_ptb_build (&ipbuf, pmtu, remote);
+              c->c2.buf = ipbuf;
+              if (tunnel_type == DEV_TYPE_TAP)
+                {
+                  /* TODO : make response ether headers, calculate checksum */
+                }
+              return true;
+            }
         }
     }
     return false;

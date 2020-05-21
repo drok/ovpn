@@ -33,8 +33,10 @@
 extern "C" {
 #endif
 
-void icmp_ptb_build(struct buffer *buf, uint16_t mtu);
-void icmpv6_ptb_build(struct buffer *buf, uint16_t mtu);
+void icmp_ptb_build(struct buffer *buf, uint16_t mtu, in_addr_t icmpsrc);
+void icmpv6_ptb_build(struct buffer *buf, uint16_t mtu, struct in6_addr icmpsrc);
+
+void icmp_unreach_build(struct buffer *buf, in_addr_t icmpsrc);
 
 #if defined(NOTIFY_ROUTE_CACHE)
 void icmp_mtu_notify_build(struct buffer *buf,
