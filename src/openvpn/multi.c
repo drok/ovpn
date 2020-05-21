@@ -2103,20 +2103,6 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
   if (tls_authentication_status (mi->context.c2.tls_multi, 0) == TLS_AUTHENTICATION_SUCCEEDED)
     {
       struct gc_arena gc = gc_new ();
-      unsigned int option_types_found = 0;
-
-      const unsigned int option_permissions_mask =
-	  OPT_P_INSTANCE
-	| OPT_P_INHERIT
-	| OPT_P_PUSH
-	| OPT_P_TIMER
-	| OPT_P_CONFIG
-	| OPT_P_ECHO
-	| OPT_P_COMP
-	| OPT_P_SOCKFLAGS;
-
-      int cc_succeeded = true; /* client connect script status */
-      int cc_succeeded_count = 0;
 
       ASSERT (mi->context.c1.tuntap);
 
@@ -2133,6 +2119,49 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
 
       /* reset pool handle to null */
       mi->vaddr_handle = -1;
+
+#ifdef MANAGEMENT_DEF_AUTH
+      if (management)
+	management_connection_established (management, &mi->context.c2.mda_context, mi->context.c2.es);
+#endif
+      /* set flag so we don't get called again */
+      mi->context.c2.connection_established_flag = true;
+
+      gc_free (&gc);
+    }
+
+}
+
+#if P2MP_SERVER
+/*
+ * Called as soon as the SSL/TLS connection authenticates.
+ *
+ * Instance-specific directives to be processed:
+ *
+ *   iroute start-ip end-ip
+ *   ifconfig-push local remote-netmask
+ *   push
+ */
+void
+push_get_connection_params (struct multi_context *m, struct multi_instance *mi)
+{
+  if (tls_authentication_status (mi->context.c2.tls_multi, 0) == TLS_AUTHENTICATION_SUCCEEDED)
+    {
+      struct gc_arena gc = gc_new ();
+      unsigned int option_types_found = 0;
+
+      const unsigned int option_permissions_mask =
+	  OPT_P_INSTANCE
+	| OPT_P_INHERIT
+	| OPT_P_PUSH
+	| OPT_P_TIMER
+	| OPT_P_CONFIG
+	| OPT_P_ECHO
+	| OPT_P_COMP
+	| OPT_P_SOCKFLAGS;
+
+      int cc_succeeded = true; /* client connect script status */
+      int cc_succeeded_count = 0;
 
       /*
        * Try to source a dynamic config file from the
@@ -2399,8 +2428,6 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
 	}
       if (cc_succeeded || cc_succeeded_count)
         {
-      /* set flag so we don't get called again */
-      mi->context.c2.connection_established_flag = true;
 #if defined(NOTIFY_ROUTE_CACHE)
       do_notify_route_cache(&mi->context);
 #endif
@@ -2410,15 +2437,59 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
       update_mstat_n_clients(m->n_clients);
       --mi->n_clients_delta;
         }
-#ifdef MANAGEMENT_DEF_AUTH
-      if (management)
-	management_connection_established (management, &mi->context.c2.mda_context, mi->context.c2.es);
-#endif
 
       gc_free (&gc);
     }
 
 }
+
+/*
+ * Handle incoming configuration
+ * messages on the control channel.
+ */
+static void
+incoming_control_channel_server_dowork (struct multi_context *m,
+                                              struct multi_instance *mi)
+{
+  const int len = tls_test_payload_len (mi->context.c2.tls_multi);
+  if (len)
+    {
+      struct gc_arena gc = gc_new ();
+      struct buffer buf = alloc_buf_gc (len, &gc);
+      if (tls_rec_payload (mi->context.c2.tls_multi, &buf))
+	{
+	  /* force null termination of message */
+	  buf_null_terminate (&buf);
+
+	  /* enforce character class restrictions */
+	  string_mod (BSTR (&buf), CC_PRINT, CC_CRLF, 0);
+          
+          const char *sanitized_control_message =
+            sanitize_control_message(BSTR(&buf), &gc);
+
+          msg (D_PUSH, "PUSH: Received control message: '%s'", sanitized_control_message);
+
+	  if (buf_string_compare_advance (&buf, "PUSH_REQUEST"))
+            {
+              int status = process_incoming_push_request (m, mi, &buf);
+
+                if (status == PUSH_MSG_ERROR)
+                  msg (D_PUSH_ERRORS, "WARNING: Received bad push request message: %s",
+                       sanitized_control_message);
+            }
+	  else
+	    msg (D_PUSH_ERRORS, "WARNING: Received unknown control message: %s", sanitized_control_message);
+	}
+      else
+	{
+	  msg (D_PUSH_ERRORS, "WARNING: Receive control message failed");
+	}
+
+      gc_free (&gc);
+    }
+}
+#endif
+
 
 /*
  * Add a mbuf buffer to a particular
@@ -2717,8 +2788,7 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
 #if P2MP
         if (r & TLS_CONTROLMSG)
          {
-            void check_incoming_control_channel_dowork (struct context *c);
-            check_incoming_control_channel_dowork(c);
+            incoming_control_channel_server_dowork(m, mi);
          }
 #endif
         /* This block must come after all the cases where further link traffic

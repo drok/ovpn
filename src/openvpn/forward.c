@@ -243,7 +243,7 @@ check_tls_errors_nco (struct context *c)
  * messages on the control channel.
  */
 void
-check_incoming_control_channel_dowork (struct context *c)
+incoming_control_channel_client_dowork (struct context *c)
 {
   const int len = tls_test_payload_len (c->c2.tls_multi);
   if (len)
@@ -260,8 +260,8 @@ check_incoming_control_channel_dowork (struct context *c)
 
 	  if (buf_string_match_head_str (&buf, "AUTH_FAILED"))
 	    receive_auth_failed (c, &buf);
-	  else if (buf_string_match_head_str (&buf, "PUSH_"))
-	    incoming_push_message (c, &buf);
+	  else if (buf_string_match_head_str (&buf, "PUSH_REPLY"))
+	    incoming_push_reply (c, &buf);
 	  else if (buf_string_match_head_str (&buf, "RESTART"))
 	    server_pushed_signal (c, &buf, true, 7);
 	  else if (buf_string_match_head_str (&buf, "HALT"))
@@ -1988,8 +1988,7 @@ process_io (struct context *c)
        #if P2MP
                if (r & TLS_CONTROLMSG)
                 {
-                   void check_incoming_control_channel_dowork (struct context *c);
-                   check_incoming_control_channel_dowork(c);
+                   incoming_control_channel_client_dowork(c);
                 }
        #endif
                if (!link_was_already_pending)

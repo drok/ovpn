@@ -37,10 +37,17 @@
 #define PUSH_MSG_CONTINUATION     5
 #define PUSH_MSG_ALREADY_REPLIED  6
 
-void incoming_push_message (struct context *c,
+void incoming_push_request (struct context *c,
 			    const struct buffer *buffer);
 
-int process_incoming_push_msg (struct context *c,
+void incoming_push_reply (struct context *c,
+			    const struct buffer *buffer);
+
+int process_incoming_push_request (struct multi_context *m,
+                                   struct multi_instance *mi,
+			           const struct buffer *buffer);
+
+int process_incoming_push_reply (struct context *c,
 			       const struct buffer *buffer,
 			       bool honor_received_options,
 			       unsigned int permission_mask,

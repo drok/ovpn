@@ -39,6 +39,10 @@
 
 #if P2MP
 
+#if P2MP_SERVER
+#include "multi.h"
+#endif
+
 /*
  * Auth username/password
  *
@@ -196,19 +200,19 @@ send_restart (struct context *c, const char *kill_msg)
 #endif
 
 /*
- * Push/Pull
+ * Push reply
  */
 
 void
-incoming_push_message (struct context *c, const struct buffer *buffer)
+incoming_push_reply (struct context *c, const struct buffer *buffer)
 {
   struct gc_arena gc = gc_new ();
   unsigned int option_types_found = 0;
   int status;
 
-  msg (D_PUSH, "PUSH: Received control message: '%s'", sanitize_control_message(BSTR(buffer), &gc));
+  msg (D_PUSH, "PUSH: Received push reply: '%s'", sanitize_control_message(BSTR(buffer), &gc));
 
-  status = process_incoming_push_msg (c,
+  status = process_incoming_push_reply (c,
 				      buffer,
 				      c->options.pull,
 				      pull_permission_mask (c),
@@ -415,8 +419,51 @@ push_update_digest(struct md5_state *ctx, struct buffer *buf)
     }
 }
 
+#if P2MP_SERVER
+
 int
-process_incoming_push_msg (struct context *c,
+process_incoming_push_request (struct multi_context *m,
+                               struct multi_instance *mi,
+			       const struct buffer *buffer)
+{
+  int ret = PUSH_MSG_ERROR;
+  struct buffer buf = *buffer;
+  struct context *c = &mi->context;
+
+  push_get_connection_params (m, mi);
+
+  if (tls_authentication_status (c->c2.tls_multi, 0) == TLS_AUTHENTICATION_FAILED || c->c2.context_auth == CAS_FAILED)
+    {
+      const char *client_reason = tls_client_reason (c->c2.tls_multi);
+      send_auth_failed (c, client_reason);
+      ret = PUSH_MSG_AUTH_FAILURE;
+    }
+  else if (c->c2.context_auth == CAS_SUCCEEDED)
+    {
+      if (c->c2.sent_push_reply_expiry > now)
+        {
+          ret = PUSH_MSG_ALREADY_REPLIED;
+        }
+      else
+        {
+          if (send_push_reply (c))
+            {
+              ret = PUSH_MSG_REQUEST;
+              c->c2.sent_push_reply_expiry = now + 30;
+            }
+        }
+    }
+  else
+    {
+      ret = PUSH_MSG_REQUEST_DEFERRED;
+    }
+
+  return ret;
+}
+#endif
+
+int
+process_incoming_push_reply (struct context *c,
 			   const struct buffer *buffer,
 			   bool honor_received_options,
 			   unsigned int permission_mask,
@@ -424,38 +471,6 @@ process_incoming_push_msg (struct context *c,
 {
   int ret = PUSH_MSG_ERROR;
   struct buffer buf = *buffer;
-
-#if P2MP_SERVER
-  if (buf_string_compare_advance (&buf, "PUSH_REQUEST"))
-    {
-      if (tls_authentication_status (c->c2.tls_multi, 0) == TLS_AUTHENTICATION_FAILED || c->c2.context_auth == CAS_FAILED)
-	{
-	  const char *client_reason = tls_client_reason (c->c2.tls_multi);
-	  send_auth_failed (c, client_reason);
-	  ret = PUSH_MSG_AUTH_FAILURE;
-	}
-      else if (c->c2.context_auth == CAS_SUCCEEDED)
-	{
-	  if (c->c2.sent_push_reply_expiry > now)
-	    {
-	      ret = PUSH_MSG_ALREADY_REPLIED;
-	    }
-	  else
-	    {
-	      if (send_push_reply (c))
-		{
-		  ret = PUSH_MSG_REQUEST;
-		  c->c2.sent_push_reply_expiry = now + 30;
-		}
-	    }
-	}
-      else
-	{
-	  ret = PUSH_MSG_REQUEST_DEFERRED;
-	}
-    }
-  else
-#endif
 
   if (honor_received_options && buf_string_compare_advance (&buf, "PUSH_REPLY"))
     {

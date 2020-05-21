@@ -342,6 +342,8 @@ void uninit_management_callback_multi (struct multi_context *m);
 
 void multi_schedule_context_wakeup_if_sooner (struct multi_context *m, struct multi_instance *mi);
 
+void push_get_connection_params (struct multi_context *m, struct multi_instance *mi);
+
 /*
  * Return true if our output queue is not full
  */
