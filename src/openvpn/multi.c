@@ -1384,8 +1384,14 @@ multi_get_instance_by_virtual_addr (struct multi_context *m,
 
 	  /* look up a possible route with netbits netmask */
 	  route = (struct multi_route *) hash_lookup (m->vhash, &tryaddr);
-     if (route && (ret = balancer_select (&route->balancer)) != NULL)
-	    {
+          if (route)
+            {
+              if (!balancer_is_empty(&route->balancer) && 
+                 (ret = balancer_select (&route->balancer)) != NULL)
+                {
+                  /* a destination was found, ret is it.*/
+                }
+          
 #ifdef IMPLEMENT_ROUTE_CACHING
 	      /* found an applicable route, cache host route */
 	      multi_learn_addr (m, mi, addr, MULTI_ROUTE_CACHE|MULTI_ROUTE_AGEABLE);
