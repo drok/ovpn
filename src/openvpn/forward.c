@@ -202,7 +202,7 @@ check_tls_dowork (struct context *c)
    * or TLSMP_INACTIVE if a Transition window expires and the old key is removed
    */
   ASSERT(tmp_status == TLSMP_ACTIVE || tmp_status == TLSMP_KILL 
-          || tmp_status == TLSMP_INACTIVE || (tmp_status == TLSMP_ACTIVE | TLS_NEGOTIATED));
+          || tmp_status == TLSMP_INACTIVE || (tmp_status == (TLSMP_ACTIVE | TLS_NEGOTIATED)));
       if (unlikely(tmp_status == TLSMP_KILL))
 	{
 	  register_signal (c, c->c2.tls_exit_signal, "auth-control-exit");
@@ -565,7 +565,7 @@ encrypt_sign (struct context *c, bool comp_frag)
   if (c->c2.tls_multi)
     {
       tls_post_encrypt (c->c2.tls_multi, &c->c2.buf);
-      ASSERT (BLEN (&c->c2.buf) == 0 || buf_reverse_capacity (&c->c2.buf) == 0 &&
+      ASSERT ((BLEN (&c->c2.buf) == 0 || buf_reverse_capacity (&c->c2.buf) == 0) &&
               "No excess buffer headroom was allocated for TUN->LINK data");
     }
 #endif
