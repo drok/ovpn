@@ -3058,6 +3058,18 @@ multi_process_incoming_tun (struct multi_context *m, const unsigned int mpp_flag
 
 		  clear_prefix ();
 		}
+              else
+                {
+                  /* FIXME: Handle destination address not known.
+                   * Send "Destination unreachable" ICMP, maybe, but would have
+                   * to use ifconfig_local, and the kernel will discard it because
+                   * it does not expect packets with ifconfig_local to come from
+                   * the interface.
+                   * Reserve a _remote address specifically for this error message?
+                   * The host OS routing table should tell it if the dest is reachable or not.
+                   * unreach_tun_packet (&m->top.c2.buf, ...)
+                   */
+                }
 	    }
 	}
     }
