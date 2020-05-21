@@ -28,7 +28,7 @@
 #include "basic.h"
 #include "error.h"
 
-#define BUF_SIZE_MAX 1000000
+#define BUF_SIZE_MAX 65535 /* largest dataframe */
 
 /*
  * Define verify_align function, otherwise
