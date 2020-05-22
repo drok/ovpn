@@ -159,12 +159,12 @@ frame_init_config (struct frame *frame,
   if (shared)
     frame_init_pulled_opts (frame, false);
 #endif
-
-  frame_print (frame, D_MTU_INFO, "Frame Init Config:");
+  frame_print (frame, D_MTU_INFO, shared ? "Shared Frame Init Config:" : "Frame Init Config:");
 }
 
 void
 frame_init_crypto (struct frame *frame,
+                   const char *ciphername,
 #if defined(ENABLE_LZO)
             uint16_t lzo_headroom,
 #endif
@@ -198,7 +198,11 @@ frame_init_crypto (struct frame *frame,
 
   frame->config.crypto.pulled_opts.use_peer_id = false; /* Default setting */
 
-  frame_print (frame, D_MTU_INFO, "Frame Init Crypto:");
+  {
+    char desc[128];
+    snprintf(desc, sizeof(desc), "Frame Init Crypto(%s):", ciphername);
+    frame_print (frame, D_MTU_INFO, desc);
+  }
 }
 
 #if defined (OPT_P_PEER_ID)

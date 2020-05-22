@@ -2543,6 +2543,7 @@ do_init_frame (struct context *c)
                       0);
 
     frame_init_crypto (c->c2.frame,
+                       cipher_kt_name(c->c1.ks.key_type.cipher),
 #ifdef ENABLE_LZO
         lzo_get_headroom(!!(c->options.lzo & LZO_SELECTED)),
 #endif

@@ -357,6 +357,7 @@ frame_init_config (struct frame *frame,
  */
 void
 frame_init_crypto (struct frame *frame,
+            const char *ciphername,
 #if defined(ENABLE_LZO)
             uint16_t lzo_headroom,
 #endif
