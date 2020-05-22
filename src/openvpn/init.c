@@ -1482,7 +1482,7 @@ do_open_tun (struct context *c)
 
   if (!c->c1.tuntap)
     {
-      uint16_t tun_mtu = (c->mode != CM_P2P || c->options.ce.tun_mtu_defined) ?
+      uint16_t tun_mtu = c->options.ce.tun_mtu_defined ?
               c->options.ce.tun_mtu :
               frame_get_data_comp_payload_room(c->c2.frame);
 
@@ -2572,6 +2572,12 @@ do_init_frame (struct context *c)
     {
       /* Init packetization parameters which depend on link info */
       // frame_init_link(c->c2.frame, c->c2.link_socket->info.proto);
+    }
+
+  if (c->mode == CM_TOP)
+    {
+      /* Default server TUN MTU assumptions */
+      frame_init_link(c->c2.frame, c->options.ce.proto);
     }
 
   /*

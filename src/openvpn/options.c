@@ -778,7 +778,6 @@ init_options (struct options *o, const bool init_gc)
   o->status_file_update_freq = 60;
   o->status_file_version = 1;
   o->ce.bind_local = true;
-  o->ce.tun_mtu = TUN_MTU_DEFAULT;
   o->ce.enable_mssfix = true;
   o->route_delay_window = 30;
   o->max_routes = MAX_ROUTES_DEFAULT;
@@ -2396,10 +2395,6 @@ options_postprocess_mutate_ce (struct options *o, struct connection_entry *ce)
    * Set MTU defaults
    */
   {
-    if (!ce->tun_mtu_defined)
-      {
-        ce->tun_mtu = TUN_MTU_DEFAULT;
-      }
     if ((dev == DEV_TYPE_TAP) && !ce->UNUSED_tun_mtu_extra_defined)
       {
 	ce->UNUSED_tun_mtu_extra_defined = true;

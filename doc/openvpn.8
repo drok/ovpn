@@ -1246,15 +1246,21 @@ gateway.  Useful when pushing private subnets.
 .B \-\-tun\-mtu n
 Set TUN device MTU to
 .B n
-(default=automatic on clients, 1500 on servers). In most cases,
+(default=automatic). In most cases,
 this should not be set. It is useful for servers running on
 gigabit networks, where a 9000-byte TUN MTU may be desireable.
 
 Clients without this setting will automatically update their
 TUN mtu when network conditions change (ie, when a new Path MTU
-is discovered).
+is discovered). Clients auto-detect gigabit connections and automatically
+size their TUN mtu accordingly.
 
-Servers without this settings default to a 1500-byte MTU.
+Servers without this setting default to 1500 minus the configured
+encryption overhead (determined from --cipher), set one time at startup,
+but they do not update it when network conditions change to the clients.
+As they do not update the TUN mtu after startup, servers do not detect
+gigabit networks. If jumbo frames are wanted, --tun-mtu can be set to
+9000 minus crypto overhead to enable near-jumbo-sized tunnels.
 
 Both clients and servers respond with "Needs fragmentation and
 DF is set" (IPv4) or "Packet Too Big" (IPv6) ICMP messages when

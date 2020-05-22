@@ -1030,15 +1030,11 @@ read_incoming_tun (struct context *c)
   ASSERT (success && "tun receive buffer initialization succeeded");
 
   ASSERT ( ( 
-          (c->mode == CM_P2P && 
              BCAP (&c->c2.buf) == TUN_MSDU_GUARD + calculate_tun_mtu_tweaks(
                         c->c1.tuntap->ipv6,
                         (c->options.ce.tun_mtu_defined ?
                              c->options.ce.tun_mtu :
-                             frame_get_data_comp_payload_room (c->c2.frame)) )) ||
-          (c->mode != CM_P2P && BCAP (&c->c2.buf) == TUN_MSDU_GUARD + calculate_tun_mtu_tweaks(
-                        c->c1.tuntap->ipv6,
-                        c->options.ce.tun_mtu ))
+                             frame_get_data_comp_payload_room (c->c2.frame)) )
             ) &&
           "Max tun read buf is exactly the expected, tun MTU");
 

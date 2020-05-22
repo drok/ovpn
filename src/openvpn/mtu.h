@@ -52,7 +52,7 @@
 /*
  * Standard ethernet MTU
  */
-// #define ETHERNET_MTU       1500
+#define ETHERNET_MTU       1500
 
 /*
  * It is a fatal error if mtu is less than
