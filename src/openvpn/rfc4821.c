@@ -85,7 +85,7 @@ plpmtud_start (struct plpmtud *state)
   dmsg(D_MTU_DEBUG, "PMTUD: Start PMTU Discovery from PMTU=%"PRIu16" max_probe=%"PRIu16,
         state->pmtu, state->max_probe);
 
-  state->active = PMTUD_RESTING;
+  state->active = PMTUD_RESTING_HARD;
   state->cursor = state->max_probe;
   if (state->upper_bound > state->max_probe || state->max_probe != IP_MAXPACKET)
     state->upper_bound = state->max_probe;
@@ -99,7 +99,7 @@ plpmtud_ack (struct plpmtud *state,
 {
   ASSERT (state != NULL);
   ASSERT (IS_INITIALIZED(state));
-  ASSERT (state->active == PMTUD_INFLIGHT);
+  ASSERT (state->active == PMTUD_INFLIGHT_HARD || state->active == PMTUD_INFLIGHT_SOFT);
   ASSERT (size == state->cursor);
 
   /* 1st probe = big packet to discover interface MTU */
@@ -127,7 +127,7 @@ plpmtud_ack (struct plpmtud *state,
   state->pmtu = size;
 
   if (state->cursor != size)
-    state->active = PMTUD_RESTING;
+    state->active -= 2; /* either RESTING_HARD or RESTING_SOFT */
   else
     {
         state->active = PMTUD_DONE;
@@ -145,12 +145,13 @@ plpmtud_ack (struct plpmtud *state,
  */
 bool
 plpmtud_lostprobe (struct plpmtud *state,
-                    uint16_t size)
+                   uint16_t size,
+                   bool mtu_cache_rejected)
 {
   ASSERT (state != NULL);
   ASSERT (IS_INITIALIZED(state));
   ASSERT (size == state->cursor);
-  ASSERT (state->active == PMTUD_INFLIGHT);
+  ASSERT (state->active == PMTUD_INFLIGHT_HARD || state->active == PMTUD_INFLIGHT_SOFT);
 
   /* 1st probe = big packet to discover interface MTU */
   if (size > state->upper_bound)
@@ -188,9 +189,13 @@ plpmtud_lostprobe (struct plpmtud *state,
       state->active = PMTUD_DONE;
       state->max_probe = IP_MAXPACKET;
     }
+  else if (!mtu_cache_rejected || state->active == PMTUD_INFLIGHT_SOFT)
+    {
+      state->active = PMTUD_RESTING_SOFT;
+    }
   else
     {
-      state->active = PMTUD_RESTING;
+      state->active = PMTUD_RESTING_HARD;
     }
   
   dmsg(D_MTU_DEBUG, "PMTUD: Lost %"PRIu16"-byte probe. Path MTU <= %"PRIu16"."
@@ -224,7 +229,7 @@ plpmtud_hint (struct plpmtud *state,  uint16_t mtu)
       state->upper_bound = MAX(mtu, LINK_PACKETIZATION_THRESHOLD) + 1;
     }
 
-    if (state->active == PMTUD_INFLIGHT)
+    if (state->active == PMTUD_INFLIGHT_HARD || state->active == PMTUD_INFLIGHT_SOFT)
     {
       if (state->pmtu > state->upper_bound)
         state->pmtu = state->upper_bound - 1;
@@ -237,7 +242,7 @@ plpmtud_hint (struct plpmtud *state,  uint16_t mtu)
             {
               /* check if previous pmtu is still valid */
               state->cursor = state->pmtu;
-              state->active = PMTUD_RESTING;
+              state->active -= 2; /* RESTING_HARD or RESTING_SOFT */
             }
           else
             {
@@ -278,12 +283,13 @@ plpmtud_send_opportunity (struct plpmtud *state,
 {
   ASSERT (IS_INITIALIZED(state));
   ASSERT (overhead < state->cursor);
-  ASSERT (state->active != PMTUD_RESTING || state->cursor <= state->max_probe);
+  ASSERT ((state->active != PMTUD_RESTING_SOFT && state->active != PMTUD_RESTING_HARD) || 
+           state->cursor <= state->max_probe);
 
-  if (state->active == PMTUD_RESTING)
+  if (state->active == PMTUD_RESTING_HARD || state->active == PMTUD_RESTING_SOFT)
     {
-        state->active = PMTUD_INFLIGHT;
-        buf_fill_incompressible (buf, state->cursor - overhead);
+        buf_fill_incompressible (buf, state->cursor - overhead, state->active == PMTUD_RESTING_HARD);
+        state->active += 2; /* INFLIGHT_HARD or INFLIGHT_SOFT */
         dmsg(D_MTU_DEBUG, "PMTUD: send probe size=%"PRIu16" -overhead=%"PRIu16,
              state->cursor, overhead);
         return true;

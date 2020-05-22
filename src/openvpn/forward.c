@@ -1503,7 +1503,7 @@ process_outgoing_link (struct context *c)
 
           /* Check return status */
           check_status (size,
-            c->c2.to_link.ip_pmtudisc == BUF_PMTUDISC_DO ? "pmtu-probe" : "write",
+            c->c2.to_link.ip_pmtudisc == BUF_PMTUDISC_DONT ? "write" : "pmtu-probe",
             c->c2.link_socket, NULL);
 
 	  if (size > 0)
@@ -1537,7 +1537,7 @@ process_outgoing_link (struct context *c)
 #else
 #if defined(ENABLE_SSL)
               /* Only PMTU probes can be lost. */
-              if (c->c2.to_link.ip_pmtudisc == BUF_PMTUDISC_DO && !reliable_send_lost (c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable,
+              if (c->c2.to_link.ip_pmtudisc != BUF_PMTUDISC_DONT && !reliable_send_lost (c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable,
                                   &c->c2.to_link, &c->c2.tls_multi->opt.frame))
 #endif
 #endif

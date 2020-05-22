@@ -374,7 +374,7 @@ reliable_send_lost (struct send_reliable *rel, struct buffer *buf,
           /* In this version of openvpn, only probes can be lost. */
           ASSERT (e->active == REL_PMTUD_PROBE);
           done = plpmtud_lostprobe (&rel->pmtud_state,
-                 buf->len + frame_get_link_encapsulation(frame));
+                 buf->len + frame_get_link_encapsulation(frame), true);
           /* only ACKED buffers can be used as PROBE, revert to ack
            when lost, so they can be reused for another probe */
 
@@ -672,7 +672,7 @@ reliable_can_send (struct send_reliable *rel, struct frame *frame)
           if (e->next_try != 0 && now >= e->next_try)
             {
                 if (!plpmtud_lostprobe(&rel->pmtud_state, e->buf.len +
-                        frame_get_link_encapsulation(frame)))
+                        frame_get_link_encapsulation(frame), false))
                   {
                     /* Discovery not done, can send another probe right away */
                     can_probe = true;

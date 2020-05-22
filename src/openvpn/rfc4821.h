@@ -71,8 +71,10 @@ struct plpmtud
   enum {
 
     PMTUD_DONE = 0,
-    PMTUD_RESTING,
-    PMTUD_INFLIGHT,
+    PMTUD_RESTING_HARD = 1, /* Prev. probe rejected due to MTU cache */
+    PMTUD_RESTING_SOFT = 2, /* Prev. probe lost in transit */
+    PMTUD_INFLIGHT_HARD = 3, /* In flight after RESTING_HARD */
+    PMTUD_INFLIGHT_SOFT = 4, /* In flight after RESTING_SOFT */
   } active;
 
   /* Search space state */
@@ -188,7 +190,8 @@ plpmtud_ack (struct plpmtud *state,
  */
 bool
 plpmtud_lostprobe (struct plpmtud *state,
-                   uint16_t size);
+                   uint16_t size,
+                   bool mtu_cache_rejected);
 
 /**
  * Notification (from the kernel) of an updated path MTU.
@@ -241,7 +244,7 @@ plpmtud_timeout (const struct plpmtud *state);
 static inline bool
 plpmtud_can_send (const struct plpmtud *state)
 {
-  return state->active == PMTUD_RESTING;
+  return state->active == PMTUD_RESTING_HARD || state->active == PMTUD_RESTING_SOFT;
 }
 
 /** @} name Miscellaneous functions */ 

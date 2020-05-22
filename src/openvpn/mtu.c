@@ -152,7 +152,7 @@ frame_init_config (struct frame *frame,
   frame->config.tls_auth_size = tls_auth_size;
   frame->config.headroom = headroom;
 
-  /* For shared parameters, assume worst case pull-time overheads.
+  /* For shared parameters, assume worst case (largest) pull-time overheads.
    * Used to allocate buffers before client options are known.
    */
 #if defined (OPT_P_PEER_ID)

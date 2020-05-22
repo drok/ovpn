@@ -69,6 +69,7 @@ alloc_buf (size_t size)
   buf.len = 0;
   buf.ip_pmtudisc = BUF_PMTUDISC_DONT;
   ASSERT (BUF_PMTUDISC_DO == IP_PMTUDISC_DO);
+  ASSERT (BUF_PMTUDISC_PROBE == IP_PMTUDISC_PROBE);
 
 #ifdef DMALLOC
   buf.data = openvpn_dmalloc (file, line, size);
@@ -288,17 +289,18 @@ buf_puts(struct buffer *buf, const char *str)
 
 /* Reallocates the buffer to fit the len, then fills with
  * incompressible data. Used *only* for MTU probing.
- * Will be sent to socket with the IP_PMTUDISC_DO option set
+ * Will be sent to socket with the IP_PMTUDISC_DO option set (DF flag set)
+ * The probe can be hard (IP_PMTUDISC_PROBE) or soft (IP_PMTUDISC_DO)
  */
 void
-buf_fill_incompressible (struct buffer *buf, uint16_t len)
+buf_fill_incompressible (struct buffer *buf, uint16_t len, bool hardprobe)
 {
   realloc_buf(buf, len + buf->offset);
 
   int i;
   for (i = buf->len; i < len; i++)
     buf_write_u8(buf, rand());
-  buf->ip_pmtudisc = BUF_PMTUDISC_DO;
+  buf->ip_pmtudisc = hardprobe ? BUF_PMTUDISC_PROBE : BUF_PMTUDISC_DO;
 }
 
 

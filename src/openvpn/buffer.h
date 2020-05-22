@@ -78,7 +78,12 @@ struct buffer
     BUF_PMTUDISC_DONT = IP_PMTUDISC_DONT,
                                 /* allow this buffer to be fragmented */
     BUF_PMTUDISC_DO   = IP_PMTUDISC_DO,
-                                /* set don't fragment bit when sending this */
+                                /* set don't fragment bit when sending this,
+                                 * allow mtu cache to reject send */
+    BUF_PMTUDISC_PROBE = IP_PMTUDISC_PROBE,
+                                /* set don't fragment bit, but ignore mtu
+                                 * cache.
+                                 */
   } ip_pmtudisc;
 
 #ifdef BUF_INIT_TRACKING
@@ -171,7 +176,7 @@ struct buffer string_alloc_buf_debug (const char *str, struct gc_arena *gc, cons
 
 struct buffer alloc_buf (size_t size);
 void realloc_buf (struct buffer *buf, size_t size);
-void buf_fill_incompressible (struct buffer *buf, uint16_t len);
+void buf_fill_incompressible (struct buffer *buf, uint16_t len, bool hardprobe);
 struct buffer alloc_buf_gc (size_t size, struct gc_arena *gc); /* allocate buffer with garbage collection */
 struct buffer clone_buf (const struct buffer* buf);
 void *gc_malloc (size_t size, bool clear, struct gc_arena *a);

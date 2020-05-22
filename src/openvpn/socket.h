@@ -965,13 +965,7 @@ link_socket_write_udp_posix (struct link_socket *sock,
 			     struct link_socket_actual *to)
 {
   ssize_t result;
-  
-  if (buf->ip_pmtudisc == BUF_PMTUDISC_DO)
-    {
-      if (setsockopt(sock->sd, IPPROTO_IP, IP_MTU_DISCOVER, &buf->ip_pmtudisc,
-                     sizeof(buf->ip_pmtudisc)))
-        return -1;
-    }
+
 #if ENABLE_IP_PKTINFO
   int link_socket_write_udp_posix_sendmsg (struct link_socket *sock,
 					   struct buffer *buf,
@@ -985,13 +979,6 @@ link_socket_write_udp_posix (struct link_socket *sock,
     result= sendto (sock->sd, BPTR (buf), BLEN (buf), 0,
 		   (struct sockaddr *) &to->dest.addr.sa,
 		   (socklen_t) af_addr_size(to->dest.addr.sa.sa_family));
-
-  if (buf->ip_pmtudisc == BUF_PMTUDISC_DO)
-    {
-      int val = IP_PMTUDISC_DONT;
-      if (setsockopt(sock->sd, IPPROTO_IP, IP_MTU_DISCOVER, &val, sizeof(val)))
-        return -1;
-    }
 
   return result;
 }
@@ -1014,7 +1001,23 @@ link_socket_write_udp (struct link_socket *sock,
 #ifdef WIN32
   return link_socket_write_win32 (sock, buf, to);
 #else
-  return link_socket_write_udp_posix (sock, buf, to);
+  ssize_t ret;
+
+  if (buf->ip_pmtudisc != BUF_PMTUDISC_DONT)
+    {
+      int val = IP_PMTUDISC_DONT;
+
+      if (setsockopt(sock->sd, IPPROTO_IP, IP_MTU_DISCOVER, &buf->ip_pmtudisc,
+                     sizeof(buf->ip_pmtudisc)))
+        return -1;
+        ret = link_socket_write_udp_posix (sock, buf, to);
+
+      if (setsockopt(sock->sd, IPPROTO_IP, IP_MTU_DISCOVER, &val, sizeof(val)))
+        return -1;
+    }
+  else
+      ret = link_socket_write_udp_posix (sock, buf, to);
+  return ret;
 #endif
 }
 
