@@ -1603,6 +1603,13 @@ process_outgoing_link (struct context *c)
       {
         register_signal (c, c->c2.tls_exit_signal, "auth-control-exit");
       }
+      
+      if (wakeup == BIG_TIMEOUT)
+        event_timeout_clear(&c->c2.tls_wakeup);
+      else
+        {
+          event_timeout_init(&c->c2.tls_wakeup, wakeup, now);
+        }
     }
   }
 
