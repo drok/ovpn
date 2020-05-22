@@ -2471,7 +2471,7 @@ incoming_control_channel_server_dowork (struct multi_context *m,
 
 	  if (buf_string_compare_advance (&buf, "PUSH_REQUEST"))
             {
-              int status = process_incoming_push_request (m, mi, &buf);
+              int status = process_incoming_push_request (m, mi);
 
                 if (status == PUSH_MSG_ERROR)
                   msg (D_PUSH_ERRORS, "WARNING: Received bad push request message: %s",

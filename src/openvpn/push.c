@@ -423,11 +423,9 @@ push_update_digest(struct md5_state *ctx, struct buffer *buf)
 
 int
 process_incoming_push_request (struct multi_context *m,
-                               struct multi_instance *mi,
-			       const struct buffer *buffer)
+                               struct multi_instance *mi)
 {
   int ret = PUSH_MSG_ERROR;
-  struct buffer buf = *buffer;
   struct context *c = &mi->context;
 
   push_get_connection_params (m, mi);
