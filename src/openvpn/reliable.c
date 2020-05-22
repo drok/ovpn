@@ -41,6 +41,7 @@
 #include "error.h"
 #include "common.h"
 #include "reliable.h"
+#include "init.h"
 
 #include "memdbg.h"
 
@@ -393,7 +394,6 @@ reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack,
                      struct frame *frame)
 {
   int i, j;
-  int ret = 0;
   for (i = 0; i < ack->len; ++i)
     {
       packet_id_type pid = ack->packet_id[i];
@@ -435,7 +435,6 @@ reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack,
 	    }
 	}
     }
-  return ret;
 }
 
 /* print the current sequence of active packet IDs */

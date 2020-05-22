@@ -116,6 +116,8 @@ void realloc_tun_buffers (const struct frame *frame, struct tun_buffers *b, uint
 void init_socket_shared_buffers (const struct frame *frame, struct socket_shared_buffers *b);
 void init_socket_data_buffers (const struct frame *frame, struct socket_data_buffers *b);
 
+void reliable_update_mtu(struct send_reliable *rel, struct frame *frame, size_t mtu);
+
 void free_tun_buffers (struct tun_buffers *b);
 void free_socket_buffers (struct socket_buffers *b);
 #if defined(NOTIFY_ROUTE_CACHE)
