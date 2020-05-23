@@ -2132,6 +2132,8 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
       /* set flag so we don't get called again */
       mi->context.c2.connection_established_flag = true;
 
+      do_init_timers(&mi->context, false);
+
       gc_free (&gc);
     }
 

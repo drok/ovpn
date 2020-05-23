@@ -65,6 +65,8 @@ void init_instance_mtu_related (struct context *c);
 
 void init_instance (struct context *c, const struct env_set *env, const unsigned int flags);
 
+void do_init_timers (struct context *c, bool deferred);
+
 /**
  * Query for private key and auth-user-pass username/passwords.
  */

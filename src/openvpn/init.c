@@ -1085,22 +1085,6 @@ do_init_timers (struct context *c, bool deferred)
     event_timeout_init (&c->c2.server_poll_interval, c->options.server_poll_timeout, now);
 #endif
 
-  /* initialize pings */
-
-  if (c->options.ping_send_timeout)
-    {
-      event_timeout_init (&c->c2.ping_send_interval, c->options.ping_send_timeout, 0);
-      if (deferred)
-        event_timeout_trigger (&c->c2.ping_send_interval, &c->c2.timeval, ETT_DEFAULT);
-    }
-
-  if (c->options.ping_rec_timeout)
-    {
-      event_timeout_init (&c->c2.ping_rec_interval, c->options.ping_rec_timeout, now);
-        if (deferred)
-          event_timeout_trigger (&c->c2.ping_rec_interval, &c->c2.timeval, ETT_DEFAULT);
-    }
-
   /* initialize connection establishment timer */
   dmsg(D_MTU_DEBUG, "PMTUD: Starting PMTUD timer --------------------");
   /* Initialize Path MTU Discovery timer */
@@ -1119,14 +1103,29 @@ do_init_timers (struct context *c, bool deferred)
   if (c->options.packet_id_file)
     event_timeout_init (&c->c2.packet_id_persist_interval, 60, now);
 #endif
+
+  /* initialize pings received */
+  if (c->options.ping_rec_timeout)
+    {
+      event_timeout_init (&c->c2.ping_rec_interval, c->options.ping_rec_timeout, now);
+        if (deferred)
+          event_timeout_trigger (&c->c2.ping_rec_interval, &c->c2.timeval, ETT_DEFAULT);
+    }
+
   if (deferred)
     {
+      /* initialize pings sent */
+
+      if (c->options.ping_send_timeout)
+        {
+          event_timeout_init (&c->c2.ping_send_interval, c->options.ping_send_timeout, 0);
+          event_timeout_trigger (&c->c2.ping_send_interval, &c->c2.timeval, ETT_DEFAULT);
+        }
       /* initialize inactivity timeout */
       if (c->options.inactivity_timeout)
         {
           event_timeout_init (&c->c2.inactivity_interval, c->options.inactivity_timeout, now);
-            if (deferred)
-              event_timeout_trigger (&c->c2.inactivity_interval, &c->c2.timeval, ETT_DEFAULT);
+          event_timeout_trigger (&c->c2.inactivity_interval, &c->c2.timeval, ETT_DEFAULT);
         }
     }
   else
