@@ -57,11 +57,6 @@ check_tls_errors (struct context *c)
 #if defined(ENABLE_CRYPTO) && defined(ENABLE_SSL)
   void check_tls_errors_co (struct context *c);
   void check_tls_errors_nco (struct context *c);
-  if (c->c2.tls_multi && c->c2.tls_multi->shutdown)
-    {
-      register_signal (c, SIGTERM, "shutdown"); /* SOFT-SIGTERM -- Shutdown was requested */
-    }
-  else
   if (c->c2.tls_multi && c->c2.tls_exit_signal)
     {
       if (link_socket_connection_oriented (c->c2.link_socket))
