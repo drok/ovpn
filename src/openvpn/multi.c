@@ -3358,10 +3358,10 @@ multi_shutdown_all(struct multi_context *m)
                       get_link_socket_info (c), &wakeup);
             if (c->c2.to_link.len && !was_pending)
               multi_set_pending(&m->pending_link, mi);
-            if (!(status & TLSMP_KILL) && (status != TLSMP_INACTIVE))
+            if (wakeup != BIG_TIMEOUT)
               {
-                ASSERT (wakeup != BIG_TIMEOUT);
                 event_timeout_init(&c->c2.tls_wakeup, wakeup, now);
+                event_timeout_trigger (&c->c2.tls_wakeup, &c->c2.timeval, ETT_DEFAULT);
                 multi_schedule_context_wakeup(m, mi);
                 must_wait = true;
               }

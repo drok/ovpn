@@ -2408,7 +2408,7 @@ tls_process (struct tls_multi *multi,
 	msg (D_TLS_DEBUG_LOW, "TLS: tls_process: killed expiring key");
   }
 
-  if (multi->shutdown && ks->state != S_FINAL)
+  if (multi->shutdown && ks->state != S_FINAL && ks->state != S_SHUTDOWN)
     {
       dmsg (D_TLS_DEBUG_MED, "STATE S_SHUTDOWN");
       ks->state = S_SHUTDOWN;
