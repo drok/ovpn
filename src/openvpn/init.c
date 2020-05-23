@@ -1091,11 +1091,6 @@ do_init_timers (struct context *c, bool deferred)
     {
       event_timeout_init (&c->c2.ping_send_interval, c->options.ping_send_timeout, 0);
       if (deferred)
-      /* initialize connection establishment timer */
-      dmsg(D_MTU_DEBUG, "PMTUD: Starting PMTUD timer --------------------");
-      time_t pmtud_start_time;
-#if 0
-#if defined (UNRELIABLE_RELIABLE_V2)
         event_timeout_trigger (&c->c2.ping_send_interval, &c->c2.timeval, ETT_DEFAULT);
     }
 
@@ -1105,29 +1100,11 @@ do_init_timers (struct context *c, bool deferred)
         if (deferred)
           event_timeout_trigger (&c->c2.ping_rec_interval, &c->c2.timeval, ETT_DEFAULT);
     }
-      WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
-        {
-          /* Start the first Path discovery right after connection.
-           * It needs max_recv_size_local to be primed to something reasonable. The
-           * authentication and key exchange will do just that. As time goes on,
-           * max_recv_size_local will get closer to the actual remote's buffer size,
-           * and PMTUD will be more accurate.
-           * If the peer is not affected by the UNRELIABLE_RELIABLE layer, discovery
-           * starts after the initial HARD_RESET, and will repeat every
-           * PMTUD_INTERVAL.
-           */
-          pmtud_start_time = 0;
-//        check_pmtud (c);
-        }
-      else
-#endif
-#endif
-        {
-          pmtud_start_time = now;
-        }
 
-      /* Initialize Path MTU Discovery timer */
-      event_timeout_init (&c->c2.pmtud_interval, PMTUD_INTERVAL, pmtud_start_time);
+  /* initialize connection establishment timer */
+  dmsg(D_MTU_DEBUG, "PMTUD: Starting PMTUD timer --------------------");
+  /* Initialize Path MTU Discovery timer */
+  event_timeout_init (&c->c2.pmtud_interval, PMTUD_INTERVAL, now);
 
 #ifdef ENABLE_OCC
       /* initialize occ timers */
