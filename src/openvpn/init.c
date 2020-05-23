@@ -1075,7 +1075,7 @@ reset_coarse_timers (struct context *c)
  * Initialize timers
  * This function is never called with deferred = true. Should be cleaned up.
  */
-static void
+void
 do_init_timers (struct context *c, bool deferred)
 {
   reset_coarse_timers (c);
@@ -1085,38 +1085,26 @@ do_init_timers (struct context *c, bool deferred)
     event_timeout_init (&c->c2.server_poll_interval, c->options.server_poll_timeout, now);
 #endif
 
-  if (deferred)
+  /* initialize pings */
+
+  if (c->options.ping_send_timeout)
     {
-      /* initialize inactivity timeout */
-      if (c->options.inactivity_timeout)
-        {
-          event_timeout_init (&c->c2.inactivity_interval, c->options.inactivity_timeout, now);
-            if (deferred)
-              event_timeout_trigger (&c->c2.inactivity_interval, &c->c2.timeval, ETT_DEFAULT);
-        }
-
-      /* initialize pings */
-
-      if (c->options.ping_send_timeout)
-        {
-          event_timeout_init (&c->c2.ping_send_interval, c->options.ping_send_timeout, 0);
-          if (deferred)
-            event_timeout_trigger (&c->c2.ping_send_interval, &c->c2.timeval, ETT_DEFAULT);
-        }
-
-      if (c->options.ping_rec_timeout)
-        {
-          event_timeout_init (&c->c2.ping_rec_interval, c->options.ping_rec_timeout, now);
-            if (deferred)
-              event_timeout_trigger (&c->c2.ping_rec_interval, &c->c2.timeval, ETT_DEFAULT);
-        }
-
+      event_timeout_init (&c->c2.ping_send_interval, c->options.ping_send_timeout, 0);
+      if (deferred)
       /* initialize connection establishment timer */
       dmsg(D_MTU_DEBUG, "PMTUD: Starting PMTUD timer --------------------");
       time_t pmtud_start_time;
 #if 0
 #if defined (UNRELIABLE_RELIABLE_V2)
+        event_timeout_trigger (&c->c2.ping_send_interval, &c->c2.timeval, ETT_DEFAULT);
+    }
 
+  if (c->options.ping_rec_timeout)
+    {
+      event_timeout_init (&c->c2.ping_rec_interval, c->options.ping_rec_timeout, now);
+        if (deferred)
+          event_timeout_trigger (&c->c2.ping_rec_interval, &c->c2.timeval, ETT_DEFAULT);
+    }
       WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
         {
           /* Start the first Path discovery right after connection.
@@ -1144,16 +1132,25 @@ do_init_timers (struct context *c, bool deferred)
 #ifdef ENABLE_OCC
       /* initialize occ timers */
 
-      if (c->options.occ
-	  && !TLS_MODE (c))
-	event_timeout_init (&c->c2.occ_interval, OCC_INTERVAL_SECONDS, now);
+  if (c->options.occ
+      & !TLS_MODE (c))
+      event_timeout_init (&c->c2.occ_interval, OCC_INTERVAL_SECONDS, now);
 #endif
 
-      /* initialize packet_id persistence timer */
+  /* initialize packet_id persistence timer */
 #ifdef ENABLE_CRYPTO
-      if (c->options.packet_id_file)
-	event_timeout_init (&c->c2.packet_id_persist_interval, 60, now);
+  if (c->options.packet_id_file)
+    event_timeout_init (&c->c2.packet_id_persist_interval, 60, now);
 #endif
+  if (deferred)
+    {
+      /* initialize inactivity timeout */
+      if (c->options.inactivity_timeout)
+        {
+          event_timeout_init (&c->c2.inactivity_interval, c->options.inactivity_timeout, now);
+            if (deferred)
+              event_timeout_trigger (&c->c2.inactivity_interval, &c->c2.timeval, ETT_DEFAULT);
+        }
     }
   else
     {
