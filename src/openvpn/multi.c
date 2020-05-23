@@ -2124,6 +2124,11 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
       if (management)
 	management_connection_established (management, &mi->context.c2.mda_context, mi->context.c2.es);
 #endif
+      /* increment number of current authenticated clients */
+      ++m->n_clients;
+      update_mstat_n_clients(m->n_clients);
+      --mi->n_clients_delta;
+
       /* set flag so we don't get called again */
       mi->context.c2.connection_established_flag = true;
 
@@ -2432,10 +2437,6 @@ push_get_connection_params (struct multi_context *m, struct multi_instance *mi)
       do_notify_route_cache(&mi->context);
 #endif
 
-      /* increment number of current authenticated clients */
-      ++m->n_clients;
-      update_mstat_n_clients(m->n_clients);
-      --mi->n_clients_delta;
         }
 
       gc_free (&gc);
