@@ -1366,7 +1366,7 @@ write_control_auth (struct tls_session *session,
   ASSERT (link_socket_actual_defined (&ks->remote_addr));
   ASSERT (!prepend_ack ||
           buf_reverse_capacity(buf) ==
-            frame_get_reliable_headroom(frame, prepend_ack && (buf->ip_pmtudisc == BUF_PMTUDISC_DONT) ? MIN(ks->rec_ack->len, max_ack) : 0));
+            frame_get_reliable_headroom(frame, prepend_ack && (buf->ip_pmtudisc == BUF_PMTUDISC_DONT) ? max_ack : 0));
 
   /* Write acks, except on PMTUD probes */
   bool written = reliable_ack_write
@@ -1376,7 +1376,8 @@ write_control_auth (struct tls_session *session,
   ASSERT (written && "ACK field filled successfully");
 
   ASSERT (session_id_write_prepend (&session->session_id, buf));
-  ASSERT (header = buf_prepend (buf, P_OPCODE_CONTROL_LEN));
+  header = buf_prepend (buf, P_OPCODE_CONTROL_LEN);
+  ASSERT (header != NULL && "Control opcode prepended successfully");
   *header = ks->key_id | (opcode << P_OPCODE_SHIFT);
   if (session->tls_auth.key_ctx_bi->encrypt.hmac)
     {
@@ -2455,7 +2456,7 @@ tls_process (struct tls_multi *multi,
                    * write_control_auth.
                    */
                   buf_init(buf, frame_get_control_headroom(&multi->opt.frame,
-                             MIN(CONTROL_SEND_ACK_MAX, ks->rec_ack->len)));
+                             CONTROL_SEND_ACK_MAX));
 
 		  /* null buffer */
 		  reliable_mark_active_outgoing (ks->send_reliable, buf, ks->initial_opcode,
@@ -2656,42 +2657,26 @@ tls_process (struct tls_multi *multi,
 	  /* Outgoing Ciphertext to reliable buffer */
 	  if (ks->state >= S_START)
             {
-            int n_acks = ks->rec_ack->len;
 	    while ( (buf = reliable_get_buf_output_sequenced (ks->send_reliable)) != NULL)
             {
-                /* Setup buffer headroom for REL_PMTUD_PROBE - no acks. */
-                buf_init(buf, frame_get_control_headroom(&multi->opt.frame, 0));
+              /* Setup buffer headroom for REL_PMTUD_PROBE - no acks. */
+              buf_init(buf, frame_get_control_headroom(&multi->opt.frame, 0));
 
-                /* Send any pmtu probes before attempting to send TLS data */
-                if (reliable_mark_active_outgoing (ks->send_reliable, buf, P_CONTROL_V1,
-                      REL_PMTUD_PROBE, frame_get_probe_encapsulation(&multi->opt.frame)))
-                  {
-		    INCR_GENERATED;
-		    state_change = true; /* do Reliable > Link before returning */
-                    dmsg (D_TLS_DEBUG, "Outgoing Ciphertext -> Reliable");
+              /* Send any pmtu probes before attempting to send TLS data */
+              if (reliable_mark_active_outgoing (ks->send_reliable, buf, P_CONTROL_V1,
+                    REL_PMTUD_PROBE, frame_get_probe_encapsulation(&multi->opt.frame)))
+                {
+		  INCR_GENERATED;
+		  state_change = true; /* do Reliable > Link before returning */
+                  dmsg (D_TLS_DEBUG, "Outgoing Ciphertext -> Reliable");
                     continue;
-                  }
-                  /* Pack Control frames to fill the link MTU.
-                   * This should cause initial negotiation to fail if tun-mtu
-                   * settings are too large on either server or client size.
-                   * The alternative is that negotiation succeeds with small(ish)
-                   * handshake packets, but the data channel fails to be useful
-                   * due to larger packets.
-                   * TODO: If the handshake can be accomplishes with 1 packet
-                   * (eg, very small server certificate), the handshake will
-                   * still use packets smaller than the data channel. In this case,
-                   * pad the first packet to link-mtu.
-                   */
-                  int reserve_frame_size = sizeof (packet_id_type) + SID_SIZE + 1;
-                  int acks_to_be_sent = MIN(n_acks, CONTROL_SEND_ACK_MAX);
-                  reserve_frame_size += reliable_ack_get_frame_extra(acks_to_be_sent);
-                  n_acks -= acks_to_be_sent;
+                }
 
                   /* Set-up the buffer to reserve just enough room for the acks
                    * that need to be sent, in order to fill the PMTU with useful
                    * data.
                    */
-                  buf_init(buf, frame_get_control_headroom(&multi->opt.frame, acks_to_be_sent));
+                  buf_init(buf, frame_get_control_headroom(&multi->opt.frame, CONTROL_SEND_ACK_MAX));
 
 
                   /* As client in S_GOT_KEY, we must send a turnaround barrier
@@ -2709,7 +2694,7 @@ tls_process (struct tls_multi *multi,
                    */
 		  int status = key_state_read_ciphertext (
                     &ks->ks_ssl, buf,
-                    frame_get_control_payload_room(&multi->opt.frame, acks_to_be_sent));
+                    frame_get_control_payload_room(&multi->opt.frame, RELIABLE_ACK_SIZE));
 
 		  if (status == -1)
 		    {
@@ -2723,7 +2708,7 @@ tls_process (struct tls_multi *multi,
                                                REL_ACTIVE, 0);
 		      INCR_GENERATED;
 		      state_change = true; /* do Reliable > Link before returning */
-		      dmsg (D_TLS_DEBUG, "Outgoing Ciphertext -> Reliable");
+		      dmsg (D_TLS_DEBUG, "Outgoing Ciphertext -> Reliable (+%d acks)", ks->rec_ack->len);
                       if (ks->state == S_GOT_KEY)
                         {
                           turnaround_barrier = true;
@@ -2859,7 +2844,7 @@ tls_process (struct tls_multi *multi,
       bool success = buf_init (buf, frame_get_reliable_headroom(&multi->opt.frame, 0));
       ASSERT (success && "Dedicated ACK buffer initialized successfully");
       write_control_auth (session, ks, buf, to_link_addr, &multi->opt.frame, P_ACK_V1,
-			  RELIABLE_ACK_SIZE, false);
+			  CONTROL_SEND_ACK_MAX, false);
       *to_link = *buf;
       ret |= TLSMP_ACTIVE;
       dmsg (D_TLS_DEBUG, "Dedicated ACK -> TCP/UDP");
