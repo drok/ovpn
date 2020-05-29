@@ -205,7 +205,10 @@ check_tls_dowork (struct context *c)
           || tmp_status == TLSMP_INACTIVE || (tmp_status == (TLSMP_ACTIVE | TLS_NEGOTIATED)));
       if (unlikely(tmp_status == TLSMP_KILL))
 	{
-	  register_signal (c, c->c2.tls_exit_signal, "auth-control-exit");
+          if (c->c2.tls_multi && c->c2.tls_multi->shutdown)
+              register_signal (c, SIGTERM, "shutdown"); /* SOFT-SIGTERM -- Shutdown was requested */
+            else
+              register_signal (c, c->c2.tls_exit_signal, "auth-control-exit");
 	}
       else
         {
