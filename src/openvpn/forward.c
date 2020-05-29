@@ -989,14 +989,14 @@ process_incoming_link (struct context *c)
 	    process_received_occ_msg (c);
 #endif
 
-          buffer_turnover (orig_buf, &c->c2.to_tun, &c->c2.buf,
-                           &c->c2.link_socket->buffers.shared.read_link_buf);
+            buffer_turnover (orig_buf, &c->c2.to_tun, &c->c2.buf,
+                             &c->c2.link_socket->buffers.shared.read_link_buf);
 
-      }
-    else
-      {
-          dmsg (D_MULTI_ERRORS, "MULTI: DATA received before tun device is configured. Dropped.");
-      }
+          }
+        else
+          {
+              dmsg (D_MULTI_ERRORS, "MULTI: DATA received before tun device is configured. Dropped.");
+          }
         
     }
   else

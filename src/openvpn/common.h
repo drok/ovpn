@@ -83,6 +83,8 @@ typedef unsigned long ptr_type;
 /*
  * This parameter controls the maximum size of a bundle
  * of pushed options.
+ * FIXME: server can send a max 2 such bundles. remove message continuation,
+ * send all in one.
  */
 #define PUSH_BUNDLE_SIZE 1024
 

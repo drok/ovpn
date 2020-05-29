@@ -5875,6 +5875,8 @@ add_option (struct options *options,
       in_addr_t local, remote_netmask;
 
       VERIFY_PERMISSION (OPT_P_INSTANCE);
+      /* FIXME: resolver call is blocking, and should be done asynchronously
+       */
       local = getaddr (GETADDR_HOST_ORDER|GETADDR_RESOLVE, p[1], 0, NULL, NULL);
       remote_netmask = getaddr (GETADDR_HOST_ORDER|GETADDR_RESOLVE, p[2], 0, NULL, NULL);
       if (local && remote_netmask)
