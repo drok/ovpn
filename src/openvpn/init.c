@@ -1420,6 +1420,8 @@ do_init_tun (struct context *c)
 uint16_t
 calculate_tun_mtu_tweaks (bool do_ipv6, uint16_t tun_mtu)
 {
+  ASSERT (tun_mtu < 1500 && "Temp debugging stop");
+  
 #if defined (WIN32)
   /* On Win32, the TUN mtu is not set at all; assuming default is 1500 */
   tun_mtu = 1500;
@@ -1894,6 +1896,9 @@ do_up (struct context *c, bool pulled_options, unsigned int option_types_found)
 	
       c->c2.do_up_ran = true;
     }
+
+//  if (c->options.mode == MODE_POINT_TO_POINT)
+//    c->c2.have_pulled_options = pulled_options;
 }
 
 /*
@@ -1935,6 +1940,7 @@ do_deferred_options (struct context *c, const unsigned int found)
       init_verb_mute (c, IVM_LEVEL_1|IVM_LEVEL_2);
       msg (D_PUSH, "OPTIONS IMPORT: --verb and/or --mute level changed");
     }
+  /* FIXME : pushed timers can be init after the PUSH_REPLY is actually ACKed */
   do_init_timers (c, true);
   if (found & OPT_P_TIMER)
     {
@@ -2539,8 +2545,8 @@ do_init_frame (struct context *c)
                              c->options.replay,
                             !!(c->c2.crypto_options.flags & CO_PACKET_ID_LONG_FORM)),
         crypto_get_alignment(&c->c1.ks.key_type,
-                             c->options.ciphername_defined)
-      );
+                               c->options.ciphername_defined)
+        );
 
   if (c->mode == CM_P2P || c->mode == CM_CHILD_UDP)
     {

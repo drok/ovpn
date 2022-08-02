@@ -289,7 +289,7 @@ io_wait (struct context *c, const unsigned int flags)
        * Therefore, this ASSERT is only enabled in the TEST_HARNESS where the
        * sequencing of external events is controlled.
        */
-     ASSERT(c->c2.timeval.tv_sec != 0 || c->c2.timeval.tv_usec != 0);
+//     ASSERT(c->c2.timeval.tv_sec != 0 || c->c2.timeval.tv_usec != 0);
 #endif
 
       /* slow path */

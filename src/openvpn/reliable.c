@@ -599,6 +599,420 @@ reliable_get_buf_output_sequenced (struct send_reliable *rel)
     {
       bool success = buf_init (ret, rel->offset);
       ASSERT (success);
+#if 0
+      FIXME:
+                     
+# /mnt/build/radu/ovpn.nb/src/openvpn/openvpn --config client.conf --setenv blackhole true --setenv server_rfc4821 true --setenv client_rfc4821 true --setenv pmtu 1430 --setenv blackhole true --setenv suitekey sigterm/5515  --remote 192.168.254.98 --verb 9
+Mon May 25 08:01:23 2020 us=169795 Current Parameter Settings:
+Mon May 25 08:01:23 2020 us=169926   config = 'client.conf'
+Mon May 25 08:01:23 2020 us=169946   mode = 0
+Mon May 25 08:01:23 2020 us=169958   persist_config = DISABLED
+Mon May 25 08:01:23 2020 us=169969   persist_mode = 1
+Mon May 25 08:01:23 2020 us=169979   show_ciphers = DISABLED
+Mon May 25 08:01:23 2020 us=169989   show_digests = DISABLED
+Mon May 25 08:01:23 2020 us=169999   show_engines = DISABLED
+Mon May 25 08:01:23 2020 us=170009   genkey = DISABLED
+Mon May 25 08:01:23 2020 us=170019   key_pass_file = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=170032   show_tls_ciphers = DISABLED
+Mon May 25 08:01:23 2020 us=170042 Connection profiles [default]:
+Mon May 25 08:01:23 2020 us=170055   proto = udp
+Mon May 25 08:01:23 2020 us=170065   local = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=170075   local_port = 0
+Mon May 25 08:01:23 2020 us=170085   remote = '192.168.254.98'
+Mon May 25 08:01:23 2020 us=170096   remote_port = 1194
+Mon May 25 08:01:23 2020 us=170106   remote_float = DISABLED
+Mon May 25 08:01:23 2020 us=170116   bind_defined = DISABLED
+Mon May 25 08:01:23 2020 us=170126   bind_local = DISABLED
+Mon May 25 08:01:23 2020 us=170136   connect_retry_seconds = 5
+Mon May 25 08:01:23 2020 us=170146   connect_timeout = 10
+Mon May 25 08:01:23 2020 us=170157   connect_retry_max = 0
+Mon May 25 08:01:23 2020 us=170167   tun_mtu = 0
+Mon May 25 08:01:23 2020 us=170200   tun_mtu_defined = DISABLED
+Mon May 25 08:01:23 2020 us=170211   UNUSED_tun_mtu_extra = 0
+Mon May 25 08:01:23 2020 us=170221   UNUSED_tun_mtu_extra_defined = DISABLED
+Mon May 25 08:01:23 2020 us=170231   enable_fragment = DISABLED
+Mon May 25 08:01:23 2020 us=170241   enable_mssfix = ENABLED
+Mon May 25 08:01:23 2020 us=170252   explicit_exit_notification = 0
+Mon May 25 08:01:23 2020 us=170278 Connection profiles END
+Mon May 25 08:01:23 2020 us=170291   remote_random = DISABLED
+Mon May 25 08:01:23 2020 us=170301   ipchange = './test.sh'
+Mon May 25 08:01:23 2020 us=170311   dev = 'tunc10'
+Mon May 25 08:01:23 2020 us=170321   dev_type = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=170332   dev_node = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=170342   lladdr = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=170352   topology = 1
+Mon May 25 08:01:23 2020 us=170361   tun_ipv6 = DISABLED
+Mon May 25 08:01:23 2020 us=170371   ifconfig_local = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=170382   ifconfig_remote_netmask = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=170392   ifconfig_noexec = DISABLED
+Mon May 25 08:01:23 2020 us=170402   ifconfig_nowarn = DISABLED
+Mon May 25 08:01:23 2020 us=170412   ifconfig_ipv6_local = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=170422   ifconfig_ipv6_netbits = 0
+Mon May 25 08:01:23 2020 us=170432   ifconfig_ipv6_remote = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=170442   shaper = 0
+Mon May 25 08:01:23 2020 us=170452   mlock = DISABLED
+Mon May 25 08:01:23 2020 us=170462   keepalive_ping = 0
+Mon May 25 08:01:23 2020 us=170472   keepalive_timeout = 0
+Mon May 25 08:01:23 2020 us=170606   inactivity_timeout = 0
+Mon May 25 08:01:23 2020 us=170624   ping_send_timeout = 0
+Mon May 25 08:01:23 2020 us=170634   ping_rec_timeout = 0
+Mon May 25 08:01:23 2020 us=170644   ping_rec_timeout_action = 2
+Mon May 25 08:01:23 2020 us=170655   ping_timer_remote = DISABLED
+Mon May 25 08:01:23 2020 us=170666   remap_sigusr1 = 0
+Mon May 25 08:01:23 2020 us=170676   persist_tun = ENABLED
+Mon May 25 08:01:23 2020 us=170686   persist_local_ip = DISABLED
+Mon May 25 08:01:23 2020 us=170696   persist_remote_ip = DISABLED
+Mon May 25 08:01:23 2020 us=170706   persist_key = DISABLED
+Mon May 25 08:01:23 2020 us=170716   passtos = DISABLED
+Mon May 25 08:01:23 2020 us=170726   resolve_retry_seconds = 1000000000
+Mon May 25 08:01:23 2020 us=170736   username = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=170746   groupname = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=170756   chroot_dir = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=170766   cd_dir = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=170776   writepid = 'clientpid'
+Mon May 25 08:01:23 2020 us=170786   up_script = './test.sh'
+Mon May 25 08:01:23 2020 us=170795   down_script = './test.sh'
+Mon May 25 08:01:23 2020 us=170805   down_pre = DISABLED
+Mon May 25 08:01:23 2020 us=170815   up_restart = DISABLED
+Mon May 25 08:01:23 2020 us=170825   up_delay = DISABLED
+Mon May 25 08:01:23 2020 us=170835   daemon = DISABLED
+Mon May 25 08:01:23 2020 us=170845   inetd = 0
+Mon May 25 08:01:23 2020 us=170855   log = DISABLED
+Mon May 25 08:01:23 2020 us=170865   suppress_timestamps = DISABLED
+Mon May 25 08:01:23 2020 us=170879   nice = 0
+Mon May 25 08:01:23 2020 us=170889   verbosity = 9
+Mon May 25 08:01:23 2020 us=170899   mute = 0
+Mon May 25 08:01:23 2020 us=170909   gremlin = 0
+Mon May 25 08:01:23 2020 us=170919   status_file = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=170929   status_file_version = 1
+Mon May 25 08:01:23 2020 us=170940   status_file_update_freq = 60
+Mon May 25 08:01:23 2020 us=170950   occ = ENABLED
+Mon May 25 08:01:23 2020 us=170960   rcvbuf = 0
+Mon May 25 08:01:23 2020 us=170970   sndbuf = 0
+Mon May 25 08:01:23 2020 us=170980   mark = 0
+Mon May 25 08:01:23 2020 us=170989   sockflags = 0
+Mon May 25 08:01:23 2020 us=170999   fast_io = DISABLED
+Mon May 25 08:01:23 2020 us=171009   lzo = 0
+Mon May 25 08:01:23 2020 us=171019   route_script = './test.sh'
+Mon May 25 08:01:23 2020 us=171029   route_default_gateway = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=171039   route_default_metric = 0
+Mon May 25 08:01:23 2020 us=171112   route_noexec = DISABLED
+Mon May 25 08:01:23 2020 us=171190   route_delay = 0
+Mon May 25 08:01:23 2020 us=171206   route_delay_window = 30
+Mon May 25 08:01:23 2020 us=171217   route_delay_defined = DISABLED
+Mon May 25 08:01:23 2020 us=171228   route_nopull = DISABLED
+Mon May 25 08:01:23 2020 us=171238   route_gateway_via_dhcp = DISABLED
+Mon May 25 08:01:23 2020 us=171249   max_routes = 100
+Mon May 25 08:01:23 2020 us=171259   allow_pull_fqdn = DISABLED
+Mon May 25 08:01:23 2020 us=171277   [redirect_default_gateway local=1]
+Mon May 25 08:01:23 2020 us=171288   shared_secret_file = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=171298   key_direction = 0
+Mon May 25 08:01:23 2020 us=171308   ciphername_defined = ENABLED
+Mon May 25 08:01:23 2020 us=171342   ciphername = 'BF-CBC'
+Mon May 25 08:01:23 2020 us=171356   authname_defined = ENABLED
+Mon May 25 08:01:23 2020 us=171366   authname = 'SHA1'
+Mon May 25 08:01:23 2020 us=171399   prng_hash = 'SHA1'
+Mon May 25 08:01:23 2020 us=171411   prng_nonce_secret_len = 16
+Mon May 25 08:01:23 2020 us=171576   keysize = 0
+Mon May 25 08:01:23 2020 us=171618   engine = DISABLED
+Mon May 25 08:01:23 2020 us=171629   replay = ENABLED
+Mon May 25 08:01:23 2020 us=171660   mute_replay_warnings = DISABLED
+Mon May 25 08:01:23 2020 us=171673   replay_window = 64
+Mon May 25 08:01:23 2020 us=171717   replay_time = 15
+Mon May 25 08:01:23 2020 us=171752   packet_id_file = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=171765   use_iv = ENABLED
+Mon May 25 08:01:23 2020 us=171796   test_crypto = DISABLED
+Mon May 25 08:01:23 2020 us=171809   tls_server = DISABLED
+Mon May 25 08:01:23 2020 us=171840   tls_client = ENABLED
+Mon May 25 08:01:23 2020 us=171886   key_method = 2
+Mon May 25 08:01:23 2020 us=171916   ca_file = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=171932   ca_path = '/etc/ssl/private/vpn_client.peers'
+Mon May 25 08:01:23 2020 us=171943   dh_file = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=171993   cert_file = '/etc/ssl/private/vpn_client-cert.pem'
+Mon May 25 08:01:23 2020 us=172008   extra_certs_file = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=172049   priv_key_file = '/etc/ssl/private/vpn_client-key.pem'
+Mon May 25 08:01:23 2020 us=172100   pkcs12_file = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=172114   cipher_list = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=172124   tls_verify = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=172134   tls_export_cert = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=172144   verify_x509_type = 0
+Mon May 25 08:01:23 2020 us=172154   verify_x509_name = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=172164   crl_file = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=172174   ns_cert_type = 0
+Mon May 25 08:01:23 2020 us=172183   remote_cert_ku[i] = 0
+Mon May 25 08:01:23 2020 us=172193   remote_cert_ku[i] = 0
+Mon May 25 08:01:23 2020 us=172203   remote_cert_ku[i] = 0
+Mon May 25 08:01:23 2020 us=172213   remote_cert_ku[i] = 0
+Mon May 25 08:01:23 2020 us=172289   remote_cert_ku[i] = 0
+Mon May 25 08:01:23 2020 us=172313   remote_cert_ku[i] = 0
+Mon May 25 08:01:23 2020 us=172323   remote_cert_ku[i] = 0
+Mon May 25 08:01:23 2020 us=172333   remote_cert_ku[i] = 0
+Mon May 25 08:01:23 2020 us=172343   remote_cert_ku[i] = 0
+Mon May 25 08:01:23 2020 us=172381   remote_cert_ku[i] = 0
+Mon May 25 08:01:23 2020 us=172391   remote_cert_ku[i] = 0
+Mon May 25 08:01:23 2020 us=172476   remote_cert_ku[i] = 0
+Mon May 25 08:01:23 2020 us=172599   remote_cert_ku[i] = 0
+Mon May 25 08:01:23 2020 us=172617   remote_cert_ku[i] = 0
+Mon May 25 08:01:23 2020 us=172627   remote_cert_ku[i] = 0
+Mon May 25 08:01:23 2020 us=172637   remote_cert_ku[i] = 0
+Mon May 25 08:01:23 2020 us=172647   remote_cert_eku = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=172657   ssl_flags = 0
+Mon May 25 08:01:23 2020 us=172667   tls_timeout = 2
+Mon May 25 08:01:23 2020 us=172678   renegotiate_bytes = -1
+Mon May 25 08:01:23 2020 us=172724   renegotiate_packets = 0
+Mon May 25 08:01:23 2020 us=172737   renegotiate_seconds = 3600
+Mon May 25 08:01:23 2020 us=172747   handshake_window = 16
+Mon May 25 08:01:23 2020 us=172778   transition_window = 3600
+Mon May 25 08:01:23 2020 us=172791   single_session = DISABLED
+Mon May 25 08:01:23 2020 us=172802   push_peer_info = DISABLED
+Mon May 25 08:01:23 2020 us=172812   tls_exit = DISABLED
+Mon May 25 08:01:23 2020 us=172865   tls_auth_file = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=172914   server_network = 0.0.0.0
+Mon May 25 08:01:23 2020 us=172932   server_netmask = 0.0.0.0
+Mon May 25 08:01:23 2020 us=172987   server_network_ipv6 = ::
+Mon May 25 08:01:23 2020 us=173026   server_netbits_ipv6 = 0
+Mon May 25 08:01:23 2020 us=173062   server_bridge_ip = 0.0.0.0
+Mon May 25 08:01:23 2020 us=173096   server_bridge_netmask = 0.0.0.0
+Mon May 25 08:01:23 2020 us=173111   server_bridge_pool_start = 0.0.0.0
+Mon May 25 08:01:23 2020 us=173176   server_bridge_pool_end = 0.0.0.0
+Mon May 25 08:01:23 2020 us=173192   ifconfig_pool_defined = DISABLED
+Mon May 25 08:01:23 2020 us=173223   ifconfig_pool_start = 0.0.0.0
+Mon May 25 08:01:23 2020 us=173240   ifconfig_pool_end = 0.0.0.0
+Mon May 25 08:01:23 2020 us=173273   ifconfig_pool_netmask = 0.0.0.0
+Mon May 25 08:01:23 2020 us=173286   ifconfig_pool_persist_filename = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=173296   ifconfig_pool_persist_refresh_freq = 600
+Mon May 25 08:01:23 2020 us=173345   ifconfig_ipv6_pool_defined = DISABLED
+Mon May 25 08:01:23 2020 us=173381   ifconfig_ipv6_pool_base = ::
+Mon May 25 08:01:23 2020 us=173415   ifconfig_ipv6_pool_netbits = 0
+Mon May 25 08:01:23 2020 us=173501   n_bcast_buf = 256
+Mon May 25 08:01:23 2020 us=173540   tcp_queue_limit = 64
+Mon May 25 08:01:23 2020 us=173663   real_hash_size = 256
+Mon May 25 08:01:23 2020 us=173727   virtual_hash_size = 256
+Mon May 25 08:01:23 2020 us=173762   client_connect_script = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=173774   learn_address_script = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=173784   client_disconnect_script = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=173829   client_config_dir = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=173896   ccd_exclusive = DISABLED
+Mon May 25 08:01:23 2020 us=173910   tmp_dir = '/tmp'
+Mon May 25 08:01:23 2020 us=173920   push_ifconfig_defined = DISABLED
+Mon May 25 08:01:23 2020 us=173932   push_ifconfig_local = 0.0.0.0
+Mon May 25 08:01:23 2020 us=173944   push_ifconfig_remote_netmask = 0.0.0.0
+Mon May 25 08:01:23 2020 us=173954   push_ifconfig_ipv6_defined = DISABLED
+Mon May 25 08:01:23 2020 us=173966   push_ifconfig_ipv6_local = ::/0
+Mon May 25 08:01:23 2020 us=173977   push_ifconfig_ipv6_remote = ::
+Mon May 25 08:01:23 2020 us=173987   enable_c2c = DISABLED
+Mon May 25 08:01:23 2020 us=173997   duplicate_cn = DISABLED
+Mon May 25 08:01:23 2020 us=174007   cf_max = 0
+Mon May 25 08:01:23 2020 us=174017   cf_per = 0
+Mon May 25 08:01:23 2020 us=174027   max_clients = 1024
+Mon May 25 08:01:23 2020 us=174037   max_routes_per_client = 256
+Mon May 25 08:01:23 2020 us=174047   auth_user_pass_verify_script = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=174058   auth_user_pass_verify_script_via_file = DISABLED
+Mon May 25 08:01:23 2020 us=174069   client = ENABLED
+Mon May 25 08:01:23 2020 us=174080   pull = ENABLED
+Mon May 25 08:01:23 2020 us=174090   auth_user_pass_file = '[UNDEF]'
+Mon May 25 08:01:23 2020 us=174107 OpenVPN 2.3.18 i686-redhat-linux-gnu [SSL (OpenSSL)] [LZO] [EPOLL] [MH] [IPv6] [RFC4821] built on May 24 2020
+Mon May 25 08:01:23 2020 us=174127 library versions: OpenSSL 1.0.1e-fips 11 Feb 2013, LZO 2.03
+Mon May 25 08:01:23 2020 us=174741 WARNING: No server certificate verification method has been enabled.  See http://openvpn.net/howto.html#mitm for more info.
+Mon May 25 08:01:23 2020 us=174813 NOTE: the current --script-security setting may allow this configuration to call user-defined scripts
+Mon May 25 08:01:23 2020 us=174899 PO_INIT maxevents=4 flags=0x00000002
+Mon May 25 08:01:23 2020 us=175957 WARNING: experimental option --capath /etc/ssl/private/vpn_client.peers
+Mon May 25 08:01:23 2020 us=176133 PRNG init md=SHA1 size=36
+Mon May 25 08:01:23 2020 us=176181 Frame Init Config: [ TLS-AUTH:0 LHR:0 ]
+Mon May 25 08:01:23 2020 us=176214 Frame Init Crypto(BF-CBC): [ TLS-AUTH:0 LHR:0 CHR:4 COH:32 CA:8 C:0 F:0 PI:0 ]
+Mon May 25 08:01:23 2020 us=176253 Socket Buffers: R=[133120->133120] S=[133120->133120]
+Mon May 25 08:01:23 2020 us=176280 RESOLVE_REMOTE flags=0x0101 phase=1 rrs=0 sig=-1 status=0
+Mon May 25 08:01:23 2020 us=176346 UDPv4 link local: [undef]
+Mon May 25 08:01:23 2020 us=176368 UDPv4 link remote: [AF_INET]192.168.254.98:1194
+Mon May 25 08:01:23 2020 us=176385 Frame Init Link: [ TLS-AUTH:0 LHR:0 PMTU:1500 P:28 CHR:4 COH:32 CA:8 C:0 F:0 PI:0 ]
+Mon May 25 08:01:23 2020 us=176398 TLS: tls_session_init: entry
+Mon May 25 08:01:23 2020 us=176448 PID packet_id_init tcp_mode=0 seq_backtrack=64 time_backtrack=15
+Mon May 25 08:01:23 2020 us=176506 PMTUD: Init MTU Discovery, start at 250
+Mon May 25 08:01:23 2020 us=178831 PID packet_id_init tcp_mode=0 seq_backtrack=64 time_backtrack=15
+Mon May 25 08:01:23 2020 us=178892 TLS: tls_session_init: new session object, sid=9ed8360c d8c6d91d
+Mon May 25 08:01:23 2020 us=178910 TLS: tls_session_init: entry
+Mon May 25 08:01:23 2020 us=178929 PID packet_id_init tcp_mode=0 seq_backtrack=64 time_backtrack=15
+Mon May 25 08:01:23 2020 us=178964 PMTUD: Init MTU Discovery, start at 250
+Mon May 25 08:01:23 2020 us=179580 PID packet_id_init tcp_mode=0 seq_backtrack=64 time_backtrack=15
+Mon May 25 08:01:23 2020 us=179612 TLS: tls_session_init: new session object, sid=56f52287 28dc5db1
+Mon May 25 08:01:23 2020 us=179629 do_init_timers > event_timeout_init &c->c2.server_poll_interval at now+c->options.server_poll_timeout (+2s)
+Mon May 25 08:01:23 2020 us=179641 PMTUD: Starting PMTUD timer --------------------
+Mon May 25 08:01:23 2020 us=179679 do_init_timers > event_timeout_init &c->c2.pmtud_interval at now+PMTUD_INTERVAL (+4s)
+Mon May 25 08:01:23 2020 us=179767 check_add_routes > event_timeout_trigger &c->c2.route_wakeup &c->c2.timeval=604800.000000s ->  604800.000000s retry=-1
+Mon May 25 08:01:23 2020 us=179807 check_server_poll_timeout > event_timeout_trigger &c->c2.server_poll_interval &c->c2.timeval=604800.000000s ->  WANTS WAKEUP in  2.000000s retry=-1
+Mon May 25 08:01:23 2020 us=179914 check_pmtud > event_timeout_trigger &c->c2.pmtud_interval &c->c2.timeval=2.000000s ->  2.000000s retry=-1
+Mon May 25 08:01:23 2020 us=179993 TIMER: coarse timer wakeup 2 seconds
+Mon May 25 08:01:23 2020 us=180013 check_tls > event_timeout_trigger &c->c2.tls_wakeup &tmp=2.000000s ->  2.000000s retry=-1
+Mon May 25 08:01:23 2020 us=180152 TLS: tls_multi_process: i=0 state=S_INITIAL, mysid=9ed8360c d8c6d91d, stored-sid=00000000 00000000, stored-ip=[AF_INET]192.168.254.98:1194
+Mon May 25 08:01:23 2020 us=180239 TLS: tls_process: chg=0 ks=S_INITIAL lame=S_UNDEF to_link->len=0 wakeup=604800
+Mon May 25 08:01:23 2020 us=180312 ACK mark active outgoing ID 1
+Mon May 25 08:01:23 2020 us=180384 STATE S_PRE_START
+Mon May 25 08:01:23 2020 us=180403 TLS: Initial Handshake, sid=9ed8360c d8c6d91d
+Mon May 25 08:01:23 2020 us=180418 ACK reliable_can_send active=1 current=1 current_probe=0 resend=0 can_probe=0 : [2] 1
+Mon May 25 08:01:23 2020 us=180429 ACK reliable_send ID 1 (size=4 to=2)
+Mon May 25 08:01:23 2020 us=180446 Reliable -> TCP/UDP
+Mon May 25 08:01:23 2020 us=180458 ACK reliable_send_timeout 2 [2] 1
+Mon May 25 08:01:23 2020 us=180627 TLS: tls_process: timeout set to 2
+Mon May 25 08:01:23 2020 us=180708 TLS: tls_multi_process: i=1 state=S_INITIAL, mysid=56f52287 28dc5db1, stored-sid=00000000 00000000, stored-ip=[undef]
+Mon May 25 08:01:23 2020 us=180734 TLS: tls_multi_process: i=2 state=S_UNDEF, mysid=00000000 00000000, stored-sid=00000000 00000000, stored-ip=[undef]
+Mon May 25 08:01:23 2020 us=180776 check_tls_dowork > event_timeout_init &c->c2.tls_wakeup at now+wakeup (+2s)
+Mon May 25 08:01:23 2020 us=180846 check_tls_dowork > event_timeout_trigger &c->c2.tls_wakeup &c->c2.timeval=2.000000s ->  2.000000s retry=-1
+Mon May 25 08:01:23 2020 us=180865 check_fragment > event_timeout_trigger &c->c2.fragment_interval &tmp=2.000000s ->  2.000000s retry=-1
+Mon May 25 08:01:23 2020 us=180938 UDPv4 WRITE [14] to [AF_INET]192.168.254.98:1194: P_CONTROL_HARD_RESET_CLIENT_V2 kid=0 sid=9ed8360c d8c6d91d [ ] pid=1 DATA
+Mon May 25 08:01:23 2020 us=181147 UDPv4 write returned 14
+Mon May 25 08:01:23 2020 us=181186 TLS: tls_multi_process: i=0 state=S_PRE_START, mysid=9ed8360c d8c6d91d, stored-sid=00000000 00000000, stored-ip=[AF_INET]192.168.254.98:1194
+Mon May 25 08:01:23 2020 us=181200 TLS: tls_process: chg=0 ks=S_PRE_START lame=S_UNDEF to_link->len=0 wakeup=604800
+Mon May 25 08:01:23 2020 us=181217 ACK reliable_can_send active=1 current=0 current_probe=0 resend=0 can_probe=0 : [2] 1
+Mon May 25 08:01:23 2020 us=181229 ACK reliable_send_timeout 2 [2] 1
+Mon May 25 08:01:23 2020 us=181240 TLS: tls_process: timeout set to 2
+Mon May 25 08:01:23 2020 us=181275 TLS: tls_multi_process: i=1 state=S_INITIAL, mysid=56f52287 28dc5db1, stored-sid=00000000 00000000, stored-ip=[undef]
+Mon May 25 08:01:23 2020 us=181299 TLS: tls_multi_process: i=2 state=S_UNDEF, mysid=00000000 00000000, stored-sid=00000000 00000000, stored-ip=[undef]
+Mon May 25 08:01:23 2020 us=181312 process_outgoing_link > event_timeout_init &c->c2.tls_wakeup at now+wakeup (+2s)
+Mon May 25 08:01:23 2020 us=181331 PO_CTL rwflags=0x0001 ev=3 arg=0x080f2c04
+Mon May 25 08:01:23 2020 us=181348 I/O WAIT T?|T?|SR|Sw [2.000000s]
+Mon May 25 08:01:23 2020 us=182731 PO_WAIT[0,0] fd=3 rev=0x00000001 rwflags=0x0001 arg=0x080f2c04
+Mon May 25 08:01:23 2020 us=182813  event_wait returned 1
+Mon May 25 08:01:23 2020 us=182849 I/O WAIT status=0x0001
+Mon May 25 08:01:23 2020 us=182905 UDPv4 read returned 26
+Mon May 25 08:01:23 2020 us=182972 UDPv4 READ [26] from [AF_INET]192.168.254.98:1194: P_CONTROL_HARD_RESET_SERVER_V2 kid=0 sid=44c533ff 05d950ca [ 1 sid=9ed8360c d8c6d91d ] pid=0 DATA
+Mon May 25 08:01:23 2020 us=183000 TLS: control channel, op=P_CONTROL_HARD_RESET_SERVER_V2, IP=[AF_INET]192.168.254.98:1194
+Mon May 25 08:01:23 2020 us=183028 TLS: initial packet test, i=0 state=S_PRE_START, mysid=9ed8360c d8c6d91d, rec-sid=44c533ff 05d950ca, rec-ip=[AF_INET]192.168.254.98:1194, stored-sid=00000000 00000000, stored-ip=[AF_INET]192.168.254.98:1194
+Mon May 25 08:01:23 2020 us=183143 TLS: initial packet test, i=1 state=S_INITIAL, mysid=56f52287 28dc5db1, rec-sid=44c533ff 05d950ca, rec-ip=[AF_INET]192.168.254.98:1194, stored-sid=00000000 00000000, stored-ip=[undef]
+Mon May 25 08:01:23 2020 us=183188 TLS: initial packet test, i=2 state=S_UNDEF, mysid=00000000 00000000, rec-sid=44c533ff 05d950ca, rec-ip=[AF_INET]192.168.254.98:1194, stored-sid=00000000 00000000, stored-ip=[undef]
+Mon May 25 08:01:23 2020 us=183240 TLS: Initial packet from [AF_INET]192.168.254.98:1194, sid=44c533ff 05d950ca
+Mon May 25 08:01:23 2020 us=183262 TLS: received control channel packet s#=0 sid=44c533ff 05d950ca
+Mon May 25 08:01:23 2020 us=183300 Peer quirks (will workaround): UNRELIABLE_RELIABLE
+Mon May 25 08:01:23 2020 us=183316 ACK received for pid 1, deleting from send buffer
+Mon May 25 08:01:23 2020 us=183328 ACK read ID 0 (buf->len=0)
+Mon May 25 08:01:23 2020 us=183366 ACK RWBS rel->size=8 rel->packet_id=00000000 id=00000000 ret=1
+
+Mon May 25 08:01:23 2020 us=183379 ACK mark active incoming ID 0
+Mon May 25 08:01:23 2020 us=183411 ACK acknowledge ID 0 (ack->len=1)
+Mon May 25 08:01:23 2020 us=183533 Local Options String: 'V4,dev-type tun,link-mtu 1500,tun-mtu 1431,proto UDPv4,cipher BF-CBC,auth SHA1,keysize 128,key-method 2,tls-client'
+Mon May 25 08:01:23 2020 us=183694 Expected Remote Options String: 'V4,dev-type tun,link-mtu 1500,tun-mtu 1431,proto UDPv4,cipher BF-CBC,auth SHA1,keysize 128,key-method 2,tls-server'
+Mon May 25 08:01:23 2020 us=183762 Local Options hash (VER=V4): 'f618f4bb'
+Mon May 25 08:01:23 2020 us=183823 Expected Remote Options hash (VER=V4): '91a88bfc'
+Mon May 25 08:01:23 2020 us=183852 TLS: tls_multi_process: i=0 state=S_PRE_START, mysid=9ed8360c d8c6d91d, stored-sid=44c533ff 05d950ca, stored-ip=[AF_INET]192.168.254.98:1194
+Mon May 25 08:01:23 2020 us=183866 TLS: tls_process: chg=0 ks=S_PRE_START lame=S_UNDEF to_link->len=0 wakeup=604800
+Mon May 25 08:01:23 2020 us=183878 Incoming Ciphertext -> TLS
+Mon May 25 08:01:23 2020 us=183889 STATE S_START
+Mon May 25 08:01:23 2020 us=183921 ACK reliable_can_send active=0 current=0 current_probe=0 resend=0 can_probe=0 : [2]
+Mon May 25 08:01:23 2020 us=183937 TLS: tls_process: chg=1 ks=S_START lame=S_UNDEF to_link->len=0 wakeup=604800
+Mon May 25 08:01:23 2020 us=184029 SSL state (connect): before/connect initialization
+Mon May 25 08:01:23 2020 us=184109 SSL state (connect): SSLv2/v3 write client hello A
+Mon May 25 08:01:23 2020 us=184156 STATE S_SENT_KEY
+Mon May 25 08:01:23 2020 us=184179 BIO read tls_read_ciphertext 205 bytes
+Mon May 25 08:01:23 2020 us=184192 ACK mark active outgoing ID 2
+Mon May 25 08:01:23 2020 us=184203 Outgoing Ciphertext -> Reliable (+1 acks)
+Mon May 25 08:01:23 2020 us=184216 ACK reliable_can_send active=1 current=1 current_probe=0 resend=0 can_probe=0 : [3] 2
+Mon May 25 08:01:23 2020 us=184228 ACK reliable_send ID 2 (size=209 to=2)
+Mon May 25 08:01:23 2020 us=184240 ACK write ID 0 (ack->len=1, n=1)
+Mon May 25 08:01:23 2020 us=184251 Reliable -> TCP/UDP
+Mon May 25 08:01:23 2020 us=184263 ACK reliable_send_timeout 2 [3] 2
+Mon May 25 08:01:23 2020 us=184273 TLS: tls_process: timeout set to 2
+Mon May 25 08:01:23 2020 us=184293 TLS: tls_multi_process: i=1 state=S_INITIAL, mysid=56f52287 28dc5db1, stored-sid=00000000 00000000, stored-ip=[undef]
+Mon May 25 08:01:23 2020 us=184350 TLS: tls_multi_process: i=2 state=S_UNDEF, mysid=00000000 00000000, stored-sid=00000000 00000000, stored-ip=[undef]
+Mon May 25 08:01:23 2020 us=184398 tls_multi_process_dowork > event_timeout_init &c->c2.tls_wakeup at now+wakeup (+2s)
+Mon May 25 08:01:23 2020 us=184628 process_io > event_timeout_trigger &c->c2.tls_wakeup &c->c2.timeval=1.983472s ->  1.983472s retry=-1
+Mon May 25 08:01:23 2020 us=184802 UDPv4 WRITE [231] to [AF_INET]192.168.254.98:1194: P_CONTROL_V1 kid=0 sid=9ed8360c d8c6d91d [ 0 sid=44c533ff 05d950ca ] pid=2 DATA 16030100 c8010000 c403035e cbc1a3f8 bd01ebb8 ff16d3c4 a1e409a4 ff84ff5[more...]
+Mon May 25 08:01:23 2020 us=184915 UDPv4 write returned 231
+Mon May 25 08:01:23 2020 us=184953 TLS: tls_multi_process: i=0 state=S_SENT_KEY, mysid=9ed8360c d8c6d91d, stored-sid=44c533ff 05d950ca, stored-ip=[AF_INET]192.168.254.98:1194
+Mon May 25 08:01:23 2020 us=184967 TLS: tls_process: chg=0 ks=S_SENT_KEY lame=S_UNDEF to_link->len=0 wakeup=604800
+Mon May 25 08:01:23 2020 us=184998 ACK reliable_can_send active=1 current=0 current_probe=0 resend=0 can_probe=0 : [3] 2
+Mon May 25 08:01:23 2020 us=185012 ACK reliable_send_timeout 2 [3] 2
+Mon May 25 08:01:23 2020 us=185023 TLS: tls_process: timeout set to 2
+Mon May 25 08:01:23 2020 us=185042 TLS: tls_multi_process: i=1 state=S_INITIAL, mysid=56f52287 28dc5db1, stored-sid=00000000 00000000, stored-ip=[undef]
+Mon May 25 08:01:23 2020 us=185060 TLS: tls_multi_process: i=2 state=S_UNDEF, mysid=00000000 00000000, stored-sid=00000000 00000000, stored-ip=[undef]
+Mon May 25 08:01:23 2020 us=185076 process_outgoing_link > event_timeout_init &c->c2.tls_wakeup at now+wakeup (+2s)
+Mon May 25 08:01:23 2020 us=185091 PO_CTL rwflags=0x0001 ev=3 arg=0x080f2c04
+Mon May 25 08:01:23 2020 us=185108 I/O WAIT T?|T?|SR|Sw [1.983472s]
+Mon May 25 08:01:23 2020 us=185851 PO_WAIT[0,0] fd=3 rev=0x00000001 rwflags=0x0001 arg=0x080f2c04
+Mon May 25 08:01:23 2020 us=185882  event_wait returned 1
+Mon May 25 08:01:23 2020 us=185893 I/O WAIT status=0x0001
+Mon May 25 08:01:23 2020 us=185911 UDPv4 read returned 22
+Mon May 25 08:01:23 2020 us=185939 UDPv4 READ [22] from [AF_INET]192.168.254.98:1194: P_ACK_V1 kid=0 sid=44c533ff 05d950ca [ 2 sid=9ed8360c d8c6d91d ]
+Mon May 25 08:01:23 2020 us=186001 TLS: control channel, op=P_ACK_V1, IP=[AF_INET]192.168.254.98:1194
+Mon May 25 08:01:23 2020 us=186051 TLS: initial packet test, i=0 state=S_SENT_KEY, mysid=9ed8360c d8c6d91d, rec-sid=44c533ff 05d950ca, rec-ip=[AF_INET]192.168.254.98:1194, stored-sid=44c533ff 05d950ca, stored-ip=[AF_INET]192.168.254.98:1194
+Mon May 25 08:01:23 2020 us=186094 TLS: found match, session[0], sid=44c533ff 05d950ca
+Mon May 25 08:01:23 2020 us=186109 TLS: received control channel packet s#=0 sid=44c533ff 05d950ca
+Mon May 25 08:01:23 2020 us=186178 ACK received for pid 2, deleting from send buffer
+Mon May 25 08:01:23 2020 us=186212 TLS: tls_multi_process: i=0 state=S_SENT_KEY, mysid=9ed8360c d8c6d91d, stored-sid=44c533ff 05d950ca, stored-ip=[AF_INET]192.168.254.98:1194
+Mon May 25 08:01:23 2020 us=186227 TLS: tls_process: chg=0 ks=S_SENT_KEY lame=S_UNDEF to_link->len=0 wakeup=604800
+Mon May 25 08:01:23 2020 us=186256 ACK reliable_can_send active=0 current=0 current_probe=0 resend=0 can_probe=0 : [3]
+Mon May 25 08:01:23 2020 us=186269 ACK reliable_send_timeout 604800 [3]
+Mon May 25 08:01:23 2020 us=186280 TLS: tls_process: timeout set to 16
+Mon May 25 08:01:23 2020 us=186299 TLS: tls_multi_process: i=1 state=S_INITIAL, mysid=56f52287 28dc5db1, stored-sid=00000000 00000000, stored-ip=[undef]
+Mon May 25 08:01:23 2020 us=186318 TLS: tls_multi_process: i=2 state=S_UNDEF, mysid=00000000 00000000, stored-sid=00000000 00000000, stored-ip=[undef]
+Mon May 25 08:01:23 2020 us=186332 tls_multi_process_dowork > event_timeout_init &c->c2.tls_wakeup at now+wakeup (+16s)
+Mon May 25 08:01:23 2020 us=186347 process_io > event_timeout_trigger &c->c2.tls_wakeup &c->c2.timeval=1.980382s ->  1.980382s retry=-1
+Mon May 25 08:01:23 2020 us=186361 PO_CTL rwflags=0x0001 ev=3 arg=0x080f2c04
+Mon May 25 08:01:23 2020 us=186424 I/O WAIT T?|T?|SR|Sw [1.980382s]
+Mon May 25 08:01:25 2020 us=166935  event_wait returned 0
+Mon May 25 08:01:25 2020 us=167009 I/O WAIT status=0x0020
+Mon May 25 08:01:25 2020 us=167030 check_add_routes > event_timeout_trigger &c->c2.route_wakeup &c->c2.timeval=604800.000000s ->  604800.000000s retry=-1
+Mon May 25 08:01:25 2020 us=167045 check_server_poll_timeout > event_timeout_trigger &c->c2.server_poll_interval &c->c2.timeval=604800.000000s ->  WANTS WAKEUP in  2.000000s retry=-1 NOW
+Mon May 25 08:01:25 2020 us=167057 check_server_poll_timeout_dowork > event_timeout_reset &c->c2.server_poll_interval
+Mon May 25 08:01:25 2020 us=167069 check_server_poll_timeout_dowork > event_timeout_clear &c->c2.server_poll_interval
+Mon May 25 08:01:25 2020 us=167081 check_pmtud > event_timeout_trigger &c->c2.pmtud_interval &c->c2.timeval=2.000000s ->  2.000000s retry=-1
+Mon May 25 08:01:25 2020 us=167092 TIMER: coarse timer wakeup 2 seconds
+Mon May 25 08:01:25 2020 us=167104 check_tls > event_timeout_trigger &c->c2.tls_wakeup &tmp=2.000000s ->  2.000000s retry=-1
+Mon May 25 08:01:25 2020 us=167117 check_fragment > event_timeout_trigger &c->c2.fragment_interval &tmp=2.000000s ->  2.000000s retry=-1
+Mon May 25 08:01:25 2020 us=167131 PO_CTL rwflags=0x0001 ev=3 arg=0x080f2c04
+Mon May 25 08:01:25 2020 us=167149 I/O WAIT T?|T?|SR|Sw [2.000000s]
+Mon May 25 08:01:27 2020 us=168775  event_wait returned 0
+Mon May 25 08:01:27 2020 us=168827 I/O WAIT status=0x0020
+Mon May 25 08:01:27 2020 us=168845 check_add_routes > event_timeout_trigger &c->c2.route_wakeup &c->c2.timeval=604800.000000s ->  604800.000000s retry=-1
+Mon May 25 08:01:27 2020 us=168858 check_server_poll_timeout > event_timeout_trigger &c->c2.server_poll_interval &c->c2.timeval=604800.000000s ->  604800.000000s retry=-1
+Mon May 25 08:01:27 2020 us=168871 check_pmtud > event_timeout_trigger &c->c2.pmtud_interval &c->c2.timeval=604800.000000s ->  WANTS WAKEUP in  4.000000s retry=-1 NOW
+Mon May 25 08:01:27 2020 us=168904 PMTUD: Start PMTU Discovery from PMTU=250 max_probe=54
+Mon May 25 08:01:27 2020 us=168918 TIMER: coarse timer wakeup 4 seconds
+Mon May 25 08:01:27 2020 us=168930 check_tls > event_timeout_trigger &c->c2.tls_wakeup &tmp=4.000000s ->  4.000000s retry=-1
+Mon May 25 08:01:27 2020 us=168960 TLS: tls_multi_process: i=0 state=S_SENT_KEY, mysid=9ed8360c d8c6d91d, stored-sid=44c533ff 05d950ca, stored-ip=[AF_INET]192.168.254.98:1194
+Mon May 25 08:01:27 2020 us=168974 TLS: tls_process: chg=0 ks=S_SENT_KEY lame=S_UNDEF to_link->len=0 wakeup=604800
+Mon May 25 08:01:27 2020 us=169019 PMTUD: send probe size=54 -overhead=42
+Mon May 25 08:01:27 2020 us=169033 ACK mark active outgoing ID 2 (PMTU probe)
+Mon May 25 08:01:27 2020 us=169043 Outgoing Ciphertext -> Reliable
+Mon May 25 08:01:27 2020 us=169056 ACK reliable_can_send active=1 current=0 current_probe=1 resend=0 can_probe=0 : [3] p2
+Mon May 25 08:01:27 2020 us=169067 ACK reliable_send ID 2 (size=16 to=2)
+Mon May 25 08:01:27 2020 us=169079 Reliable -> TCP/UDP
+Mon May 25 08:01:27 2020 us=169090 ACK reliable_send_timeout 2 [3] p2
+Mon May 25 08:01:27 2020 us=169100 TLS: tls_process: timeout set to 2
+Mon May 25 08:01:27 2020 us=169118 TLS: tls_multi_process: i=1 state=S_INITIAL, mysid=56f52287 28dc5db1, stored-sid=00000000 00000000, stored-ip=[undef]
+Mon May 25 08:01:27 2020 us=169136 TLS: tls_multi_process: i=2 state=S_UNDEF, mysid=00000000 00000000, stored-sid=00000000 00000000, stored-ip=[undef]
+Mon May 25 08:01:27 2020 us=169149 check_tls_dowork > event_timeout_init &c->c2.tls_wakeup at now+wakeup (+2s)
+Mon May 25 08:01:27 2020 us=169160 check_tls_dowork > event_timeout_trigger &c->c2.tls_wakeup &c->c2.timeval=4.000000s ->  WANTS WAKEUP in  2.000000s retry=-1
+Mon May 25 08:01:27 2020 us=169194 check_fragment > event_timeout_trigger &c->c2.fragment_interval &tmp=2.000000s ->  2.000000s retry=-1
+Mon May 25 08:01:27 2020 us=169225 UDPv4 WRITE [26] to [AF_INET]192.168.254.98:1194: P_CONTROL_V1 kid=0 sid=9ed8360c d8c6d91d [ ] pid=2 DATA 0d4567a8 37f90c7c 01b0be25
+Mon May 25 08:01:27 2020 us=169345 UDPv4 pmtu-probe returned 26
+Mon May 25 08:01:27 2020 us=169381 TLS: tls_multi_process: i=0 state=S_SENT_KEY, mysid=9ed8360c d8c6d91d, stored-sid=44c533ff 05d950ca, stored-ip=[AF_INET]192.168.254.98:1194
+Mon May 25 08:01:27 2020 us=169393 TLS: tls_process: chg=0 ks=S_SENT_KEY lame=S_UNDEF to_link->len=0 wakeup=604800
+Mon May 25 08:01:27 2020 us=169419 ACK reliable_can_send active=1 current=0 current_probe=0 resend=0 can_probe=0 : [3] p2
+Mon May 25 08:01:27 2020 us=169432 ACK reliable_send_timeout 2 [3] p2
+Mon May 25 08:01:27 2020 us=169442 TLS: tls_process: timeout set to 2
+Mon May 25 08:01:27 2020 us=169501 TLS: tls_multi_process: i=1 state=S_INITIAL, mysid=56f52287 28dc5db1, stored-sid=00000000 00000000, stored-ip=[undef]
+Mon May 25 08:01:27 2020 us=169527 TLS: tls_multi_process: i=2 state=S_UNDEF, mysid=00000000 00000000, stored-sid=00000000 00000000, stored-ip=[undef]
+Mon May 25 08:01:27 2020 us=169540 process_outgoing_link > event_timeout_init &c->c2.tls_wakeup at now+wakeup (+2s)
+Mon May 25 08:01:27 2020 us=169554 PO_CTL rwflags=0x0001 ev=3 arg=0x080f2c04
+Mon May 25 08:01:27 2020 us=169630 I/O WAIT T?|T?|SR|Sw [2.000000s]
+Mon May 25 08:01:27 2020 us=169749 PO_WAIT[0,0] fd=3 rev=0x00000001 rwflags=0x0001 arg=0x080f2c04
+Mon May 25 08:01:27 2020 us=169774  event_wait returned 1
+Mon May 25 08:01:27 2020 us=169785 I/O WAIT status=0x0001
+Mon May 25 08:01:27 2020 us=169802 UDPv4 read returned 22
+Mon May 25 08:01:27 2020 us=169828 UDPv4 READ [22] from [AF_INET]192.168.254.98:1194: P_ACK_V1 kid=0 sid=44c533ff 05d950ca [ 2 sid=9ed8360c d8c6d91d ]
+Mon May 25 08:01:27 2020 us=169872 TLS: control channel, op=P_ACK_V1, IP=[AF_INET]192.168.254.98:1194
+Mon May 25 08:01:27 2020 us=169900 TLS: initial packet test, i=0 state=S_SENT_KEY, mysid=9ed8360c d8c6d91d, rec-sid=44c533ff 05d950ca, rec-ip=[AF_INET]192.168.254.98:1194, stored-sid=44c533ff 05d950ca, stored-ip=[AF_INET]192.168.254.98:1194
+Mon May 25 08:01:27 2020 us=169914 TLS: found match, session[0], sid=44c533ff 05d950ca
+Mon May 25 08:01:27 2020 us=169927 TLS: received control channel packet s#=0 sid=44c533ff 05d950ca
+Mon May 25 08:01:27 2020 us=169960 PMTUD: Probe acked. Update PMTU=54 Next probe=54 DONE
+Mon May 25 08:01:27 2020 us=169985 Updated PMTU: [ TLS-AUTH:0 LHR:0 PMTU:54 P:28 CHR:4 COH:32 CA:8 C:0 F:0 PI:0 ]
+Mon May 25 08:01:27 2020 us=170020 ACK received for pid p2, deleting from send buffer
+Mon May 25 08:01:27 2020 us=170047 TLS: tls_multi_process: i=0 state=S_SENT_KEY, mysid=9ed8360c d8c6d91d, stored-sid=44c533ff 05d950ca, stored-ip=[AF_INET]192.168.254.98:1194
+Mon May 25 08:01:27 2020 us=170059 TLS: tls_process: chg=0 ks=S_SENT_KEY lame=S_UNDEF to_link->len=0 wakeup=604800
+Mon May 25 08:01:27 2020 us=170100 Assertion failed at /home/radu/proj/ovpn/src/openvpn/reliable.c:601 (success)
+Mon May 25 08:01:27 2020 us=170538 Exiting due to fatal error
+Aborted
+
+#endif
     }
   return ret;
 }
