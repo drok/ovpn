@@ -1,6 +1,6 @@
 dnl define the OpenVPN version
 define([PRODUCT_NAME], [OpenVPN])
-define([PRODUCT_TARNAME], [openvpn])
+define([PRODUCT_TARNAME], [ovpn])
 define([PRODUCT_VERSION], [2.3.18])
 define([PRODUCT_BUGREPORT], [openvpn-users@lists.sourceforge.net])
 define([PRODUCT_VERSION_RESOURCE], [2,3,18,0])

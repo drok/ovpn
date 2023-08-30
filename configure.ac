@@ -36,7 +36,7 @@ AC_CONFIG_HEADERS([config.h])
 AC_CONFIG_SRCDIR([src/openvpn/syshead.h])
 AC_CONFIG_MACRO_DIR([m4])
 
-AM_INIT_AUTOMAKE(foreign parallel-tests) dnl NB: Do not [quote] this parameter.
+AM_INIT_AUTOMAKE(dist-bzip2 no-dist-gzip subdir-objects foreign parallel-tests) dnl NB: Do not [quote] this parameter.
 AC_CANONICAL_HOST
 AC_USE_SYSTEM_EXTENSIONS
 
@@ -402,6 +402,8 @@ AC_DEFINE_UNQUOTED([SYSTEMD_ASK_PASSWORD_PATH], ["$SYSTEMD_ASK_PASSWORD"], [Path
 #
 # Libtool
 #
+LT_INIT([win32-dll])
+LT_LANG([Windows Resource])
 ifdef(
 	[LT_INIT],
 	[

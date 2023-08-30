@@ -16,7 +16,6 @@
 #  with this program; if not, write to the Free Software Foundation, Inc.,
 #  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 #
-AUTOMAKE_OPTIONS = color-tests parallel-tests nostdinc
 
 include $(top_srcdir)/tests/srcpaths.inc
 include $(top_srcdir)/tests/unit/rules.inc
