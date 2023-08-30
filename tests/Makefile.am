@@ -51,6 +51,10 @@ if ENABLE_UNITTESTS_ALL
 SUBDIRS += integration/does-it-build
 endif
 
+# Distribute only the tested units, because they require the source to exist
+# eg, tls_crypt should not be distributed if not UNIT_TESTED, because
+# src/openvpn.c does not exist (because it's not yet implemented)
+DIST_SUBDIRS = $(SUBDIRS)
 
 AM_TESTS_ENVIRONMENT = top_srcdir="$(top_srcdir)" top_builddir="$(top_builddir)"
 
