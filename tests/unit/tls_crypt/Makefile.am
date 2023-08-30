@@ -91,7 +91,7 @@ base_cppflags = @TEST_CPPFLAGS@ \
 sanity_tls_crypt_test_CFLAGS        = @CMOCKA_CFLAGS@ $(OPTIONAL_CRYPTO_CFLAGS) -Wall -Werror @TEST_CFLAGS@
 sanity_tls_crypt_test_LDADD         = @CMOCKA_LIBS@ $(OPTIONAL_CRYPTO_LIBS)
 sanity_tls_crypt_test_LDFLAGS       =	$(base_ldflags)
-sanity_tls_crypt_test_SOURCES       = config.h test.c $(UUT)
+sanity_tls_crypt_test_SOURCES       = test.c $(UUT)
 sanity_tls_crypt_test_CPPFLAGS      = -I$(top_builddir) $(base_cppflags)
 
 if !ENABLE_UNITTESTS_ALL
@@ -112,13 +112,13 @@ mbedtls_cppflags = -I. $(base_cppflags) -DUNIT_TESTS_ALL \
 protocol_tls_crypt_openssl_test_CFLAGS        = $(openssl_cflags)
 protocol_tls_crypt_openssl_test_LDADD         = $(openssl_libs)
 protocol_tls_crypt_openssl_test_LDFLAGS       =	$(base_ldflags)
-protocol_tls_crypt_openssl_test_SOURCES       = config.h test.c $(UUT)
+protocol_tls_crypt_openssl_test_SOURCES       = test.c $(UUT)
 protocol_tls_crypt_openssl_test_CPPFLAGS      = $(openssl_cppflags)
 
 protocol_tls_crypt_mbedtls_test_CFLAGS        = $(mbedtls_cflags)
 protocol_tls_crypt_mbedtls_test_LDADD         = $(mbedtls_libs)
 protocol_tls_crypt_mbedtls_test_LDFLAGS       =	$(base_ldflags)
-protocol_tls_crypt_mbedtls_test_SOURCES       = config.h test.c $(UUT)
+protocol_tls_crypt_mbedtls_test_SOURCES       = test.c $(UUT)
 protocol_tls_crypt_mbedtls_test_CPPFLAGS      = $(mbedtls_cppflags)
 
 # This may be removed. I am including a test withe mocka memory allocation
@@ -128,13 +128,13 @@ protocol_tls_crypt_mbedtls_test_CPPFLAGS      = $(mbedtls_cppflags)
 protocol_nomemchecks_tls_crypt_openssl_test_CFLAGS        = $(openssl_cflags)
 protocol_nomemchecks_tls_crypt_openssl_test_LDADD         = $(openssl_libs)
 protocol_nomemchecks_tls_crypt_openssl_test_LDFLAGS       = $(base_ldflags)
-protocol_nomemchecks_tls_crypt_openssl_test_SOURCES       = config.h test.c $(UUT)
+protocol_nomemchecks_tls_crypt_openssl_test_SOURCES       = test.c $(UUT)
 protocol_nomemchecks_tls_crypt_openssl_test_CPPFLAGS      = $(openssl_cppflags) -DNO_CMOCKA_MEMCHECK
 
 protocol_nomemchecks_tls_crypt_mbedtls_test_CFLAGS        = $(mbedtls_cflags)
 protocol_nomemchecks_tls_crypt_mbedtls_test_LDADD         = $(mbedtls_libs)
 protocol_nomemchecks_tls_crypt_mbedtls_test_LDFLAGS       = $(base_ldflags)
-protocol_nomemchecks_tls_crypt_mbedtls_test_SOURCES       = config.h test.c $(UUT)
+protocol_nomemchecks_tls_crypt_mbedtls_test_SOURCES       = test.c $(UUT)
 protocol_nomemchecks_tls_crypt_mbedtls_test_CPPFLAGS      = $(mbedtls_cppflags) -DNO_CMOCKA_MEMCHECK
 
 # -- Anything below this line can be reused as-is in most other tests ----------
@@ -159,13 +159,13 @@ protocol_nomemchecks_tls_crypt_mbedtls_test_CPPFLAGS      = $(mbedtls_cppflags) 
 ndebug_openssl_test_CFLAGS    = $(openssl_cflags)
 ndebug_openssl_test_LDADD     = $(openssl_libs)
 ndebug_openssl_test_LDFLAGS   = $(base_ldflags)
-ndebug_openssl_test_SOURCES   = config.h test.c $(UUT)
+ndebug_openssl_test_SOURCES   = test.c $(UUT)
 ndebug_openssl_test_CPPFLAGS  = -DNDEBUG $(openssl_cppflags)
 
 ndebug_mbedtls_test_CFLAGS    = $(mbedtls_cflags)
 ndebug_mbedtls_test_LDADD     = $(mbedtls_libs)
 ndebug_mbedtls_test_LDFLAGS   = $(base_ldflags)
-ndebug_mbedtls_test_SOURCES   = config.h test.c $(UUT)
+ndebug_mbedtls_test_SOURCES   = test.c $(UUT)
 ndebug_mbedtls_test_CPPFLAGS  = -DNDEBUG $(mbedtls_cppflags)
 
 # Enabled debugging is not supposed to modify behaviour, but sometimes
@@ -174,25 +174,25 @@ ndebug_mbedtls_test_CPPFLAGS  = -DNDEBUG $(mbedtls_cppflags)
 debug_openssl_test_CFLAGS    = $(openssl_cflags)
 debug_openssl_test_LDADD     = $(openssl_libs)
 debug_openssl_test_LDFLAGS   = $(base_ldflags)
-debug_openssl_test_SOURCES   = config.h test.c $(UUT)
+debug_openssl_test_SOURCES   = test.c $(UUT)
 debug_openssl_test_CPPFLAGS  = -DENABLE_DEBUG $(openssl_cppflags)
 
 debug_mbedtls_test_CFLAGS    = $(mbedtls_cflags)
 debug_mbedtls_test_LDADD     = $(mbedtls_libs)
 debug_mbedtls_test_LDFLAGS   = $(base_ldflags)
-debug_mbedtls_test_SOURCES   = config.h test.c $(UUT)
+debug_mbedtls_test_SOURCES   = test.c $(UUT)
 debug_mbedtls_test_CPPFLAGS  = -DENABLE_DEBUG $(mbedtls_cppflags)
 
 memleaks_openssl_memcheck_CFLAGS    = $(openssl_cflags) $(memcheck_cflags)
 memleaks_openssl_memcheck_LDADD     = $(openssl_libs)
 memleaks_openssl_memcheck_LDFLAGS   = $(base_ldflags)
-memleaks_openssl_memcheck_SOURCES   = config.h test.c $(UUT)
+memleaks_openssl_memcheck_SOURCES   = test.c $(UUT)
 memleaks_openssl_memcheck_CPPFLAGS  = -DENABLE_DEBUG $(openssl_cppflags) $(memcheck_cppflags)
 
 memleaks_mbedtls_memcheck_CFLAGS    = $(mbedtls_cflags) $(memcheck_cflags)
 memleaks_mbedtls_memcheck_LDADD     = $(mbedtls_libs)
 memleaks_mbedtls_memcheck_LDFLAGS   = $(base_ldflags)
-memleaks_mbedtls_memcheck_SOURCES   = config.h test.c $(UUT)
+memleaks_mbedtls_memcheck_SOURCES   = test.c $(UUT)
 memleaks_mbedtls_memcheck_CPPFLAGS  = -DENABLE_DEBUG $(mbedtls_cppflags) $(memcheck_cppflags)
 endif
 

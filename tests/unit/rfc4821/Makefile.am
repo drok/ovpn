@@ -58,7 +58,7 @@ sanity_tests =  sanity.rfc4821.test
 
 base_test_CFLAGS        = @CMOCKA_CFLAGS@ -Wall -Werror @TEST_CFLAGS@
 base_test_LDADD         = @CMOCKA_LIBS@ @MATH_LIBS@
-base_test_SOURCES       = config.h test.c $(UUT)
+base_test_SOURCES       = test.c $(UUT)
 base_test_CPPFLAGS      = @TEST_CPPFLAGS@ \
 				-include $(testlib_srcdir)/moerror.h \
 				$(activation_CPPFLAGS) \

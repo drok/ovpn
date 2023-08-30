@@ -88,7 +88,7 @@ sanity_tests =  sanity.buffer.test
 
 base_test_CFLAGS        = @CMOCKA_CFLAGS@ -Wall -Werror @TEST_CFLAGS@
 base_test_LDADD         = @CMOCKA_LIBS@ @MATH_LIBS@
-base_test_SOURCES       = config.h test.c $(UUT)
+base_test_SOURCES       = test.c $(UUT)
 base_test_CPPFLAGS      = @TEST_CPPFLAGS@ \
 				-include $(testlib_srcdir)/moerror.h \
 				$(activation_CPPFLAGS) \
@@ -107,12 +107,12 @@ all_tests += memleaks.buffer-rfc4821.memcheck \
 
 memleaks_buffer_rfc4821_memcheck_CFLAGS    = $(base_test_CFLAGS) $(memcheck_cflags)
 memleaks_buffer_rfc4821_memcheck_LDADD     = $(base_test_LDADD)
-memleaks_buffer_rfc4821_memcheck_SOURCES   = config.h test-rfc4821.c $(UUT)
+memleaks_buffer_rfc4821_memcheck_SOURCES   = test-rfc4821.c $(UUT)
 memleaks_buffer_rfc4821_memcheck_CPPFLAGS  = -I. $(base_test_CPPFLAGS) $(memcheck_cppflags)  -DUNIT_TESTS_ALL
 
 ndebug_buffer_rfc4821_test_CFLAGS    = $(base_test_CFLAGS)
 ndebug_buffer_rfc4821_test_LDADD     = $(base_test_LDADD)
-ndebug_buffer_rfc4821_test_SOURCES   = config.h test-rfc4821.c $(UUT)
+ndebug_buffer_rfc4821_test_SOURCES   = test-rfc4821.c $(UUT)
 ndebug_buffer_rfc4821_test_CPPFLAGS  = -DNDEBUG \
 				    -I. $(base_test_CPPFLAGS) -DUNIT_TESTS_ALL
 
