@@ -549,8 +549,12 @@ mi_prefix (const struct multi_instance *mi)
 {
   if (mi && mi->msg_prefix)
     return mi->msg_prefix;
+#if defined(ASSERT_ON_WORKAROUNDS)
+  ASSERT(mi && mi->msg_prefix);
+#else
   else
     return "UNDEF_I";
+#endif
 }
 
 /*
@@ -1332,7 +1336,7 @@ multi_learn_addr (struct multi_context *m,
       msg (D_MULTI_LOW, "MULTI: Learn%s: %s -> %s",
 	   learn_succeeded ? "" : " FAILED",
 	   mroute_addr_print (oldroute ? &oldroute->addr : &newroute->addr, &gc),
-	   multi_instance_string (mi, false, &gc));
+	   mi_prefix(mi));
 
       gc_free (&gc);
     }
@@ -3482,12 +3486,14 @@ multi_close_instance_on_signal (struct multi_context *m, struct multi_instance *
   clear_prefix ();
 }
 
+#ifdef ENABLE_MANAGEMENT
 static void
 multi_signal_instance (struct multi_context *m, struct multi_instance *mi, const int sig)
 {
   mi->context.sig->signal_received = sig;
   multi_close_instance_on_signal (m, mi);
 }
+#endif
 
 /*
  * Management subsystem callbacks

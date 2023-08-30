@@ -484,7 +484,9 @@ multi_instance_inc_refcount (struct multi_instance *mi)
 static inline void
 multi_instance_dec_refcount (struct multi_context *m, struct multi_instance *mi)
 {
-  if (--mi->refcount <= 0)
+  mi->refcount--;
+  ASSERT(mi->refcount >= 0);
+  if (mi->refcount <= 0)
     {
       ASSERT(mi->route_count == 0);
       multi_close_instance_free(m, mi);
