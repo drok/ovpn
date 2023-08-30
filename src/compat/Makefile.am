@@ -23,7 +23,6 @@ libcompat_la_SOURCES = \
 	compat-stdbool.h \
 	compat-dirname.c \
 	compat-basename.c \
-	compat-gettimeofday.c \
 	compat-daemon.c \
 	compat-inet_ntop.c \
 	compat-inet_pton.c \
