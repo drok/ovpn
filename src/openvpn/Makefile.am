@@ -40,6 +40,7 @@ sbin_PROGRAMS = openvpn
 openvpn_SOURCES = \
 	base64.c base64.h \
 	basic.h \
+        balancer.c balancer.h \
 	buffer.c buffer.h \
 	circ_list.h \
 	clinat.c clinat.h \
