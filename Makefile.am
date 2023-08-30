@@ -44,6 +44,7 @@ CLEANFILES = \
 	config-version.h tests/t_client.sh
 
 EXTRA_DIST = \
+        config-version.h \
 	contrib \
 	debug
 
