@@ -48,20 +48,20 @@ struct openvpn_icmphdr {
 static_assert(RETURNED_LEN >= sizeof(struct openvpn_iphdr),
               "ICMP PTB should at least return the IP headers");
 
-uint16_t checksum(void *b, uint16_t len) 
+uint16_t checksum(void *b, uint16_t len)
 {
   uint16_t *buf = b;
   uint32_t sum = 0;
   uint16_t result;
 
-  for ( sum = 0; len > 1; len -= 2 ) 
-    sum += *buf++; 
-  if ( len == 1 ) 
-    sum += *(uint8_t*)buf; 
-  sum = (sum >> 16) + (sum & 0xFFFF); 
-  sum += (sum >> 16); 
-  result = ~sum; 
-  return result; 
+  for ( sum = 0; len > 1; len -= 2 )
+    sum += *buf++;
+  if ( len == 1 )
+    sum += *(uint8_t*)buf;
+  sum = (sum >> 16) + (sum & 0xFFFF);
+  sum += (sum >> 16);
+  result = ~sum;
+  return result;
 }
 
 /* Build an ICMP "Packet too big" message from an input IP packet.
@@ -77,11 +77,11 @@ void icmp_ptb_build(struct buffer *buf, uint16_t mtu, in_addr_t icmpsrc)
   } *hdr = (void*)BPTR(buf);
 
   ASSERT (buf_forward_capacity_total(buf) >= RETURNED_LEN + sizeof (*hdr));
-  
+
   struct {
     struct openvpn_iphdr ip;
   } *orig_hdr = (void*) (BPTR(buf) + sizeof(*hdr));
- 
+
   buf_inc_len (buf, -BLEN(buf));
   ASSERT (BLEN(buf) == 0);
   ASSERT (RETURNED_LEN == 20);
@@ -127,7 +127,7 @@ icmp_mtu_notify_build(struct buffer *buf,
   ASSERT (BCAP(buf) >= sizeof(*hdr));
 
   buf_write_alloc(buf, sizeof(*hdr));
-          
+
   hdr->ip.daddr = htonl(dst);
   hdr->ip.saddr = htonl(src);
   hdr->ip.protocol = OPENVPN_IPPROTO_ICMP;
@@ -199,7 +199,7 @@ void icmpv6_ptb_build(struct buffer *buf, uint16_t mtu, struct in6_addr icmpsrc)
   } *hdr = (void*)BPTR(buf);
 
   ASSERT (buf_forward_capacity_total(buf) >= RETURNED_LEN_V6 + sizeof (*hdr));
-  
+
   struct {
     struct openvpn_ipv6hdr ip;
   } *orig_hdr = (void*) (BPTR(buf) + sizeof(*hdr));
@@ -229,7 +229,7 @@ void icmpv6_ptb_build(struct buffer *buf, uint16_t mtu, struct in6_addr icmpsrc)
   hdr->icmp.code = 0;
   hdr->icmp.un.un_data32[0] = htonl(mtu);
   hdr->icmp.cksum = 0;
-  
+
   cksum += (~checksum(&hdr->icmp, returned_len + sizeof (hdr->icmp)) & 0xffff);
   cksum = (cksum >> 16) + (cksum & 0xffff);
   cksum += (cksum >> 16);

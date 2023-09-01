@@ -60,6 +60,7 @@ openvpn_openvpn_SOURCES = \
 	openvpn/helper.c openvpn/helper.h \
 	openvpn/httpdigest.c openvpn/httpdigest.h \
 	openvpn/lladdr.c openvpn/lladdr.h \
+        openvpn/icmp.c \
 	openvpn/init.c openvpn/init.h \
 	openvpn/integer.h \
 	openvpn/interval.c openvpn/interval.h \
@@ -120,6 +121,7 @@ openvpn_openvpn_SOURCES = \
 	openvpn/cryptoapi.h openvpn/cryptoapi.c
 
 noinst_HEADERS = \
+        openvpn/icmp.h \
         openvpn/quirks.h
 
 if GIT_CHECKOUT
