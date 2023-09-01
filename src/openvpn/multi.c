@@ -2669,18 +2669,11 @@ multi_process_post (struct multi_context *m, struct multi_instance *mi, const un
 
   if (!IS_SIG (&mi->context) && ((flags & MPP_PRE_SELECT) || ((flags & MPP_CONDITIONAL_PRE_SELECT) && !ANY_OUT (&mi->context))))
     {
-      // ASSERT(mi->context.c2.to_link.len == 0);
-      // ASSERT(mi->context.c2.to_tun.len == 0);
-
       /* figure timeouts and fetch possible outgoing
 	 to_link packets (such as ping or TLS control) */
       if (!pre_select (&mi->context))
         /* If fail to complete all the sending, add it back to the queue */
         multi_set_pending(&m->pending_link, mi);
-
-
-      // ASSERT(mi->context.c2.to_link.len == 0);
-      // ASSERT(mi->context.c2.to_tun.len == 0);
 
       if (!IS_SIG (&mi->context))
 	{
