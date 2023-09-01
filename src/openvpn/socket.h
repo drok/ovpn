@@ -1010,7 +1010,7 @@ link_socket_write_udp (struct link_socket *sock,
       if (setsockopt(sock->sd, IPPROTO_IP, IP_MTU_DISCOVER, &buf->ip_pmtudisc,
                      sizeof(buf->ip_pmtudisc)))
         return -1;
-        ret = link_socket_write_udp_posix (sock, buf, to);
+      ret = link_socket_write_udp_posix (sock, buf, to);
 
       if (setsockopt(sock->sd, IPPROTO_IP, IP_MTU_DISCOVER, &val, sizeof(val)))
         return -1;
