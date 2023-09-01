@@ -1896,9 +1896,6 @@ do_up (struct context *c, bool pulled_options, unsigned int option_types_found)
 	
       c->c2.do_up_ran = true;
     }
-
-//  if (c->options.mode == MODE_POINT_TO_POINT)
-//    c->c2.have_pulled_options = pulled_options;
 }
 
 /*
