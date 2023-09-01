@@ -2545,12 +2545,6 @@ do_init_frame (struct context *c)
                                c->options.ciphername_defined)
         );
 
-  if (c->mode == CM_P2P || c->mode == CM_CHILD_UDP)
-    {
-      /* Init packetization parameters which depend on link info */
-      // frame_init_link(c->c2.frame, c->c2.link_socket->info.proto);
-    }
-
   if (c->mode == CM_TOP)
     {
       /* Default server TUN MTU assumptions */
