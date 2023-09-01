@@ -370,7 +370,7 @@ openvpn_decrypt (struct buffer *buf, struct buffer work,
 	      have_pin = !BOOL_CAST (opt->flags & CO_IGNORE_PACKET_ID);
 	    }
 	}
-      
+
       if (have_pin)
 	{
 	  packet_id_reap_test (&opt->packet_id->rec);
@@ -413,9 +413,9 @@ crypto_get_headroom(const struct key_type* kt,
                     bool packet_id_long_form)
 {
 
-  size_t iv_len = (cipher_defined && use_iv && cipher_kt_mode_ofb_cfb(kt->cipher)) 
+  size_t iv_len = (cipher_defined && use_iv && cipher_kt_mode_ofb_cfb(kt->cipher))
                     ? cipher_kt_iv_size (kt->cipher) : 0;
-  size_t packet_id_len  = packet_id ? packet_id_size (packet_id_long_form 
+  size_t packet_id_len  = packet_id ? packet_id_size (packet_id_long_form
 #ifdef ENABLE_OFB_CFB_MODE
             || cipher_kt_mode_ofb_cfb(kt->cipher)
 #endif
@@ -437,9 +437,9 @@ crypto_get_overhead(const struct key_type* kt,
                     bool packet_id,
                     bool packet_id_long_form)
 {
-  size_t iv_len = (cipher_defined && use_iv) 
+  size_t iv_len = (cipher_defined && use_iv)
                     ? cipher_kt_iv_size (kt->cipher) : 0;
-  size_t packet_id_len  = packet_id ? packet_id_size (packet_id_long_form 
+  size_t packet_id_len  = packet_id ? packet_id_size (packet_id_long_form
 #ifdef ENABLE_OFB_CFB_MODE
             || cipher_kt_mode_ofb_cfb(kt->cipher)
 #endif
@@ -637,7 +637,7 @@ check_key (struct key *key, const struct key_type *kt)
  * This routine cannot guarantee it will generate a good
  * key.  You must always call check_key after this routine
  * to make sure.
- */ 
+ */
 void
 fixup_key (struct key *key, const struct key_type *kt)
 {
@@ -754,7 +754,7 @@ test_crypto (const struct crypto_options *co, struct frame* frame)
 
   /* init work */
   ASSERT (buf_init (&work, frame_get_data_headroom (frame)));
-  
+
   msg (M_INFO, "Entering " PACKAGE_NAME " crypto self-test mode.");
   for (i = BCAP(&src); i > 0; --i)
     {
@@ -780,7 +780,7 @@ test_crypto (const struct crypto_options *co, struct frame* frame)
       if (buf.offset != OPCODE_HEADROOM)
 	msg (M_FATAL, "SELF TEST FAILED, encrypt() uses %d of headroom, expected %d",
           work.offset - buf.offset, work.offset - OPCODE_HEADROOM);
-        
+
       if (buf.len != i + frame_get_data_overhead(frame, i) - OPCODE_HEADROOM)
 	msg (M_FATAL, "SELF TEST FAILED, encrypt() output %d bytes of ciphertext, expected %d",
           buf.len, i + frame_get_data_overhead(frame, i) - OPCODE_HEADROOM);
@@ -790,7 +790,7 @@ test_crypto (const struct crypto_options *co, struct frame* frame)
        */
       if (i == src.capacity)
         {
-          
+
           if (BCAP(&src) != 0)
             msg (M_FATAL, "SELF TEST FAILED, source plaintext buffer is not filled. Has %d bytes, expected %d",
                 BLEN(&src), i);
@@ -802,12 +802,12 @@ test_crypto (const struct crypto_options *co, struct frame* frame)
           if (BCAP(&buf) != 0)
              msg (M_FATAL, "SELF TEST FAILED, dest ciphertext buffer is not filled. Has %d bytes, expected %d",
                  BLEN(&buf), i + frame_get_data_overhead(frame, i));
-            
+
           /* tls_post_encrypt() is not done, so allow unused headrom for opcode */
           if (buf_reverse_capacity(&buf) != OPCODE_HEADROOM)
              msg (M_FATAL, "SELF TEST FAILED, Too much headroom allocated for dest ciphertext buffer. Excess is %d bytes",
                  buf_reverse_capacity(&buf) - OPCODE_HEADROOM);
-              
+
         }
       /* decrypt */
       openvpn_decrypt (&buf, decrypt_workspace, co, frame);
@@ -998,7 +998,7 @@ read_key_file (struct key2 *key2, const char *file, const unsigned int flags)
       if (c == '\n')
 	{
 	  line_index = match = 0;
-	  ++line_num;	      
+	  ++line_num;
 	}
       else
 	{
@@ -1351,7 +1351,7 @@ write_key (const struct key *key, const struct key_type *kt,
  * Given a key_type and buffer, read key from buffer.
  * Return: 1 on success
  *        -1 read failure
- *         0 on key length mismatch 
+ *         0 on key length mismatch
  */
 int
 read_key (struct key *key, const struct key_type *kt, struct buffer *buf)
