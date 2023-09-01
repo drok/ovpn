@@ -3443,24 +3443,6 @@ init_instance_handle_signals (struct context *c, const struct env_set *env, cons
     }
 }
 
-#if 0
-/* Initialize tunnel's frame related structure (tls/reliable buffers)
- */
-void init_instance_mtu_related (struct context *c)
-{
-
-  /* initialize TLS MTU variables */
-  do_init_frame_tls (c);
-
-  /* init workspace buffers whose size is derived from frame size */
-//  if (c->mode == CM_P2P || c->mode == CM_CHILD_TCP)
-//    do_init_buffers (c);
-
-  /* print MTU info XXX */
-  do_print_data_channel_mtu_parms (c);
-}
-#endif
-
 /*
  * Initialize a tunnel instance.
  */
@@ -3630,9 +3612,6 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
 
   if (c->mode == CM_P2P || c->mode == CM_CHILD_UDP)
     {
-      /* Init packetization parameters which depend on link info */
-//      frame_init_link(c->c2.frame, c->c2.link_socket->info.proto);
-
 #if defined(FIXME)
       frame_init_crypto (c->c2.frame,
 #ifdef ENABLE_LZO
@@ -3727,9 +3706,6 @@ close_instance (struct context *c)
 	if (lzo_defined (&c->c2.lzo_compwork))
 	  lzo_compress_uninit (&c->c2.lzo_compwork);
 #endif
-
-//	/* free buffers */
-//	do_close_free_buf (c);
 
 	/* close TLS */
 	do_close_tls (c);
@@ -3832,9 +3808,6 @@ inherit_context_child (struct context *dest,
   /* UDP inherits some extra things which TCP does not */
   if (dest->mode == CM_CHILD_UDP)
     {
-      /* inherit buffers */
-//      dest->c2.buffers = src->c2.buffers;
-
       /* inherit parent link_socket and tuntap */
       dest->c2.link_socket = src->c2.link_socket;
 
@@ -3918,7 +3891,6 @@ inherit_context_top (struct context *dest,
   /* detach c2 ownership */
   dest->c2.event_set_owned = false;
   dest->c2.link_socket_owned = false;
-//  dest->c2.buffers_owned = false;
   dest->c2.es_owned = false;
 
   dest->c2.event_set = NULL;
