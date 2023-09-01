@@ -736,5 +736,9 @@ balancer_select(struct multi_balancer *mb)
 }
 #endif
 
+bool
+multi_unlearn_route (struct multi_context *m,
+		  const struct mroute_addr *addr);
+
 #endif /* P2MP_SERVER */
 #endif /* MULTI_H */
