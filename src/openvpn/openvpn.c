@@ -322,9 +322,6 @@ openvpn_main (int argc, char *argv[])
 
   context_gc_free (&c);
 
-// Valgrind says this is freed by the gc_reset above
-//  env_set_destroy (c.es);
-
   /* free netlink data */
   free_netlink ();
 
