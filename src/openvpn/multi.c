@@ -283,7 +283,7 @@ multi_reap_instance (struct multi_context *m,
     }
   else
     {
-      // Assume ipv4 pool was used
+      /* Assume ipv4 pool was used */
       mroute_get_in_addr_t(&addr,
         htonl(ifconfig_pool_handle_to_ip_base (m->ifconfig_pool, mi->vaddr_handle)), 0);
       route = (struct multi_route *) hash_lookup (m->vhash, &addr);
@@ -1252,11 +1252,6 @@ multi_learn_addr (struct multi_context *m,
 		  const unsigned int flags)
 {
   struct multi_instance *owner = NULL;
-
- //if (oldroute && multi_route_defined (m, oldroute))
- // owner = multi_find_instance(oldroute, mi);
- // owner = NULL means never replace a route.
- //owner = NULL;
 
   /* do we need to add address to hash table? */
  if (mroute_learnable_address (addr)
