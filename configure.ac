@@ -1253,7 +1253,6 @@ AM_CONDITIONAL([INTEGRATED_openvpn_2_5], [expr "$PACKAGE_STRING" : 'OpenVPN 2\.5
 AM_CONDITIONAL([INTEGRATED_ovpn], [expr "$PACKAGE_STRING" : 'OVPN ' >/dev/null])
 AM_CONDITIONAL([INTEGRATED_ovpn_1_0], [expr "$PACKAGE_STRING" : 'OVPN 1\.0\.' >/dev/null])
 
-AC_CONFIG_FILES(tests/integration/does-it-build/Makefile)
 # ######################## End Buildable Packages #############################
 
 # ####################### Feature Unit Tests ##################################
@@ -1328,6 +1327,7 @@ AS_HELP_STRING([--enable-unit-tests=all],
 
 AM_CONDITIONAL([ENABLE_UNITTESTS], [test "${enable_unit_tests}" != "no"])
 AM_CONDITIONAL([ENABLE_UNITTESTS_ALL], [test "${enable_unit_tests}" = "all"])
+AS_IF([test "$enable_unit_tests" = "all"], [AC_CONFIG_FILES(tests/integration/does-it-build/Makefile)])
 AC_ARG_VAR([TEST_CPPFLAGS], [Preprocessor flags applied to all C unit tests])
 AC_ARG_VAR([TEST_CFLAGS], [Compiler flags applied to all C unit tests])
 AC_ARG_VAR([TEST_LDFLAGS], [Linker flags applied to all C unit tests])
