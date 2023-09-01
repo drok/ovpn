@@ -52,16 +52,16 @@ plpmtud_init (struct plpmtud *state, uint16_t start_mtu)
 
   state->pmtu = start_mtu;
   state->max_probe = state->upper_bound = IP_MAXPACKET;
-  
+
   /* This is important. On a new connection, start probing with the highest
    * MTU. Most likely the kernel will reject the send with EMSGSIZE, which
    * means the MTU to the host is smaller. No probe will be sent on the wire,
    * and this is quick.
-   * 
+   *
    * If the kernel has communicated with the host, ICMP is not blocked, the
    * kernel may have a more accurate MTU estimate in its route cache, which
    * will be delivered via plpmtud_hint()
-   * 
+   *
    * Then real probing starts with that estimate.
    */
   state->cursor =  state->upper_bound;
@@ -123,7 +123,7 @@ plpmtud_ack (struct plpmtud *state,
       /* Bisect up to the last upper_bound */
       state->cursor = size + (state->upper_bound - size) / 2;
     }
-  
+
   state->pmtu = size;
 
   if (state->cursor != size)
@@ -197,7 +197,7 @@ plpmtud_lostprobe (struct plpmtud *state,
     {
       state->active = PMTUD_RESTING_HARD;
     }
-  
+
   dmsg(D_MTU_DEBUG, "PMTUD: Lost %"PRIu16"-byte probe. Path MTU <= %"PRIu16"."
                     " Next Probe = %"PRIu16" %s",
        size, state->upper_bound,
@@ -218,7 +218,7 @@ plpmtud_hint (struct plpmtud *state,  uint16_t mtu)
   /* In the harness, hints should not come while not probing.
    * In deployment, hints can come any time (eg, the two hosts communicate
    * via another application causing the kernel to be informed of a PMTU change)
-   * 
+   *
    * FIXME: Update the unit test to test this scenario.
    */
 #endif
@@ -263,7 +263,7 @@ plpmtud_hint (struct plpmtud *state,  uint16_t mtu)
 
 }
 
-/* Accessor getting the current Path MTU 
+/* Accessor getting the current Path MTU
  */
 uint16_t
 plpmtud_get_pmtu (const struct plpmtud *state)
@@ -283,7 +283,7 @@ plpmtud_send_opportunity (struct plpmtud *state,
 {
   ASSERT (IS_INITIALIZED(state));
   ASSERT (overhead < state->cursor);
-  ASSERT ((state->active != PMTUD_RESTING_SOFT && state->active != PMTUD_RESTING_HARD) || 
+  ASSERT ((state->active != PMTUD_RESTING_SOFT && state->active != PMTUD_RESTING_HARD) ||
            state->cursor <= state->max_probe);
 
   if (state->active == PMTUD_RESTING_HARD || state->active == PMTUD_RESTING_SOFT)
@@ -294,6 +294,6 @@ plpmtud_send_opportunity (struct plpmtud *state,
              state->cursor, overhead);
         return true;
     }
-    
+
   return false;
 }

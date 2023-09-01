@@ -101,6 +101,7 @@ openvpn_openvpn_SOURCES = \
 	openvpn/pushlist.h \
 	openvpn/reliable.c openvpn/reliable.h \
 	openvpn/route.c openvpn/route.h \
+	openvpn/rfc4821.c openvpn/rfc4821.h \
 	openvpn/schedule.c openvpn/schedule.h \
 	openvpn/session_id.c openvpn/session_id.h \
 	openvpn/shaper.c openvpn/shaper.h \

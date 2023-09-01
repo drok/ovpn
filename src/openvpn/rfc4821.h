@@ -93,14 +93,14 @@ struct plpmtud
  *
  * @param state PMTU discovery state context to be initialized.
  * @param start_pmtu Initial Path MTU for the first search to start at.
- * 
+ *
  */
 void plpmtud_init (struct plpmtud *state, uint16_t start_mtu);
 
 /**
  * Set maximum probe size. Used in cases where there is a known limit to the
  * peer's ability to correctly ack probes.
- * 
+ *
  * In legacy openvpn software, the reliable layer would ACK datagrams before
  * checking their HMAC, and the read buffer size was set by the user, causing
  * it to truncate any datagrams larger than the user configured size.
@@ -142,21 +142,21 @@ plpmtud_is_active (const struct plpmtud *state)
 /** Accessor getting the current Path MTU
  *
  * @param state PMTUD state object
- * @return the current best Path MTU estimate 
+ * @return the current best Path MTU estimate
  */
 uint16_t
 plpmtud_get_pmtu (const struct plpmtud *state);
 
 /* Probing Gate. Called when there is an opportunity to probe, responds
  * by configuring the buffer with the probe packet.
- * 
+ *
  * @param state PMTUD state object
  * @param buf Buffer that can be sent as a probe.
  * @param pid Packet id for the probe packet. Used only for runtime error checking.
  * @param overhead Space needed for IP headers + UDP headers + openvpn's control
  *                  packet overhead with no acks. (ie, P_OPCODE_LEN+SID_SIZE+
  *                  ACK_SIZE(0) + hmac_ctx_size(tls_auth encrypt hmac)
- * 
+ *
  * @return false if a probe is not needed, true if this buffer should be sent as
  *  probe.
  */
@@ -181,11 +181,11 @@ plpmtud_ack (struct plpmtud *state,
 
 /** Notification that the timeout for a previously sent probe was reached, w/o
  * acknowledgement, or sending failed due to EMSGSIZE (kernel's tracked PMTU)
- * 
+ *
  * @param state - PMTUD search state
  * @param pid     Probe/Packet id being acked
  * @param size    Size of the lost probe
- * 
+ *
  * @return true if discovery is finished.
  */
 bool
@@ -196,7 +196,7 @@ plpmtud_lostprobe (struct plpmtud *state,
 /**
  * Notification (from the kernel) of an updated path MTU.
  * Called when the kernel receives a PTB (packet too big)
- * 
+ *
  */
 void
 plpmtud_hint (struct plpmtud *state, uint16_t mtu);
@@ -247,7 +247,7 @@ plpmtud_can_send (const struct plpmtud *state)
   return state->active == PMTUD_RESTING_HARD || state->active == PMTUD_RESTING_SOFT;
 }
 
-/** @} name Miscellaneous functions */ 
+/** @} name Miscellaneous functions */
 
 /** @} addtogroup rfc4821 */
 
