@@ -2799,9 +2799,6 @@ tls_process (struct tls_multi *multi,
                     write_control_auth (session, ks, buf, to_link_addr, &multi->opt.frame, opcode,
                                       CONTROL_SEND_ACK_MAX, true);
                   *to_link = *buf;
-                  // send in loop or break/return;
-                  // multi_set_pending(queue, this);
-
                   multi->tls_not_sync =
                           reliable_can_send (ks->send_reliable, &multi->opt.frame) != RELIABLE_CAN_NOT_SEND;
                   dmsg (D_TLS_DEBUG, "Reliable -> TCP/UDP");
