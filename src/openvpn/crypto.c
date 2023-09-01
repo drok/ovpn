@@ -420,7 +420,7 @@ crypto_get_headroom(const struct key_type* kt,
 #endif
             ) : 0;
 
-  return // iv_len +
+  return
          ( (!cipher_defined || cipher_kt_mode_cbc (kt->cipher)) ? packet_id_len : 0 )+
          (cipher_defined ? 0 : kt->hmac_length);
 }
