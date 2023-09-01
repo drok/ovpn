@@ -34,9 +34,6 @@ create_socket_netlink (void)
   if ((sd = socket (AF_NETLINK, SOCK_RAW, NETLINK_ROUTE)) < 0)
     msg (M_ERR, "NETLINK: Cannot create NETLINK socket");
 
-  // addr.nl_family = AF_NETLINK;
-  // addr.nl_groups = RTMGRP_IPV4_ROUTE;
-
   if (bind(sd,(struct sockaddr *)&netlink->addr,sizeof(netlink->addr)) < 0) {
     msg (M_ERR, "NETLINK: Cannot bind NETLINK socket");
     netlink_socket_close(sd);
