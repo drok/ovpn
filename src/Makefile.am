@@ -40,7 +40,7 @@ sbin_PROGRAMS = openvpn/openvpn
 
 openvpn_openvpn_SOURCES = \
 	openvpn/base64.c openvpn/base64.h \
-	openvpn/balancer.c openvpn/balancer.h \
+	openvpn/balancer.c \
 	openvpn/basic.h \
 	openvpn/buffer.c openvpn/buffer.h \
 	openvpn/circ_list.h \
@@ -122,6 +122,7 @@ openvpn_openvpn_SOURCES = \
 	openvpn/cryptoapi.h openvpn/cryptoapi.c
 
 noinst_HEADERS = \
+        openvpn/balancer.h \
         openvpn/icmp.h \
         openvpn/quirks.h
 
