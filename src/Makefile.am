@@ -119,6 +119,9 @@ openvpn_openvpn_SOURCES = \
 	openvpn/win32.h openvpn/win32.c \
 	openvpn/cryptoapi.h openvpn/cryptoapi.c
 
+noinst_HEADERS = \
+        openvpn/quirks.h
+
 if GIT_CHECKOUT
 openvpn_openvpn_SOURCES += \
 	../config-version.h

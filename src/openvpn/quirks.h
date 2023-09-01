@@ -29,25 +29,25 @@
 
 /* This file represents an inter-operation map. It is used to manage and test
  * feature obsolescence
- * 
+ *
  * It documents quirks or bugs found in earlier versions of the software.
  * This enables later versions to clearly document "odd" code which is a
  * workaround to handle compatibility with buggy versions.
- * 
+ *
  * Also, it documents which versions of old software are affected, such that
  * in the future, should the maintainers consider cleaning up old
  * hacks/workarounds, it is clear which software versions or old functionality
  * will be rendered incompatible.
- * 
+ *
  * Furthermore, it enables integration testing of "cleaned-up" future versions.
  * Old workarounds can be ifdef'ed out by building a dry-run version of the sw
  * with, e.g. "-DOBSOLETE_OPENVPN_2_0 -DOBSOLETE_OPENVPN_2_1" to remove
  * workarounds that only exist to support those two versions, and then testing
  * the dry-run software against old, but newer than 2.1 versions, to verify
  * that interop is not affected by removing the workarounds.
- * 
+ *
  * It includes handling a fork of the software, here called "ovpn", whereby
- * either project can document which workarounds exist to handle bugs in the 
+ * either project can document which workarounds exist to handle bugs in the
  * fork (or parent), and also to test how compatibility with the forks/parents
  * would be affected by obsoleting support for some version. For all practical
  * purposes, a "fork" or "parent" is just another older version of the same
@@ -62,39 +62,39 @@
  * connection; the "packet_id" field is used for this purpose. Legacy versions
  * use a hardcoded value of "0" for the packet_id field, which is taken to mean
  * "no bugfixes implemented".
- * 
+ *
  * Every quirk is defined by a compile-time #define, and a run-time macro;
  *
  * The #define sets which bit out of the bugfix map is assigned to advertising
  * the workaround to the peer, and conversely detecting whether peer implements
  * a bugfix. (eg, HANDLE_MANUAL_TRANSMISSION_V2)
- * 
+ *
  * The runtime macro expands to an if statement that checks the bugfixes map
  * advertised by the peer, and if the bugfix is not advertised, it executes the
  * following statement or block. (Eg. WORKAROUND(MANUAL_TRANSMISSION, c))
- * 
+ *
  * The name of the #define specifying the detection bit is followed by a suffix
  * indicating the protocol version. The current protocol is V2. For the next
  * protocol version, the bugs applicable to that protocol should sport a V3
  * suffix.
  *
- * 
+ *
  * #define HANDLE_MANUAL_TRANSMISSION_V2
  * Every WORKAROUND macro is a detection bit (if that bit is set in
  * context.peer_bugfixes, it means the peer has a bugfix, and executing the
  * workaround code should not be done).
- * 
+ *
  * See example usage below.
- * 
+ *
  */
 
 /* Example usage:
  * This generic workaround is for deprecated manual transmissions.
- * 
+ *
  * The instance talking with a peer that only implements a manual transmission
  * algorithm, needs to be told to shift gears one at a time, otherwise it
  * crashes.
- * 
+ *
  * The state-of-the-art implementation uses automatic transmissions, including
  * the detail of shifting sequence. Therefore, we only need to tell it
  * what gear we want, it takes care of the minutia.
@@ -123,8 +123,8 @@
  *
  *      automatic_shift (want_gear);
  *   }
- * 
- * To 
+ *
+ * To
  */
 
 
@@ -170,18 +170,18 @@
 
 /*  ---------------------- UNRELIABLE_RELIABLE ---------------------------------
  * Issue Tracker: https://github.com/drok/ovpn/issues/6
- * 
+ *
  * The reliable layer is not reliable.
  * It ACKs incoming packets before checking their HMAC, so corrupt/truncated
  * packets are acked, and should not be. The peer causes this truncation itself
  * by reading from the link in a buffer that is too small.
- * 
+ *
  * One of the effects is that while PMTU probing such a buggy peer, the probes
  * must be limited to no greater than it's receiving buffer size. Fortunately,
  * these versions use the same buffer size for sending and for receiving, so
  * the size of the receive buffer can be iteratively guessed by keeping track
  * of the largest packet received from them.
- * 
+ *
  * This quirk is also synonym with "user-controlled-buffers", "fixed MTU",
  * "limited udp datagrams"
  */
@@ -322,7 +322,7 @@ struct quirks {
    * bugs/quirks
    */
   quirks_v2_type v2;
-  
+
   /* add me when the first bug in version 3 proto that requires workarounds
    * is found
    */
@@ -348,7 +348,7 @@ get_bugfixes_v2(const struct quirks *quirks)
   return quirks->v2;
 }
 
-static inline void 
+static inline void
 quirks_init_v2(struct quirks *quirks, quirks_v2_type bugfixes_v2)
 {
   ASSERT (!IS_INITIALIZED(quirks));
