@@ -2766,7 +2766,7 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
          {
              /* Call back for connection established */
              ASSERT(CONNECTION_ESTABLISHED (c));
-             // TODO: remove CONNECTION_ESTABLISHED (c) from if condition.
+             /* TODO: remove CONNECTION_ESTABLISHED (c) from if condition. */
              if (!c->c2.connection_established_flag && CONNECTION_ESTABLISHED (c))
                 {
                   WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
