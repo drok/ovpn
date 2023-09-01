@@ -1485,8 +1485,6 @@ process_outgoing_link (struct context *c)
 	    /* If Socks5 over UDP, prepend header */
 	    socks_preprocess_outgoing_link (c, &to_addr, &size_delta);
 #endif
-//            ASSERT (c->c2.to_link.offset == 0 &&
-//                    "Headroom calculation is exact, no padding");
 	    /* Send packet */
 	    size = link_socket_write (c->c2.link_socket,
 				      &c->c2.to_link,
