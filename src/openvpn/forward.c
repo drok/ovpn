@@ -138,7 +138,6 @@ connection_established_dowork (struct context *c)
        * PMTUD_INTERVAL.
        */
       pmtud_start_time = 0;
-//        check_pmtud (c);
     }
   else
 #endif
