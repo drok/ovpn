@@ -1358,11 +1358,13 @@ multi_get_instance_by_virtual_addr (struct multi_context *m,
   /* does host route (possible cached) exist? */
  if (route)
    {
-     // XXX is this used to map the source of a packet or the destination
-     // it would be wrong to map the source this way.
-     // this lookup matches only one host destination
-     // so _select makes little sense, but it just returns
-     // the only available instance, which will be route->balancer.instance
+     /*
+      * XXX is this used to map the source of a packet or the destination
+      * it would be wrong to map the source this way.
+      * this lookup matches only one host destination
+      * so _select makes little sense, but it just returns
+      * the only available instance, which will be route->balancer.instance
+      */
      struct multi_instance *mi = balancer_select (&route->balancer);
      route->last_reference = now;
      ret = mi;
