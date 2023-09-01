@@ -255,7 +255,6 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
             }
             else if (route_attribute->rta_type == RTA_MULTIPATH)
 	    {
-	     // dmsg (D_NETLINK_ERRORS, "NETLINK: Received MULTIPATH route, attempting to handle it --- : %s:%u %s", __FILE__, __LINE__, __FUNCTION__);
 	     struct rtnexthop *nh;
 	     int len;
 	     struct rtattr *nh_attribute;
