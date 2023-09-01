@@ -411,12 +411,6 @@ struct context_2
   /* indicates that the do_up_delay function has run */
   bool do_up_ran;
 
-  /* Indicates a pull response was received, TUN can be used for data
-   * It is used to prevent reading the TUN device in P2MP client mode while
-   * the server not disconnected.
-   */
-//  bool have_pulled_options;
-
 #ifdef ENABLE_OCC
   /* indicates that we have received a SIGTERM when
      options->explicit_exit_notification is enabled,
