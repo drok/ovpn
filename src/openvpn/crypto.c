@@ -159,7 +159,6 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
 #if defined(ASSERT_ON_WORKAROUNDS)
           uint16_t frame_padding = frame_get_data_padding(frame, 0);
           uint16_t cipher_block_size = cipher_ctx_block_size(ctx->cipher);
-//          ASSERT (frame_get_data_padding(frame, 0) == cipher_ctx_block_size(ctx->cipher));
 #else
 	  if (!buf_safe (&work, buf->len + frame_get_data_padding(frame, buf->len)))
 	    {
