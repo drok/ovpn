@@ -388,32 +388,32 @@ frame_init_pulled_opts (struct frame *frame,
 
 #if defined(ENABLE_SSL)
 
-uint16_t inline
+uint16_t
 frame_get_control_payload_room (const struct frame *frame, int num_acks);
 
-uint16_t inline
+uint16_t
 frame_get_control_headroom (const struct frame *frame, int num_acks);
 
-uint16_t inline
+uint16_t
 frame_get_probe_encapsulation (const struct frame *frame);
 
-uint16_t inline
+uint16_t
 frame_get_reliable_encapsulation (const struct frame *frame, int num_acks);
 
-uint16_t inline
+uint16_t
 frame_get_reliable_headroom (const struct frame *frame, int num_acks);
 
-uint16_t inline
+uint16_t
 frame_get_control_encapsulation (const struct frame *frame, int num_acks);
 #endif
 
-uint16_t inline
+uint16_t
 frame_get_link_bufsize (const struct frame *frame);
 
-uint16_t inline
+uint16_t
 frame_get_link_encapsulation (const struct frame *frame);
 
-uint16_t inline
+uint16_t
 frame_get_link_pmtu (const struct frame *frame);
 
 
@@ -422,48 +422,48 @@ frame_get_link_pmtu (const struct frame *frame);
  * the link PMTU would be filled.
  * 
  */
-uint16_t inline
+uint16_t
 frame_get_data_payload_room (const struct frame *frame);
 #endif
 
 /* Headroom needed to packetize ciphertext
  */
-uint16_t inline
+uint16_t
 frame_get_data_ciphertext_headroom (const struct frame *frame);
 
 /* Headroom needed to encrypt the "DATA" layer
  */
-uint16_t inline
+uint16_t
 frame_get_data_headroom (const struct frame *frame);
 
 /* Headroom needed to compress, fragment and encrypt the "COMP" layer
  */
-uint16_t inline
+uint16_t
 frame_get_data_comp_headroom (const struct frame *frame);
 
 #if defined(ENABLE_FRAGMENT)
 /* Headroom needed to fragment and encrypt the "FRAG" layer.
  * 
  */
-uint16_t inline
+uint16_t
 frame_get_data_frag_headroom (const struct frame *frame);
 
 /* The amount of compressed data that can be sent for outgoing fragmentation
  */
-uint16_t inline
+uint16_t
 frame_get_data_frag_payload_room (const struct frame *frame);
 #endif
 
-uint16_t inline
+uint16_t
 frame_get_data_overhead (const struct frame *frame, uint16_t datalen);
 
-uint16_t inline
+uint16_t
 frame_get_data_padding (const struct frame *frame, uint16_t datalen);
 
-uint16_t inline
+uint16_t
 frame_get_data_padding_max (const struct frame *frame);
 
-uint16_t inline
+uint16_t
 frame_get_data_comp_encapsulation (const struct frame *frame);
 
 /* The amount of uncompressed data that can be received from TUN, which after
@@ -480,20 +480,20 @@ frame_get_data_comp_encapsulation (const struct frame *frame);
  * set to this value.
  */
 
-uint16_t inline
+uint16_t
 frame_get_data_comp_payload_room (const struct frame *frame);
 
 /* The max TUN MTU that can be supported by an arbitrary peer receive buffer
  * size
  */
-uint16_t inline
+uint16_t
 frame_calculate_comp_mtu (const struct frame *frame, uint16_t rec_bufsize);
 
 /* Calculate the amount of overhead needed to compress, fragment and encrypt
  * a TUN packet of a given length.
  * 
  */
-uint16_t inline
+uint16_t
 frame_get_data_comp_overhead (const struct frame *frame, uint16_t datalen);
 
 /* Calculate the minimum amount of overhead needed to compress, fragment and
@@ -504,11 +504,9 @@ frame_get_data_comp_overhead (const struct frame *frame, uint16_t datalen);
  * requires the minimum amount of encryption padding for the configured cipher
  */
 /*
-uint16_t inline
+uint16_t
 frame_get_data_comp_min_overhead (const struct frame *frame);
 */
-uint16_t inline
-frame_get_buf_size (const struct frame *frame);
     
 #define ENCRYPTION_BUFSIZE(f,plaintext_size) \
             plaintext_size + \
