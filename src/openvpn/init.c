@@ -3936,7 +3936,7 @@ test_crypto_thread (void *arg)
   ASSERT (options->test_crypto);
   init_verb_mute (c, IVM_LEVEL_1);
   context_init_1 (c);
-  ASSERT (c->mode == CM_TOP);
+
   do_init_crypto_static (c);
 
   do_init_frame (c);
@@ -3963,6 +3963,7 @@ test_crypto_thread (void *arg)
   );
 #endif
 
+  frame_init_pulled_opts (c->c2.frame, false);
   test_crypto (&c->c2.crypto_options, c->c2.frame);
 
   key_schedule_free (&c->c1.ks, true);

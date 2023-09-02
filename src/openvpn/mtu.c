@@ -73,11 +73,11 @@
 /* a PROBE is CONTROL with 0 acks */
 #define PROBE_ENCAPSULATION(f)  CONTROL_ENCAPSULATION(f,0)
 
-/*
- * #define DATA_HEADROOM(f) ( \
+
+#define DATA_HEADROOM(f) ( \
                 (f)->config.headroom + \
                 ((f)->config.crypto.headroom))
-*/
+
 #if defined(ENABLE_SSL)
 #if defined (OPT_P_PEER_ID)
 #define DATA_ENCAPSULATION(f) \
@@ -277,8 +277,7 @@ frame_get_data_headroom (const struct frame *frame)
   ASSERT (IS_INITIALIZED(&frame->config.crypto));
 
   uint16_t headroom = frame->config.crypto.overhead_sans_pad -
-                      frame->config.crypto.headroom +
-                      frame->config.headroom +
+                      DATA_HEADROOM(frame) +
                       frame_get_data_ciphertext_headroom (frame);
 
   return headroom;

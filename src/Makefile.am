@@ -27,6 +27,7 @@ openvpn_openvpn_CPPFLAGS = \
 	-I$(top_srcdir)/src/compat
 
 openvpn_openvpn_CFLAGS = \
+        -fno-strict-aliasing \
 	$(TAP_CFLAGS) \
 	$(OPTIONAL_CRYPTO_CFLAGS) \
 	$(OPTIONAL_LZO_CFLAGS) \

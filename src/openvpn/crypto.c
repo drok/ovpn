@@ -141,7 +141,7 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
 	      ASSERT (0);
 	    }
 
-          ASSERT (buf_reverse_capacity(buf) == 0 && "No excess headroom");
+          ASSERT (buf_reverse_capacity(buf) == frame_get_data_ciphertext_headroom(frame) && "Leave only enough room for the opcode and HMAC");
 	  /* initialize work buffer with DATA_ENCAPSULATION bytes of prepend capacity */
 	  ASSERT (buf_init (&work, frame_get_data_headroom (frame)));
 
@@ -215,7 +215,7 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
 	  hmac_ctx_reset (ctx->hmac);
 	  hmac_ctx_update (ctx->hmac, BPTR(&work), BLEN(&work));
 	  output = buf_prepend (&work, hmac_ctx_size(ctx->hmac));
-	  ASSERT (output);
+	  ASSERT (output && "HMAC should have been prepended successfully");
 	  hmac_ctx_final (ctx->hmac, output);
 	}
 
@@ -752,7 +752,9 @@ test_crypto (const struct crypto_options *co, struct frame* frame)
   struct buffer buf = clear_buf();
 
   /* init work */
-  ASSERT (buf_init (&work, frame_get_data_headroom (frame)));
+  int rc = buf_init (&work, frame_get_data_headroom (frame));
+  ASSERT (rc);
+  (void)rc;
 
   msg (M_INFO, "Entering " PACKAGE_NAME " crypto self-test mode.");
   for (i = BCAP(&src); i > 0; --i)
