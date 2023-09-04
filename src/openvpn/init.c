@@ -3840,7 +3840,7 @@ inherit_context_child (struct context *dest,
       frame_init_link(&dest->c2.frame, dest->c2.link_socket_info->proto);
 
       init_instance_mtu_related (dest);
-#endif                      
+#endif
 
     }
 
