@@ -1045,7 +1045,7 @@ void reliable_renumber (struct send_reliable *rel, int offset)
 	{
           e->packet_id += offset;
           e->next_try = now;
-          
+
 	  net_pid = htonpid (e->packet_id);
           buf_advance(&e->buf, sizeof (net_pid));
           buf_write_prepend (&e->buf, &net_pid, sizeof (net_pid));
