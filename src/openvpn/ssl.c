@@ -2640,7 +2640,7 @@ tls_process (struct tls_multi *multi,
 
 	  /* Write outgoing plaintext to TLS object */
 	  buf = &ks->plaintext_write_buf;
-         if (buf->len && ks->state >= S_SENT_KEY)
+          if (buf->len && ks->state >= S_SENT_KEY)
 	    {
 	      int status = key_state_write_plaintext (&ks->ks_ssl, buf);
 	      if (status == -1)
