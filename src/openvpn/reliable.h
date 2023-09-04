@@ -121,16 +121,16 @@ struct send_reliable
    * When the PMTU is updated, the buffers in the send_reliable need to be
    * reallocated. Not just the active send_reliable set, but both sets??
    * What happens the active keyset changes, and say, packets arrived in the order
-   * 
+   *
    * pid=10[key1], pid=12[key2], pid=11[key1] ... are they handled in the correct order?
    * ie, pids 10, 11, 12 with keys 1, 1, 2 respectively? If yes, and they should,
    * then there should be one reliable struct under the context, not under the
    * keyset.
-   * 
+   *
    * Path MTU discovery should not need to be redone when keys get renegotiated.
    */
   struct plpmtud pmtud_state;
-  
+
   /* callback args
    */
   void *cb_arg;
@@ -525,17 +525,17 @@ struct buffer *reliable_send (struct send_reliable *rel, int *opcode);
 
 /**
  * Resequence packets that have already be sent, and re-queue them to be resent
- * 
+ *
  * This is needed to support the link params negotiation in the initial
  * HARD_RESET, where the pid field (and start of sequence), is used to pass
  * an arbitrary parameter ("my receive buffer size"). Old servers do not accept
  * a HARD_RESET with a pid other than 0 so they don't ACK the reset with link
  * parameters. They respond with their own HARD_RESET pid=0, so a new client
  * must play along and revert to expected behaviour (HARD_RESET pid=0)
- * 
+ *
  * In reality, only one packet is in the reliable structure at the point this
  * function is called: the initial HARD_RESET with non-zero pid.
- * 
+ *
  * @param rel       The reliable structure to resequence
  * @param offset    The offset to be added to each packet
  */
@@ -587,7 +587,7 @@ const char *reliable_ack_print (struct buffer *buf, bool verbose, struct gc_aren
 void reliable_ack_debug_print (const struct reliable_ack *ack, char *desc);
 
 /* Set callback argument
- * 
+ *
  */
 void reliable_set_cb_arg(struct send_reliable *rel, void *arg);
 
