@@ -2011,6 +2011,13 @@ process_io (struct context *c)
                         c->persist.restart_sleep_seconds += 15;
 
                     }
+                  else
+                   {
+                        /* Some permanent configuration error. Allow 3 minutes in between retries,
+                         * maybe eventually the server will be fixed.
+                         */
+                        c->persist.restart_sleep_seconds = 180;
+                   }
                   if (c->c2.tls_multi->shutdown)
                     {
                       /* Ie, requested by SIGTERM */
