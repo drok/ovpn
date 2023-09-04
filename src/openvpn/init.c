@@ -1519,7 +1519,7 @@ do_open_tun (struct context *c)
 		   c->c1.tuntap->adapter_index,
 #endif
 		   dev_type_string (c->options.dev, c->options.dev_type),
-                   c->options.ce.tun_mtu_defined ? 
+                   c->options.ce.tun_mtu_defined ?
                      print_int (c->options.ce.tun_mtu, &gc) : NULL,
 		   print_in_addr_t (c->c1.tuntap->local, IA_EMPTY_IF_UNDEF, &gc),
 		   print_in_addr_t (c->c1.tuntap->remote_netmask, IA_EMPTY_IF_UNDEF, &gc),
@@ -1575,7 +1575,7 @@ do_open_tun (struct context *c)
 		     c->c1.tuntap->adapter_index,
 #endif
 		     dev_type_string (c->options.dev, c->options.dev_type),
-                     c->options.ce.tun_mtu_defined ? 
+                     c->options.ce.tun_mtu_defined ?
                        print_int (c->options.ce.tun_mtu, &gc) : NULL,
 		     print_in_addr_t (c->c1.tuntap->local, IA_EMPTY_IF_UNDEF, &gc),
 		     print_in_addr_t (c->c1.tuntap->remote_netmask, IA_EMPTY_IF_UNDEF, &gc),
