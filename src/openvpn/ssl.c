@@ -2549,7 +2549,7 @@ tls_process (struct tls_multi *multi,
 
 	  /* Read incoming plaintext from TLS object */
 	  buf = &ks->plaintext_read_buf;
-         if (!buf->len && ks->state >= S_START)
+	  if (!buf->len && ks->state >= S_START)
 	    {
 	      int status;
 
