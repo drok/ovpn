@@ -3573,12 +3573,6 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
   /* initialize MTU variables */
   do_init_frame (c);
 
-#ifdef ENABLE_FRAGMENT
-  /* initialize internal fragmentation capability with known frame size */
-  if (options->ce.enable_fragment && (c->mode == CM_P2P || child))
-    do_init_fragment (c);
-#endif
-
   /* bind the TCP/UDP socket */
   if (c->mode == CM_P2P || c->mode == CM_TOP || c->mode == CM_CHILD_TCP)
     do_init_socket_1 (c, link_socket_mode);
@@ -3640,6 +3634,12 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
       /* Init packetization parameters which depend on link info */
       frame_init_link(c->c2.frame, c->c2.link_socket->info.proto);
     }
+
+#ifdef ENABLE_FRAGMENT
+  /* initialize internal fragmentation capability with known frame size */
+  if (options->ce.enable_fragment && (c->mode == CM_P2P || child))
+    do_init_fragment (c);
+#endif
 
   do_init_finalize_tls_frame (c);
 
