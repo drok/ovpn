@@ -44,15 +44,13 @@
 #if defined (OPT_P_PEER_ID)
 #define RELIABLE_HEADROOM(f,numacks) ( \
                 (f)->config.headroom + \
-                P_OPCODE_CONTROL_LEN + \
-                SID_SIZE + \
-                ACK_SIZE(numacks))
+                ACK_SIZE(numacks) \
+                )
 #else
 #define RELIABLE_HEADROOM(f,numacks) ( \
                 (f)->config.headroom + \
-                P_OPCODE_LEN + \
-                SID_SIZE + \
-                ACK_SIZE(numacks))
+                ACK_SIZE(numacks) \
+                )
 #endif
 
 #define RELIABLE_ENCAPSULATION(f,numacks) \
@@ -60,18 +58,24 @@
                 RELIABLE_HEADROOM(f,numacks) \
                 )
 
-#define CONTROL_HEADROOM(f,numacks) \
-                ((f)->config.tls_auth_size + \
+#define CONTROL_HEADROOM(f,numacks) ( \
+                P_OPCODE_CONTROL_LEN + \
+                (f)->config.tls_auth_size + \
+                SID_SIZE + \
                 sizeof (packet_id_type) + \
+                ((f)->config.tls_auth_size ? sizeof (packet_id_type) + sizeof(net_time_t) : 0) + \
                 RELIABLE_HEADROOM(f,numacks))
 
 #define CONTROL_ENCAPSULATION(f,numacks) \
+                P_OPCODE_CONTROL_LEN + \
                 ((f)->config.tls_auth_size + \
+                SID_SIZE + \
                 sizeof (packet_id_type) + \
+                ((f)->config.tls_auth_size ? sizeof (packet_id_type) + sizeof(net_time_t) : 0) + \
                 RELIABLE_ENCAPSULATION(f, numacks))
 
 /* a PROBE is CONTROL with 0 acks */
-#define PROBE_ENCAPSULATION(f)  CONTROL_ENCAPSULATION(f,0)
+#define PROBE_ENCAPSULATION(f)  CONTROL_ENCAPSULATION(f,0) - 8
 
 
 #define DATA_HEADROOM(f) ( \
@@ -513,7 +517,7 @@ frame_get_probe_encapsulation (const struct frame *frame)
   ASSERT (IS_INITIALIZED(&frame->config));
   ASSERT (IS_INITIALIZED(&frame->link));
 
-  return CONTROL_ENCAPSULATION(frame,0);
+  return PROBE_ENCAPSULATION(frame);
 }
 
 /* Amount of DATA carried in a Control message with num_acks ACKs that will fit

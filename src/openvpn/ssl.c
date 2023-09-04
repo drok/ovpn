@@ -3615,7 +3615,7 @@ tls_pre_decrypt_lite (const struct tls_auth_standalone *tas,
 	  goto error;
 	}
 
-      if (buf->len != frame_get_control_headroom (&tas->frame, 0))
+      if (buf->len != frame_get_control_headroom (& tas->frame, 0))
 	{
 	  dmsg (D_TLS_STATE_ERRORS,
 	       "TLS State Error: Wrong size packet (size %d) received from %s -- a %d-byte initial packet was expected",
