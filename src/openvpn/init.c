@@ -1725,7 +1725,7 @@ do_close_tun (struct context *c, bool force)
                            adapter_index,
 #endif
                            NULL,
-                           c->options.ce.tun_mtu_defined ? 
+                           c->options.ce.tun_mtu_defined ?
                              print_int (c->options.ce.tun_mtu, &gc) : NULL,
                            print_in_addr_t (local, IA_EMPTY_IF_UNDEF, &gc),
                            print_in_addr_t (remote_netmask, IA_EMPTY_IF_UNDEF, &gc),
@@ -1791,7 +1791,7 @@ do_close_tun (struct context *c, bool force)
 			 adapter_index,
 #endif
 			 NULL,
-                         c->options.ce.tun_mtu_defined ? 
+                         c->options.ce.tun_mtu_defined ?
                            print_int (c->options.ce.tun_mtu, &gc) : NULL,
 			 print_in_addr_t (local, IA_EMPTY_IF_UNDEF, &gc),
 			 print_in_addr_t (remote_netmask, IA_EMPTY_IF_UNDEF, &gc),
