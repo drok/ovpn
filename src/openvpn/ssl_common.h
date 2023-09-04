@@ -88,33 +88,35 @@
  *
  * @{
  */
-#define S_ERROR          -1     /**< Error state.  */
-#define S_UNDEF           0     /**< Undefined state, used after a \c
+enum TLS_STATE {
+        S_ERROR          = -1,  /**< Error state.  */
+        S_UNDEF          = 0,   /**< Undefined state, used after a \c
                                  *   key_state is cleaned up. */
-#define S_INITIAL         1     /**< Initial \c key_state state after
+        S_INITIAL        = 1,   /**< Initial \c key_state state after
                                  *   initialization by \c key_state_init()
                                  *   before start of three-way handshake. */
-#define S_FINAL           3     /**< Teardown, wait for sent shutdown alert 
+        S_FINAL          = 3,   /**< Teardown, wait for sent shutdown alert
                                  *   ACK to return and then TLSMP_KILL */
-#define S_PRE_START       4     /**< Waiting for the remote OpenVPN peer
+        S_PRE_START      = 4,     /**< Waiting for the remote OpenVPN peer
                                  *   to acknowledge during the initial
                                  *   three-way handshake. */
-#define S_START           5     /**< Three-way handshake is complete,
+        S_START          = 5,     /**< Three-way handshake is complete,
                                  *   start of key exchange. */
-#define S_SHUTDOWN        6     /**< A shutdown was requested. Send alert to
+        S_SHUTDOWN       = 6,     /**< A shutdown was requested. Send alert to
                                  *   peer. */
-#define S_SENT_KEY        10    /**< Local OpenVPN process has sent its
+        S_SENT_KEY       = 10,    /**< Local OpenVPN process has sent its
                                  *   part of the key material. */
-#define S_GOT_KEY         11    /**< Local OpenVPN process has received
+        S_GOT_KEY        = 11,    /**< Local OpenVPN process has received
                                  *   the remote's part of the key
                                  *   material. */
-#define S_ACTIVE          12    /**< Operational \c key_state state
+        S_ACTIVE         = 12,    /**< Operational \c key_state state
                                  *   immediately after negotiation has
                                  *   completed while still within the
                                  *   handshake window. */
 /* ready to exchange data channel packets */
-#define S_NORMAL_OP       13    /**< Normal operational \c key_state
+        S_NORMAL_OP      = 13,    /**< Normal operational \c key_state
                                  *   state. */
+};
 /** @} name Control channel negotiation states */
 /** @} addtogroup control_processor */
 
@@ -165,8 +167,8 @@ struct key_source2 {
  */
 struct key_state
 {
-  int state;
   int key_id;			/* inherited from struct tls_session below */
+  enum TLS_STATE state;
 
   struct key_state_ssl ks_ssl;	/* contains SSL object and BIOs for the control channel */
 
@@ -497,7 +499,7 @@ struct tls_multi
    * Does TLS have data it needs to send asap (to link)?
    */
   bool tls_not_sync;
-  
+
   /* Shutdown is requested.
    */
   bool shutdown;
