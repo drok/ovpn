@@ -1504,7 +1504,7 @@ do_open_tun (struct context *c)
       if (!c->options.ifconfig_noexec
 	  && ifconfig_order () == IFCONFIG_AFTER_TUN_OPEN)
 	{
-	  do_ifconfig (c->c1.tuntap, c->c1.tuntap->actual_name, 
+	  do_ifconfig (c->c1.tuntap, c->c1.tuntap->actual_name,
                    tun_mtu, c->c2.es);
 	}
 
