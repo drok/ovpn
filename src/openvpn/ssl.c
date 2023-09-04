@@ -1337,6 +1337,7 @@ do_new_link_startup(struct tls_multi *multi,
          * maximum probe size that can be sent, because the unreliable peer will
          * ack larger probes, even though it truncates them on link read.
          */
+        ks->send_reliable->packet_id = 0;
       }
     else
       {
