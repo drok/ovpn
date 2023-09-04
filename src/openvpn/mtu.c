@@ -473,6 +473,7 @@ frame_get_link_pmtu (const struct frame *frame)
 uint16_t
 frame_get_reliable_encapsulation (const struct frame *frame, int num_acks)
 {
+  ASSERT (num_acks <= RELIABLE_N_SEND_BUFFERS);
   ASSERT (IS_INITIALIZED(&frame->link));
 
   return RELIABLE_ENCAPSULATION(frame,num_acks);
@@ -481,6 +482,7 @@ frame_get_reliable_encapsulation (const struct frame *frame, int num_acks)
 uint16_t
 frame_get_reliable_headroom (const struct frame *frame, int num_acks)
 {
+  ASSERT (num_acks <= RELIABLE_N_SEND_BUFFERS);
   ASSERT (IS_INITIALIZED(&frame->config));
 
   return RELIABLE_HEADROOM(frame,num_acks);
@@ -489,6 +491,7 @@ frame_get_reliable_headroom (const struct frame *frame, int num_acks)
 uint16_t
 frame_get_control_encapsulation (const struct frame *frame, int num_acks)
 {
+  ASSERT (num_acks <= RELIABLE_N_SEND_BUFFERS);
   ASSERT (IS_INITIALIZED(&frame->config));
   ASSERT (IS_INITIALIZED(&frame->link));
 
@@ -498,6 +501,7 @@ frame_get_control_encapsulation (const struct frame *frame, int num_acks)
 uint16_t
 frame_get_control_headroom (const struct frame *frame, int num_acks)
 {
+  ASSERT (num_acks <= RELIABLE_N_SEND_BUFFERS);
   ASSERT (IS_INITIALIZED(&frame->config));
 
   return CONTROL_HEADROOM(frame,num_acks);
@@ -520,6 +524,7 @@ frame_get_probe_encapsulation (const struct frame *frame)
 uint16_t
 frame_get_control_payload_room (const struct frame *frame, int num_acks)
 {
+  ASSERT (num_acks <= RELIABLE_N_SEND_BUFFERS);
   ASSERT (IS_INITIALIZED(&frame->config));
   ASSERT (IS_INITIALIZED(&frame->link));
   

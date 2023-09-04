@@ -2512,7 +2512,8 @@ do_init_frame (struct context *c)
     /* Init configuration-dependent parameters of the packetization object */
     frame_init_config(c->c2.frame,
                       c->mode == CM_TOP,
-                      c->options.tls_auth_file ? c->c1.ks.key_type.hmac_length : 0,
+                      c->options.tls_auth_file ? c->c1.ks.key_type.hmac_length +
+                        sizeof(net_time_t) + sizeof(packet_id_type) : 0,
 #if defined(ENABLE_SOCKS)
                       socks_get_headroom(c->c2.link_socket->socks_proxy && c->c2.link_socket->info.proto == PROTO_UDPv4) +
 #endif
