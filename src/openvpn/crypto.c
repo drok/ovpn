@@ -141,7 +141,9 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
 	      ASSERT (0);
 	    }
 
-          ASSERT (buf_reverse_capacity(buf) == frame_get_data_ciphertext_headroom(frame) && "Leave only enough room for the opcode and HMAC");
+          int buf_reverse_capacity_val = buf_reverse_capacity(buf);
+          int frame_get_data_ciphertext_headroom_val = frame_get_data_headroom(frame) - sizeof(packet_id_type) - sizeof(net_time_t);
+          ASSERT (buf_reverse_capacity_val == frame_get_data_ciphertext_headroom_val && "Leave only enough room for the opcode and HMAC");
 	  /* initialize work buffer with DATA_ENCAPSULATION bytes of prepend capacity */
 	  ASSERT (buf_init (&work, frame_get_data_headroom (frame)));
 
@@ -314,8 +316,11 @@ openvpn_decrypt (struct buffer *buf, struct buffer work,
 	    CRYPT_ERROR ("cipher init failed");
 
 	  /* Buffer overflow check (should never happen) */
-	  if (!buf_safe (&work, buf->len + cipher_ctx_block_size(ctx->cipher)))
+	  if (!buf_safe (&work, buf->len))
 	    CRYPT_ERROR ("potential buffer overflow");
+
+	  if (work.capacity < buf->len)
+	    CRYPT_ERROR ("Miscalculated buffer size");
 
 	  /* Decrypt packet ID, payload */
 	  if (!cipher_ctx_update (ctx->cipher, BPTR (&work), &outlen, BPTR (buf), BLEN (buf)))
