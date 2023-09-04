@@ -1297,7 +1297,7 @@ reliable_mark_active_outgoing (struct send_reliable *rel, struct buffer *buf, in
           e->timeout = rel->initial_timeout;
           e->opcode = opcode;
 	  e->next_try = 0;
-      e->sent_time = timeref;
+	  e->sent_time = timeref;
 	  dmsg (D_REL_DEBUG, "ACK mark active outgoing ID " packet_id_format "%s",
            (packet_id_print_type)e->packet_id,
             e->active == REL_PMTUD_PROBE ? " (PMTU probe)" : "");
