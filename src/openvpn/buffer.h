@@ -541,8 +541,13 @@ buf_inc_len (struct buffer *buf, int inc)
  * Return NULL if no space.
  */
 
+#if ENABLE_DEBUG
+static inline uint8_t *
+buf_prepend_ (struct buffer *buf, int size)
+#else
 static inline uint8_t *
 buf_prepend (struct buffer *buf, int size)
+#endif
 {
   if (!buf_valid (buf) || size < 0 || size > buf->offset)
     return NULL;
@@ -550,6 +555,17 @@ buf_prepend (struct buffer *buf, int size)
   buf->len += size;
   return BPTR (buf);
 }
+
+#if ENABLE_DEBUG
+#define buf_prepend(buf, size) buf_prepend_debug (buf, size, __FILE__, __LINE__, #size)
+
+static inline uint8_t *
+buf_prepend_debug(struct buffer *buf, int size, char *file, int line, const char *name)
+{
+  dmsg(D_READ_WRITE, "buf_prepend %s:%d (%s) +%d", file, line, name, size);
+  return buf_prepend_(buf, size);
+}
+#endif
 
 static inline bool
 buf_advance (struct buffer *buf, int size)
@@ -607,15 +623,35 @@ buf_write (struct buffer *dest, const void *src, int size)
   return true;
 }
 
+#if ENABLE_DEBUG
+static inline bool
+buf_write_prepend_ (struct buffer *dest, const void *src, int size)
+#else
 static inline bool
 buf_write_prepend (struct buffer *dest, const void *src, int size)
+#endif
 {
+#if ENABLE_DEBUG
+  uint8_t *cp = buf_prepend_ (dest, size);
+#else
   uint8_t *cp = buf_prepend (dest, size);
+#endif
   if (!cp)
     return false;
   memcpy (cp, src, size);
   return true;
 }
+
+#if ENABLE_DEBUG
+#define buf_write_prepend(buf, src, size) buf_write_prepend_debug (buf, src, size, __FILE__, __LINE__, #size)
+
+static inline bool
+buf_write_prepend_debug(struct buffer *buf, const void *src, int size, char *file, int line, const char *name)
+{
+  dmsg(D_READ_WRITE, "buf_write_prepend %s:%d (%s) +%d", file, line, name, size);
+  return buf_write_prepend_(buf, src, size);
+}
+#endif
 
 static inline bool
 buf_write_u8 (struct buffer *dest, int data)
