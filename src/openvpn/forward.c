@@ -2015,8 +2015,9 @@ process_io (struct context *c)
                    {
                         /* Some permanent configuration error. Allow 3 minutes in between retries,
                          * maybe eventually the server will be fixed.
+                         * If the server signalled SSL_shutdown, restart quickly.
                          */
-                        c->persist.restart_sleep_seconds = 180;
+                        c->persist.restart_sleep_seconds = (r & TLSMP_ACTIVE) ? 2 : 180;
                    }
                   if (c->c2.tls_multi->shutdown)
                     {
