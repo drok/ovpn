@@ -1579,6 +1579,7 @@ process_outgoing_link (struct context *c)
     }
 
   buf_reset (&c->c2.to_link);
+#if defined(ENABLE_FRAGMENT)
   /* TODO: This sends all outgoing fragments one after another, without scheduling
    * io_wait.
    * The SO_SNDBUF default is big enough (64k), but it is much bigger than needed.
@@ -1591,6 +1592,7 @@ process_outgoing_link (struct context *c)
    * This would happen with or without this stream of fragments.
    */
   send_next_fragment (c);
+#endif
 
   /* FIXME: DELETE THIS*/
   if (c->c2.tls_multi->tls_not_sync)
