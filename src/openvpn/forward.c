@@ -1341,6 +1341,7 @@ process_incoming_tun (struct context *c)
 #endif
 
       encrypt_sign (c, true);
+      ASSERT(!c->c2.buf.offset && "Data buffer should have no unused headroom");
     }
   else
     {
