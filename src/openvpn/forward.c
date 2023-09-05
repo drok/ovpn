@@ -1501,10 +1501,13 @@ process_outgoing_link (struct context *c)
 #endif
 	  }
 
-          /* Check return status */
-          check_status (size,
-            c->c2.to_link.ip_pmtudisc == BUF_PMTUDISC_DONT ? "write" : "pmtu-probe",
-            c->c2.link_socket, NULL);
+          /* Check return status for non-PMTU probes */
+          if (c->c2.to_link.ip_pmtudisc == BUF_PMTUDISC_DONT) {
+                check_status (size,
+                        /* c->c2.to_link.ip_pmtudisc == BUF_PMTUDISC_DONT ? "write" : "pmtu-probe", */
+                        "write",
+                        c->c2.link_socket, NULL);
+          }
 
 	  if (size > 0)
 	    {
