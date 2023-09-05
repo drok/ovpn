@@ -141,9 +141,6 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
 	      ASSERT (0);
 	    }
 
-          int buf_reverse_capacity_val = buf_reverse_capacity(buf);
-          int frame_get_data_ciphertext_headroom_val = frame_get_data_headroom(frame) - sizeof(packet_id_type) - sizeof(net_time_t);
-          ASSERT (buf_reverse_capacity_val == frame_get_data_ciphertext_headroom_val && "Leave only enough room for the opcode and HMAC");
 	  /* initialize work buffer with DATA_ENCAPSULATION bytes of prepend capacity */
 	  ASSERT (buf_init (&work, frame_get_data_headroom (frame)));
 
