@@ -717,7 +717,7 @@ is_hard_reset (int op, int key_method)
  *                       been allocated before calling this function.
  */
 static void
-key_state_init (struct tls_session *session, struct key_state *ks)
+key_state_init (struct tls_session *session, struct key_state *ks, struct key_state *ks_lame)
 {
 
   CLEAR (*ks);
@@ -758,6 +758,13 @@ key_state_init (struct tls_session *session, struct key_state *ks)
   ks->ack_write_buf = alloc_buf (frame_get_control_encapsulation (&session->opt->frame, CONTROL_SEND_ACK_MAX));
   reliable_send_init (ks->send_reliable, frame_get_link_bufsize (&session->opt->frame),
 		 frame_get_control_headroom(&session->opt->frame, CONTROL_SEND_ACK_MAX));
+
+  /* If renegotiating, simply reuse the PMTUD state, otherwise start fresh*/
+  if (ks_lame)
+        ks->send_reliable->pmtud_state = ks_lame->send_reliable->pmtud_state;
+  else
+        plpmtud_init (&ks->send_reliable->pmtud_state, LINK_MTU_STARTUP);
+
   reliable_rec_init (ks->rec_reliable, LINK_RECV_BUFSIZE_STARTUP(&session->opt->frame));
 
   /* Tell peer what bugfixes I have implemented
@@ -913,7 +920,7 @@ tls_session_init (struct tls_multi *multi, struct tls_session *session)
   /* load most recent packet-id to replay protect on --tls-auth */
   packet_id_persist_load_obj (session->tls_auth.pid_persist, session->tls_auth.packet_id);
 
-  key_state_init (session, &session->key[KS_PRIMARY]);
+  key_state_init (session, &session->key[KS_PRIMARY], NULL);
 
  session->verification_result = SSL_VERIFICATION_NOT_DONE;
 
@@ -1822,7 +1829,7 @@ key_state_soft_reset (struct tls_session *session)
   key_state_free (ks_lame, false);
   *ks_lame = *ks;
 
-  key_state_init (session, ks);
+  key_state_init (session, ks, ks_lame);
   ks->session_id_remote = ks_lame->session_id_remote;
   ks->remote_addr = ks_lame->remote_addr;
 }

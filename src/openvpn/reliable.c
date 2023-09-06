@@ -296,7 +296,6 @@ reliable_send_init (struct send_reliable *rel, int buf_size, int offset)
       e->buf = alloc_buf (buf_size);
       ASSERT (buf_init (&e->buf, offset));
     }
-  plpmtud_init (&rel->pmtud_state, LINK_MTU_STARTUP);
 }
 
 void
