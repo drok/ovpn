@@ -577,7 +577,7 @@ x_check_status (int status,
   const int my_errno = openvpn_errno ();
   const char *extended_msg = NULL;
 
-  msg (x_cs_verbose_level, "%s %s returned %d",
+  dmsg (x_cs_verbose_level, "%s %s returned %d",
        sock ? proto2ascii (sock->info.proto, true) : "",
        description,
        status);
