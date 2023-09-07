@@ -126,7 +126,7 @@ connection_established_dowork (struct context *c)
 
   time_t pmtud_start_time;
 #if defined (UNRELIABLE_RELIABLE_V2)
-  WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+  WORKAROUND(&c->c2.tls_multi->bugfixes, UNRELIABLE_RELIABLE)
     {
       /* Start the first Path discovery right after connection.
        * It needs max_recv_size_local to be primed to something reasonable. The
@@ -171,7 +171,7 @@ do_negotiated (struct context *c)
     /* TODO: remove CONNECTION_ESTABLISHED (c) from if condition. */
     if (!c->c2.connection_established_flag && CONNECTION_ESTABLISHED (c))
       {
-        WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+        WORKAROUND(&c->c2.tls_multi->bugfixes, UNRELIABLE_RELIABLE)
           {
             struct plpmtud *pmtud_state = 
                 &c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state;
@@ -882,12 +882,11 @@ process_incoming_link (struct context *c)
 	   */
           is_control_msg = tls_pre_decrypt (c->c2.tls_multi, &c->c2.from,
                                             &c->c2.buf, 
-                                            &c->c2.bugfixes,
                                             &c->c2.crypto_options);
 	}
 
 #if defined (UNRELIABLE_RELIABLE_V2)
-      WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+      WORKAROUND(&c->c2.tls_multi->bugfixes, UNRELIABLE_RELIABLE)
         {
           c->c2.max_recv_size_local = max_int (c->c2.original_recv_size, c->c2.max_recv_size_local);
         }
@@ -1236,7 +1235,7 @@ reject_tun_packet (struct context *c)
             }
           else
 #endif
-          WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+          WORKAROUND(&c->c2.tls_multi->bugfixes, UNRELIABLE_RELIABLE)
             {
             /* packet is larger than PMTU, fragmentation is not enabled,
              * peer has a limited receive buffer.

@@ -2769,7 +2769,7 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
              /* TODO: remove CONNECTION_ESTABLISHED (c) from if condition. */
              if (!c->c2.connection_established_flag && CONNECTION_ESTABLISHED (c))
                 {
-                  WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+                  WORKAROUND(&c->c2.tls_multi->bugfixes, UNRELIABLE_RELIABLE)
                     {
                       struct plpmtud *pmtud_state = 
                           &c->c2.tls_multi->session[TM_ACTIVE].key[KS_PRIMARY].send_reliable->pmtud_state;

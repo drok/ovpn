@@ -35,6 +35,7 @@
 #include "packet_id.h"
 #include "crypto.h"
 #include "options.h"
+#include "quirks.h"
 #include "mtu.h"
 
 #include "ssl_backend.h"
@@ -538,6 +539,9 @@ struct tls_multi
                                 /**< Array of \c tls_session objects
                                  *   representing control channel
                                  *   sessions with the remote peer. */
+
+  /* Quirk/bug management, bitfields with definition in quirks.h */
+  struct quirks     bugfixes;
 };
 
 

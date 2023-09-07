@@ -305,11 +305,9 @@ void tls_schedule_poll (struct tls_multi *multi);
  * @li False if the packet is a data channel packet, or if an error
  *     occurred during processing of a control channel packet.
  */
-struct quirks;
 bool tls_pre_decrypt (struct tls_multi *multi,
 		      const struct link_socket_actual *from,
 		      struct buffer *buf,
-              struct quirks *bugfixes,
 		      struct crypto_options *opt);
 
 

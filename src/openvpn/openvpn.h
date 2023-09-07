@@ -50,7 +50,6 @@
 #include "manage.h"
 #include "netlink.h"
 #include "pf.h"
-#include "quirks.h"
 #include "mtu.h" /* for struct frame */
 
 /*
@@ -473,9 +472,6 @@ struct context_2
 #ifdef MANAGEMENT_DEF_AUTH
   struct man_def_auth_context mda_context;
 #endif
-  
-  /* Quirk/bug management, bitfields with definition in quirks.h */
-  struct quirks     bugfixes;
   
 };
 

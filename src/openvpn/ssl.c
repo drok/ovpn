@@ -1296,7 +1296,6 @@ read_peer_bugfixes_v2 (struct buffer *buf, struct quirks *bugfixes)
 static void
 do_new_link_startup(struct tls_multi *multi,
                     struct tls_session *session,
-                    struct quirks *bugfixes,
                     bool reset_is_acked)
 {
     struct key_state *ks = &session->key[KS_PRIMARY];
@@ -1304,7 +1303,7 @@ do_new_link_startup(struct tls_multi *multi,
     /* packet sequence starts from the same value as the bugfix
      * word
      */
-    ks->rec_reliable->packet_id = bugfixes->v2;
+    ks->rec_reliable->packet_id = multi->bugfixes.v2;
 
     if (!multi->opt.server && !reset_is_acked)
       {
@@ -1337,7 +1336,7 @@ do_new_link_startup(struct tls_multi *multi,
          reliable_renumber(ks->send_reliable, - (0 BUGFIXES_V2(DEFINE_BITMAP)));
       }
 
-    WORKAROUND(bugfixes, UNRELIABLE_RELIABLE)
+    WORKAROUND(&multi->bugfixes, UNRELIABLE_RELIABLE)
       {
         /* Do not start PMTU discovery now, but after TLS handshake, because
          * the max_recv_size_local needs to be primed first. This will be the
@@ -1820,7 +1819,7 @@ flush_payload_buffer (struct key_state *ks)
  * active key.
  */
 static void
-key_state_soft_reset (struct tls_session *session)
+key_state_soft_reset (struct tls_session *session, struct quirks *bugfixes)
 {
   struct key_state *ks = &session->key[KS_PRIMARY]; 	   /* primary key */
   struct key_state *ks_lame = &session->key[KS_LAME_DUCK]; /* retiring key */
@@ -1830,6 +1829,7 @@ key_state_soft_reset (struct tls_session *session)
   *ks_lame = *ks;
 
   key_state_init (session, ks, ks_lame);
+  ks->rec_reliable->packet_id = bugfixes->v2;
   ks->session_id_remote = ks_lame->session_id_remote;
   ks->remote_addr = ks_lame->remote_addr;
 }
@@ -2410,7 +2410,7 @@ tls_process (struct tls_multi *multi,
 	   (int)(ks->established + session->opt->renegotiate_seconds - now),
 	   ks->n_bytes, session->opt->renegotiate_bytes,
 	   ks->n_packets, session->opt->renegotiate_packets);
-      key_state_soft_reset (session);
+      key_state_soft_reset (session, &multi->bugfixes);
     }
 
   /* Kill lame duck key transition_window seconds after primary key negotiation */
@@ -3086,7 +3086,6 @@ bool
 tls_pre_decrypt (struct tls_multi *multi,
 		 const struct link_socket_actual *from,
 		 struct buffer *buf,
-                 struct quirks *bugfixes,
 		 struct crypto_options *opt)
 {
   struct gc_arena gc = gc_new ();
@@ -3400,7 +3399,7 @@ tls_pre_decrypt (struct tls_multi *multi,
 		  if (!read_control_auth (buf, &session->tls_auth, from))
 		    goto error;
 
-		  key_state_soft_reset (session);
+		  key_state_soft_reset (session, &multi->bugfixes);
 
 		  dmsg (D_TLS_DEBUG,
 		       "TLS: received P_CONTROL_SOFT_RESET_V1 s=%d sid=%s",
@@ -3473,7 +3472,7 @@ tls_pre_decrypt (struct tls_multi *multi,
                  */
                 if (i == TM_ACTIVE)
                   {
-                    read_peer_bugfixes_v2 (buf, bugfixes);
+                    read_peer_bugfixes_v2 (buf, &multi->bugfixes);
                   }
 	      }
 	    else if (!link_socket_actual_match (&ks->remote_addr, from))
@@ -3512,7 +3511,7 @@ tls_pre_decrypt (struct tls_multi *multi,
               reliable_send_purge (ks->send_reliable, &send_ack, &multi->opt.frame);
               if (new_link)
                 {
-                  do_new_link_startup(multi, session, bugfixes, !!send_ack.len);
+                  do_new_link_startup(multi, session, !!send_ack.len);
                 }
 
 	    }

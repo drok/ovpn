@@ -217,7 +217,7 @@ check_pmtud (struct context *c)
 
       if (!plpmtud_is_active(pmtud_state))
         {
-          WORKAROUND(&c->c2.bugfixes, UNRELIABLE_RELIABLE)
+          WORKAROUND(&c->c2.tls_multi->bugfixes, UNRELIABLE_RELIABLE)
             {
               plpmtud_set_max_probe (pmtud_state,
                  c->c2.max_recv_size_local + frame_get_link_encapsulation(c->c2.frame));
