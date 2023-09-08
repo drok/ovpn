@@ -162,8 +162,8 @@ crypto_init_lib_engine (const char *engine_name)
 #if HAVE_OPENSSL_ENGINE
   if (!engine_initialized)
     {
-      ASSERT (engine_name);
-      ASSERT (!engine_persist);
+      assert (engine_name);
+      assert (!engine_persist);
       engine_persist = setup_engine (engine_name);
       engine_initialized = true;
     }
@@ -537,7 +537,7 @@ cipher_kt_get (const char *ciphername)
 {
   const EVP_CIPHER *cipher = NULL;
 
-  ASSERT (ciphername);
+  assert (ciphername);
 
   cipher = EVP_get_cipherbyname (ciphername);
 
@@ -610,7 +610,7 @@ cleanup:
 int
 cipher_kt_mode (const EVP_CIPHER *cipher_kt)
 {
-  ASSERT(NULL != cipher_kt);
+  assert(NULL != cipher_kt);
   return EVP_CIPHER_mode (cipher_kt);
 }
 
@@ -648,7 +648,7 @@ void
 cipher_ctx_init (EVP_CIPHER_CTX *ctx, uint8_t *key, int key_len,
     const EVP_CIPHER *kt, int enc)
 {
-  ASSERT(NULL != kt && NULL != ctx);
+  assert(NULL != kt && NULL != ctx);
 
   CLEAR (*ctx);
 
@@ -741,7 +741,7 @@ const EVP_MD *
 md_kt_get (const char *digest)
 {
   const EVP_MD *md = NULL;
-  ASSERT (digest);
+  assert (digest);
   md = EVP_get_digestbyname (digest);
   if (!md)
     crypto_msg (M_FATAL, "Message hash algorithm '%s' not found", digest);
@@ -787,7 +787,7 @@ md_full (const EVP_MD *kt, const uint8_t *src, int src_len, uint8_t *dst)
 void
 md_ctx_init (EVP_MD_CTX *ctx, const EVP_MD *kt)
 {
-  ASSERT(NULL != ctx && NULL != kt);
+  assert(NULL != ctx && NULL != kt);
 
   CLEAR (*ctx);
 
@@ -833,7 +833,7 @@ void
 hmac_ctx_init (HMAC_CTX *ctx, const uint8_t *key, int key_len,
     const EVP_MD *kt)
 {
-  ASSERT(NULL != kt && NULL != ctx);
+  assert(NULL != kt && NULL != ctx);
 
   CLEAR(*ctx);
 
@@ -841,7 +841,7 @@ hmac_ctx_init (HMAC_CTX *ctx, const uint8_t *key, int key_len,
   HMAC_Init_ex (ctx, key, key_len, kt, NULL);
 
   /* make sure we used a big enough key */
-  ASSERT (HMAC_size (ctx) <= key_len);
+  assert (HMAC_size (ctx) <= key_len);
 }
 
 void

@@ -167,7 +167,7 @@ void static
 do_negotiated (struct context *c)
 {
     /* Call back for connection established */
-    ASSERT(CONNECTION_ESTABLISHED (c));
+    assert(CONNECTION_ESTABLISHED (c));
     /* TODO: remove CONNECTION_ESTABLISHED (c) from if condition. */
     if (!c->c2.connection_established_flag && CONNECTION_ESTABLISHED (c))
       {
@@ -200,7 +200,7 @@ check_tls_dowork (struct context *c)
    * has occurred, the result can only be KILL or ACTIVE (retry a reliable send)
    * or TLSMP_INACTIVE if a Transition window expires and the old key is removed
    */
-  ASSERT(tmp_status == TLSMP_ACTIVE || tmp_status == TLSMP_KILL 
+  assert(tmp_status == TLSMP_ACTIVE || tmp_status == TLSMP_KILL
           || tmp_status == TLSMP_INACTIVE || (tmp_status == (TLSMP_ACTIVE | TLS_NEGOTIATED)));
       if (unlikely(tmp_status == TLSMP_KILL))
 	{
@@ -376,7 +376,7 @@ void
 check_server_poll_timeout_dowork (struct context *c)
 {
   event_timeout_reset (&c->c2.server_poll_interval);
-  ASSERT(c->c2.tls_multi);
+  assert(c->c2.tls_multi);
   if (!tls_initial_packet_received (c->c2.tls_multi))
     {
       msg (M_INFO, "Server poll timeout, restarting");
@@ -439,7 +439,7 @@ send_next_fragment (struct context *c)
       fragment_outgoing_defined (c->c2.fragment))
     {
         ASSERT(fragment_ready_to_send (c->c2.fragment, &c->c2.buf, c->c2.frame));
-        ASSERT(!c->c2.to_link.len);
+        assert(!c->c2.to_link.len);
 
         /* encrypt a fragment for output to TCP/UDP port */
         encrypt_sign (c, false);
@@ -567,7 +567,7 @@ encrypt_sign (struct context *c, bool comp_frag)
   if (c->c2.tls_multi)
     {
       tls_post_encrypt (c->c2.tls_multi, &c->c2.buf);
-      ASSERT ((BLEN (&c->c2.buf) == 0 || buf_reverse_capacity (&c->c2.buf) == 0) &&
+      assert ((BLEN (&c->c2.buf) == 0 || buf_reverse_capacity (&c->c2.buf) == 0) &&
               "No excess buffer headroom was allocated for TUN->LINK data");
     }
 #endif
@@ -1028,9 +1028,10 @@ read_incoming_tun (struct context *c)
   read_tun_buffered (c->c1.tuntap, &c->c2.buf, BCAP (&c->c2.buf));
 #else
   bool success = buf_init (&c->c2.buf, frame_get_data_comp_headroom (c->c2.frame));
-  ASSERT (success && "tun receive buffer initialization succeeded");
+  assert (success && "tun receive buffer initialization succeeded");
+  unused(success);
 
-  ASSERT ( ( 
+  assert ( ( 
              BCAP (&c->c2.buf) == TUN_MSDU_GUARD + calculate_tun_mtu_tweaks(
                         c->c1.tuntap->ipv6,
                         (c->options.ce.tun_mtu_defined ?
@@ -1340,7 +1341,7 @@ process_incoming_tun (struct context *c)
 #endif
 
       encrypt_sign (c, true);
-      ASSERT(!c->c2.buf.offset && "Data buffer should have no unused headroom");
+      assert(!c->c2.buf.offset && "Data buffer should have no unused headroom");
     }
   else
     {
@@ -1436,7 +1437,7 @@ process_outgoing_link (struct context *c)
        * packet to remote over the TCP/UDP port.
        */
       ssize_t size = 0;
-      ASSERT (link_socket_actual_defined (c->c2.to_link_addr));
+      assert (link_socket_actual_defined (c->c2.to_link_addr));
 
 #ifdef ENABLE_DEBUG
       /* In gremlin-test mode, we may choose to drop this packet */
@@ -1637,7 +1638,7 @@ process_outgoing_tun (struct context *c)
    * device.
    */
 #if defined(ASSERT_ON_WORKAROUNDS)
-  ASSERT(c->c2.to_tun.len > 0);
+  assert(c->c2.to_tun.len > 0);
 #else
   if (c->c2.to_tun.len <= 0)
     return ret;
@@ -1952,7 +1953,7 @@ process_io (struct context *c)
 #ifdef ENABLE_MANAGEMENT
   if (status & (MANAGEMENT_READ|MANAGEMENT_WRITE))
     {
-      ASSERT (management);
+      assert (management);
       management_io (management);
     }
 #endif
@@ -2063,7 +2064,7 @@ process_io (struct context *c)
     }
   else if (status & (NETLINK_READ|NETLINK_WRITE))
     {
-      ASSERT (netlink);
+      assert (netlink);
       netlink_io (netlink);
     }
 }

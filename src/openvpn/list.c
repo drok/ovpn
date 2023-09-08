@@ -95,6 +95,7 @@ hash_lookup_fast (struct hash *hash,
 
   while (he)
     {
+      assert(hv == he->hash_value && "hash_value can be removed");
       if (hv == he->hash_value && (*hash->compare_function)(key, he->key))
 	{
 	  /* move to head of list */

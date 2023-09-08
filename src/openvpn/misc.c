@@ -459,7 +459,7 @@ construct_name_value (const char *name, const char *value, struct gc_arena *gc)
 {
   struct buffer out;
 
-  ASSERT (name);
+  assert (name);
   if (!value)
     value = "";
   out = alloc_buf_gc (strlen (name) + strlen (value) + 2, gc);
@@ -472,8 +472,8 @@ deconstruct_name_value (const char *str, const char **name, const char **value, 
 {
   char *cp;
 
-  ASSERT (str);
-  ASSERT (name && value);
+  assert (str);
+  assert (name && value);
 
   *name = cp = string_alloc (str, gc);
   *value = NULL;
@@ -494,8 +494,8 @@ static bool
 env_string_equal (const char *s1, const char *s2)
 {
   int c1, c2;
-  ASSERT (s1);
-  ASSERT (s2);
+  assert (s1);
+  assert (s2);
 
   while (true)
     {
@@ -518,8 +518,8 @@ remove_env_item (const char *str, const bool do_free, struct env_item **list)
 {
   struct env_item *current, *prev;
 
-  ASSERT (str);
-  ASSERT (list);
+  assert (str);
+  assert (list);
 
   for (current = *list, prev = NULL; current != NULL; current = current->next)
     {
@@ -547,8 +547,8 @@ add_env_item (char *str, const bool do_alloc, struct env_item **list, struct gc_
 {
   struct env_item *item;
 
-  ASSERT (str);
-  ASSERT (list);
+  assert (str);
+  assert (list);
 
   ALLOC_OBJ_GC (item, struct env_item, gc);
   item->string = do_alloc ? string_alloc (str, gc): str;
@@ -602,8 +602,8 @@ bool
 env_set_del (struct env_set *es, const char *str)
 {
   bool ret;
-  ASSERT (es);
-  ASSERT (str);
+  assert (es);
+  assert (str);
   ret = env_set_del_nolock (es, str);
   return ret;
 }
@@ -611,8 +611,8 @@ env_set_del (struct env_set *es, const char *str)
 void
 env_set_add (struct env_set *es, const char *str)
 {
-  ASSERT (es);
-  ASSERT (str);
+  assert (es);
+  assert (str);
   env_set_add_nolock (es, str);
 }
 
@@ -645,7 +645,7 @@ env_set_inherit (struct env_set *es, const struct env_set *src)
 {
   const struct env_item *e;
 
-  ASSERT (es);
+  assert (es);
 
   if (src)
     {
@@ -761,7 +761,7 @@ setenv_str_safe (struct env_set *es, const char *name, const char *value)
 void
 setenv_del (struct env_set *es, const char *name)
 {
-  ASSERT (name);
+  assert (name);
   setenv_str (es, name, NULL);
 }
 
@@ -787,7 +787,7 @@ setenv_str_ex (struct env_set *es,
   if (value)
     val_tmp = string_mod_const (value, value_include, value_exclude, value_replace, &gc);
 
-  ASSERT (es);
+  assert (es);
 
   if (val_tmp)
     {
@@ -1433,7 +1433,7 @@ make_env_array (const struct env_set *es,
 	{
 	  if (!check_allowed || env_allowed (e->string))
 	    {
-	      ASSERT (i < n);
+	      assert (i < n);
 	      ret[i++] = e->string;
 	    }
 	}
@@ -1463,7 +1463,7 @@ make_arg_array (const char *first, const char *parms, struct gc_arena *gc)
   if (parms)
     {
       n = parse_line (parms, &ret[base], max_parms - base - 1, "make_arg_array", 0, M_WARN, gc);
-      ASSERT (n >= 0 && n + base + 1 <= max_parms);
+      assert (n >= 0 && n + base + 1 <= max_parms);
     }
   ret[base + n] = NULL;
 
@@ -1490,11 +1490,11 @@ make_inline_array (const char *str, struct gc_arena *gc)
   while (buf_parse (&buf, '\n', line, sizeof (line)))
     {
       chomp (line);
-      ASSERT (i < len);
+      assert (i < len);
       ret[i] = string_alloc (skip_leading_whitespace (line), gc);
       ++i;
     }  
-  ASSERT (i <= len);
+  assert (i <= len);
   ret[i] = NULL;
   return (const char **)ret;
 }
@@ -1559,7 +1559,7 @@ adjust_power_of_2 (size_t u)
   while (ret < u)
     {
       ret <<= 1;
-      ASSERT (ret > 0);
+      assert (ret > 0);
     }
 
   return ret;
@@ -1620,7 +1620,7 @@ static void
 argv_grow (struct argv *a, const size_t add)
 {
   const size_t newargc = a->argc + add + 1;
-  ASSERT (newargc > a->argc);
+  assert (newargc > a->argc);
   argv_extend (a, adjust_power_of_2 (newargc));
 }
 
@@ -1769,7 +1769,7 @@ argv_term (const char **f)
   if (term)
     {
       char *ret;
-      ASSERT (termlen > 0);
+      assert (termlen > 0);
       ret = malloc (termlen + 1);
       check_malloc_return (ret);
       memcpy (ret, term, termlen);

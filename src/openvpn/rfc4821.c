@@ -45,7 +45,7 @@ plpmtud_init (struct plpmtud *state, uint16_t start_mtu)
 {
   dmsg(D_MTU_DEBUG, "PMTUD: Init MTU Discovery, start at %"PRIu16, start_mtu);
 
-  ASSERT (!IS_INITIALIZED(state));
+  assert (!IS_INITIALIZED(state));
 #if !defined(NDEBUG)
   state->is_init = true;
 #endif
@@ -78,8 +78,8 @@ plpmtud_set_max_probe (struct plpmtud *state, uint16_t max_probe)
 void
 plpmtud_start (struct plpmtud *state)
 {
-  ASSERT (IS_INITIALIZED(state));
-  ASSERT (state->active == PMTUD_DONE &&
+  assert (IS_INITIALIZED(state));
+  assert (state->active == PMTUD_DONE &&
        "Discovery cannot be restarted while in progress");
 
   dmsg(D_MTU_DEBUG, "PMTUD: Start PMTU Discovery from PMTU=%"PRIu16" max_probe=%"PRIu16,
@@ -97,10 +97,10 @@ uint16_t
 plpmtud_ack (struct plpmtud *state,
              uint16_t size)
 {
-  ASSERT (state != NULL);
-  ASSERT (IS_INITIALIZED(state));
-  ASSERT (state->active == PMTUD_INFLIGHT_HARD || state->active == PMTUD_INFLIGHT_SOFT);
-  ASSERT (size == state->cursor);
+  assert (state != NULL);
+  assert (IS_INITIALIZED(state));
+  assert (state->active == PMTUD_INFLIGHT_HARD || state->active == PMTUD_INFLIGHT_SOFT);
+  assert (size == state->cursor);
 
   /* 1st probe = big packet to discover interface MTU */
   if (size > state->upper_bound)
@@ -148,10 +148,10 @@ plpmtud_lostprobe (struct plpmtud *state,
                    uint16_t size,
                    bool mtu_cache_rejected)
 {
-  ASSERT (state != NULL);
-  ASSERT (IS_INITIALIZED(state));
-  ASSERT (size == state->cursor);
-  ASSERT (state->active == PMTUD_INFLIGHT_HARD || state->active == PMTUD_INFLIGHT_SOFT);
+  assert (state != NULL);
+  assert (IS_INITIALIZED(state));
+  assert (size == state->cursor);
+  assert (state->active == PMTUD_INFLIGHT_HARD || state->active == PMTUD_INFLIGHT_SOFT);
 
   /* 1st probe = big packet to discover interface MTU */
   if (size > state->upper_bound)
@@ -213,7 +213,7 @@ plpmtud_lostprobe (struct plpmtud *state,
 void
 plpmtud_hint (struct plpmtud *state,  uint16_t mtu)
 {
-  ASSERT (IS_INITIALIZED(state));
+  assert (IS_INITIALIZED(state));
 #if defined(TEST_HARNESS)
   /* In the harness, hints should not come while not probing.
    * In deployment, hints can come any time (eg, the two hosts communicate
@@ -268,7 +268,7 @@ plpmtud_hint (struct plpmtud *state,  uint16_t mtu)
 uint16_t
 plpmtud_get_pmtu (const struct plpmtud *state)
 {
-  ASSERT(IS_INITIALIZED(state));
+  assert(IS_INITIALIZED(state));
   dmsg(D_MTU_DEBUG, "PMTUD: Reported Path MTU=%"PRIu16, state->pmtu);
   return state->pmtu;
 }
@@ -281,9 +281,9 @@ plpmtud_send_opportunity (struct plpmtud *state,
                           struct buffer *buf,
                           uint16_t overhead)
 {
-  ASSERT (IS_INITIALIZED(state));
-  ASSERT (overhead < state->cursor);
-  ASSERT ((state->active != PMTUD_RESTING_SOFT && state->active != PMTUD_RESTING_HARD) ||
+  assert (IS_INITIALIZED(state));
+  assert (overhead < state->cursor);
+  assert ((state->active != PMTUD_RESTING_SOFT && state->active != PMTUD_RESTING_HARD) ||
            state->cursor <= state->max_probe);
 
   if (state->active == PMTUD_RESTING_HARD || state->active == PMTUD_RESTING_SOFT)

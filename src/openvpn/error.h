@@ -29,6 +29,7 @@
 
 #include <errno.h>
 #include <stdbool.h>
+#include <assert.h>
 
 /* #define ABORT_ON_ERROR */
 
@@ -219,8 +220,10 @@ FILE *msg_fp(const unsigned int flags);
 
 #if !defined(NDEBUG)
 #define IS_INITIALIZED(x) ((x)->is_init)
+#define unused(x)
 #else
-#define IS_INITIALIZED(x) (1)
+#define IS_INITIALIZED(x)
+#define unused(x) (void)(x)
 #endif
 
 void assert_failed (const char *filename, int line, const char *condition)

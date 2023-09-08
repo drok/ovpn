@@ -327,7 +327,7 @@ mroute_addr_mask_host_bits (struct mroute_addr *ma)
 	      bits_to_clear = 0;
 	    }
         }
-      ASSERT( bits_to_clear == 0 );
+      assert( bits_to_clear == 0 );
     }
   else
       ASSERT(0);
@@ -465,7 +465,7 @@ mroute_helper_add (struct mroute_helper *mh, const uint8_t netbits)
 {
   if (netbits >= 0)
     {
-      ASSERT (netbits < MR_HELPER_NET_LEN);
+      assert (netbits < MR_HELPER_NET_LEN);
       ++mh->cache_generation;
       ++mh->net_len_refcount[netbits];
       if (mh->net_len_refcount[netbits] == 1)
@@ -478,10 +478,10 @@ mroute_helper_del (struct mroute_helper *mh, const uint8_t netbits)
 {
   if (netbits >= 0)
     {
-      ASSERT (netbits < MR_HELPER_NET_LEN);
+      assert (netbits < MR_HELPER_NET_LEN);
       ++mh->cache_generation;
       --mh->net_len_refcount[netbits];
-      ASSERT (mh->net_len_refcount[netbits] >= 0);
+      assert (mh->net_len_refcount[netbits] >= 0);
       if (!mh->net_len_refcount[netbits])
 	mroute_helper_regenerate (mh);
     }

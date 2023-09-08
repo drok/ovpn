@@ -56,9 +56,9 @@ get_console_input_win32 (const char *prompt, const bool echo, char *input, const
   HANDLE err = INVALID_HANDLE_VALUE;
   DWORD len = 0;
 
-  ASSERT (prompt);
-  ASSERT (input);
-  ASSERT (capacity > 0);
+  assert (prompt);
+  assert (input);
+  assert (capacity > 0);
 
   input[0] = '\0';
 
@@ -196,9 +196,9 @@ bool
 get_console_input (const char *prompt, const bool echo, char *input, const int capacity)
 {
   bool ret = false;
-  ASSERT (prompt);
-  ASSERT (input);
-  ASSERT (capacity > 0);
+  assert (prompt);
+  assert (input);
+  assert (capacity > 0);
   input[0] = '\0';
 
 #ifdef ENABLE_SYSTEMD

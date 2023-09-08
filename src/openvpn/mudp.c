@@ -108,7 +108,7 @@ multi_get_create_instance_udp (struct multi_context *m)
     }
 
   gc_free (&gc);
-  ASSERT (!(mi && mi->halt));
+  assert (!(mi && mi->halt));
   return mi;
 }
 
@@ -144,13 +144,13 @@ multi_process_io_udp (struct multi_context *m)
 #ifdef ENABLE_MANAGEMENT
   if (status & (MANAGEMENT_READ|MANAGEMENT_WRITE))
     {
-      ASSERT (management);
+      assert (management);
       management_io (management);
     }
 #endif
   if (status & (NETLINK_READ|NETLINK_WRITE))
     {
-      ASSERT (netlink);
+      assert (netlink);
       multi_netlink_io (m, netlink);
     }
 
@@ -270,7 +270,7 @@ tunnel_server_udp_single_threaded (struct context *top)
       
       perf_pop ();
     }
-  ASSERT(multi.top.shutdown);
+  assert(multi.top.shutdown);
   multi.top.shutdown = false;
 
   /* shut down management interface */

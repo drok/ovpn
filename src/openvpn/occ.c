@@ -147,9 +147,9 @@ check_send_occ_msg_dowork (struct context *c)
 
   c->c2.buf = c->c2.link_socket->buffers.data.aux_buf;
   bool success = buf_init (&c->c2.buf, frame_get_data_comp_headroom (c->c2.frame));
-  ASSERT (success && "Initialized OCC buffer successfully");
+  assert (success && "Initialized OCC buffer successfully");
 
-  ASSERT (buf_safe (&c->c2.buf, frame_get_data_comp_payload_room (c->c2.frame)));
+  assert (buf_safe (&c->c2.buf, frame_get_data_comp_payload_room (c->c2.frame)));
   ASSERT (buf_write (&c->c2.buf, occ_magic, OCC_STRING_SIZE));
 
   /* Check that there is enough capacity for at least OCC_MTU_REPLY */
@@ -157,7 +157,7 @@ check_send_occ_msg_dowork (struct context *c)
   if (success && BCAP (&c->c2.buf) >= sizeof (occ_magic) + 1 + sizeof (uint16_t) * 2)
     {
       success = buf_write (&c->c2.buf, occ_magic, sizeof (occ_magic));
-      ASSERT (success && "Wrote OCC magic successfully");
+      assert (success && "Wrote OCC magic successfully");
 
       switch (c->c2.occ_op)
         {
@@ -213,7 +213,7 @@ check_send_occ_msg_dowork (struct context *c)
               if (payload_room < 0)
                 break;
 
-              ASSERT (payload_room == BCAP(&c->c2.buf));
+              assert (payload_room == BCAP(&c->c2.buf));
 
               need_to_add = min_int (payload_requested,
                                      frame_get_data_comp_payload_room (c->c2.frame));

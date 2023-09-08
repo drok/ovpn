@@ -39,6 +39,7 @@
 #include "occ.h"
 #include "manage.h"
 #include "openvpn.h"
+#include "forward.h"
 
 #include "memdbg.h"
 

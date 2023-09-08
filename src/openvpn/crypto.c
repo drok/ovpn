@@ -105,7 +105,7 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
 	  const cipher_kt_t *cipher_kt = cipher_ctx_get_cipher_kt (ctx->cipher);
 	  int outlen;
 
-          ASSERT (buf_safe (&work, buf->len + frame_get_data_padding(frame, buf->len)) &&
+          assert (buf_safe (&work, buf->len + frame_get_data_padding(frame, buf->len)) &&
                   "Work buffer has enough room for plaintext, IV and ciphertext padding");
 
 	  if (cipher_kt_mode_cbc(cipher_kt))
@@ -126,8 +126,8 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
 	    {
 	      struct buffer b;
 
-	      ASSERT (opt->flags & CO_USE_IV);    /* IV and packet-ID required */
-	      ASSERT (opt->packet_id); /*  for this mode. */
+	      assert (opt->flags & CO_USE_IV);    /* IV and packet-ID required */
+	      assert (opt->packet_id); /*  for this mode. */
 
 	      buf_set_write (&b, iv_buf, iv_size);
 	      if (!packet_id_write (&opt->packet_id->send, &b, true, false))
@@ -188,7 +188,7 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
 	  if (opt->flags & CO_USE_IV)
 	    {
 	      uint8_t *output = buf_prepend (&work, iv_size);
-	      ASSERT (output);
+	      assert (output);
 	      memcpy (output, iv_buf, iv_size);
 	    }
 
@@ -214,7 +214,7 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
 	  hmac_ctx_reset (ctx->hmac);
 	  hmac_ctx_update (ctx->hmac, BPTR(&work), BLEN(&work));
 	  output = buf_prepend (&work, hmac_ctx_size(ctx->hmac));
-	  ASSERT (output && "HMAC should have been prepended successfully");
+	  assert (output && "HMAC should have been prepended successfully");
 	  hmac_ctx_final (ctx->hmac, output);
 	}
 
@@ -290,7 +290,7 @@ openvpn_decrypt (struct buffer *buf, struct buffer work,
 
 	  /* initialize work buffer with FRAME_HEADROOM bytes of prepend capacity */
           bool success = buf_init (&work, 0);
-	  ASSERT (success && "Decryption work buffer initialized successfully");
+	  assert (success && "Decryption work buffer initialized successfully");
 
 	  /* use IV if user requested it */
 	  if (opt->flags & CO_USE_IV)
@@ -347,8 +347,8 @@ openvpn_decrypt (struct buffer *buf, struct buffer work,
 	      {
 		struct buffer b;
 
-		ASSERT (opt->flags & CO_USE_IV);    /* IV and packet-ID required */
-		ASSERT (opt->packet_id); /*  for this mode. */
+		assert (opt->flags & CO_USE_IV);    /* IV and packet-ID required */
+		assert (opt->packet_id); /*  for this mode. */
 
 		buf_set_read (&b, iv_buf, iv_size);
 		if (!packet_id_read (&pin, &b, true))
@@ -669,7 +669,7 @@ fixup_key (struct key *key, const struct key_type *kt)
 void
 check_replay_iv_consistency (const struct key_type *kt, bool packet_id, bool use_iv)
 {
-  ASSERT(kt);
+  assert(kt);
 
   if (cipher_kt_mode_ofb_cfb(kt->cipher) && !(packet_id && use_iv))
     msg (M_FATAL, "--no-replay or --no-iv cannot be used with a CFB or OFB mode cipher");
@@ -721,7 +721,7 @@ key2_print (const struct key2* k,
 	    const char* prefix1)
 {
   struct gc_arena gc = gc_new ();
-  ASSERT (k->n == 2);
+  assert (k->n == 2);
   dmsg (D_SHOW_KEY_SOURCE, "%s (cipher): %s",
        prefix0,
        format_hex (k->keys[0].cipher, kt->cipher_length, 0, &gc));
@@ -755,7 +755,7 @@ test_crypto (const struct crypto_options *co, struct frame* frame)
 
   /* init work */
   int rc = buf_init (&work, frame_get_data_headroom (frame));
-  ASSERT (rc);
+  assert (rc);
   (void)rc;
 
   msg (M_INFO, "Entering " PACKAGE_NAME " crypto self-test mode.");
@@ -768,7 +768,7 @@ test_crypto (const struct crypto_options *co, struct frame* frame)
        * Load src with random data.
        */
       ASSERT (buf_init (&src, 0));
-      ASSERT (i <= src.capacity);
+      assert (i <= src.capacity);
       src.len = i;
       ASSERT (rand_bytes (BPTR (&src), BLEN (&src)));
 
@@ -883,7 +883,7 @@ get_tls_handshake_key (const struct key_type *key_type,
 					      kt.digest,
 					      key2.keys[0].hmac,
 					      MAX_HMAC_KEY_LENGTH);
-	    ASSERT (hash_size == kt.hmac_length);
+	    assert (hash_size == kt.hmac_length);
 
 	    /* suceeded */
 	    key2.n = 1;
@@ -1042,7 +1042,7 @@ read_key_file (struct key2 *key2, const char *file, const unsigned int flags)
 	    {
 	      if (isxdigit(c))
 		{
-		  ASSERT (hb_index >= 0 && hb_index < 2);
+		  assert (hb_index >= 0 && hb_index < 2);
 		  hex_byte[hb_index++] = c;
 		  if (hb_index == 2)
 		    {
@@ -1074,7 +1074,7 @@ read_key_file (struct key2 *key2, const char *file, const unsigned int flags)
    */
   key2->n = count / onekeylen;
 
-  ASSERT (key2->n >= 0 && key2->n <= (int) SIZE (key2->keys));
+  assert (key2->n >= 0 && key2->n <= (int) SIZE (key2->keys));
 
   if (flags & RKF_MUST_SUCCEED)
     {
@@ -1126,7 +1126,7 @@ read_passphrase_hash (const char *passphrase_file,
   unsigned int outlen = 0;
   md_ctx_t md;
 
-  ASSERT (len >= md_kt_size(digest));
+  assert (len >= md_kt_size(digest));
   memset (output, 0, len);
 
   md_ctx_init(&md, digest);
@@ -1335,7 +1335,7 @@ bool
 write_key (const struct key *key, const struct key_type *kt,
 	   struct buffer *buf)
 {
-  ASSERT (kt->cipher_length <= MAX_CIPHER_KEY_LENGTH
+  assert (kt->cipher_length <= MAX_CIPHER_KEY_LENGTH
 	  && kt->hmac_length <= MAX_HMAC_KEY_LENGTH);
 
   if (!buf_write (buf, &kt->cipher_length, 1))
@@ -1426,7 +1426,7 @@ prng_init (const char *md_name, const int nonce_secret_len_parm)
   nonce_md = md_name ? md_kt_get (md_name) : NULL;
   if (nonce_md)
     {
-      ASSERT (nonce_secret_len_parm >= NONCE_SECRET_LEN_MIN && nonce_secret_len_parm <= NONCE_SECRET_LEN_MAX);
+      assert (nonce_secret_len_parm >= NONCE_SECRET_LEN_MIN && nonce_secret_len_parm <= NONCE_SECRET_LEN_MAX);
       nonce_secret_len = nonce_secret_len_parm;
       {
 	const int size = md_kt_size(nonce_md) + nonce_secret_len;

@@ -92,7 +92,7 @@ mbuf_free_buf (struct mbuf_buffer *mb)
 void
 mbuf_add_item (struct mbuf_set *ms, const struct mbuf_item *item)
 {
-  ASSERT (ms);
+  assert (ms);
   if (ms->len == ms->capacity)
     {
       struct mbuf_item rm;
@@ -101,7 +101,7 @@ mbuf_add_item (struct mbuf_set *ms, const struct mbuf_item *item)
       msg (D_MULTI_DROPPED, "MBUF: mbuf packet dropped");
     }
 
-  ASSERT (ms->len < ms->capacity);
+  assert (ms->len < ms->capacity);
 
   ms->array[MBUF_INDEX(ms->head, ms->len, ms->capacity)] = *item;
   if (++ms->len > ms->max_queued)

@@ -145,7 +145,7 @@ multi_create_instance_tcp (struct multi_context *m)
 #endif
 
   gc_free (&gc);
-  ASSERT (!(mi && mi->halt));
+  assert (!(mi && mi->halt));
   return mi;
 }
 
@@ -155,10 +155,10 @@ multi_tcp_instance_specific_init (struct multi_context *m, struct multi_instance
   /* buffer for queued TCP socket output packets */
   mi->tcp_link_out_deferred = mbuf_init (m->top.options.n_bcast_buf);
 
-  ASSERT (mi->context.c2.link_socket);
-  ASSERT (mi->context.c2.link_socket->info.lsa);
-  ASSERT (mi->context.c2.link_socket->mode == LS_MODE_TCP_ACCEPT_FROM);
-  ASSERT (mi->context.c2.link_socket->info.lsa->actual.dest.addr.sa.sa_family == AF_INET
+  assert (mi->context.c2.link_socket);
+  assert (mi->context.c2.link_socket->info.lsa);
+  assert (mi->context.c2.link_socket->mode == LS_MODE_TCP_ACCEPT_FROM);
+  assert (mi->context.c2.link_socket->info.lsa->actual.dest.addr.sa.sa_family == AF_INET
 	  || mi->context.c2.link_socket->info.lsa->actual.dest.addr.sa.sa_family == AF_INET6
 	  );
   if (!mroute_extract_openvpn_sockaddr (&mi->real, &mi->context.c2.link_socket->info.lsa->actual.dest, true))
@@ -181,8 +181,8 @@ multi_tcp_init (int maxevents, int *maxclients)
   struct multi_tcp *mtcp;
   const int extra_events = BASE_N_EVENTS;
 
-  ASSERT (maxevents >= 1);
-  ASSERT (maxclients);
+  assert (maxevents >= 1);
+  assert (maxclients);
 
   ALLOC_OBJ_CLEAR (mtcp, struct multi_tcp);
   mtcp->maxevents = maxevents + extra_events;
@@ -412,8 +412,8 @@ multi_tcp_dispatch (struct multi_context *m, struct multi_instance *mi, const in
       break;
     case TA_SOCKET_READ:
     case TA_SOCKET_READ_RESIDUAL:
-      ASSERT (mi);
-      ASSERT (mi->context.c2.link_socket);
+      assert (mi);
+      assert (mi->context.c2.link_socket);
       set_prefix (mi);
       read_incoming_link (&mi->context);
       clear_prefix ();
@@ -435,7 +435,7 @@ multi_tcp_dispatch (struct multi_context *m, struct multi_instance *mi, const in
       /* multi_process_drop_outgoing_tun (m, mpp_flags); */
       break;
     case TA_SOCKET_WRITE_READY:
-      ASSERT (mi);
+      assert (mi);
       ASSERT(0 && "multi_tcp_process_outgoing_link_ready not implemented");
       /* multi_process_outgoing_link (m, mi, mpp_flags); */
       break;
@@ -446,7 +446,7 @@ multi_tcp_dispatch (struct multi_context *m, struct multi_instance *mi, const in
       multi_process_outgoing_link (m, mpp_flags);
       break;
     case TA_INITIAL:
-      ASSERT (mi);
+      assert (mi);
       multi_tcp_set_global_rw_flags (m, mi);
       multi_process_post (m, mi, mpp_flags);
       break;
@@ -622,14 +622,14 @@ multi_tcp_process_io (struct multi_context *m)
 #ifdef ENABLE_MANAGEMENT
 	  if (e->arg == MTCP_MANAGEMENT)
 	    {
-	      ASSERT (management);
+	      assert (management);
 	      management_io (management);
 	    }
 	  else
 #endif
 	  if (e->arg == MTCP_NETLINK)
 	    {
-	      ASSERT (netlink);
+	      assert (netlink);
 	      multi_netlink_io (m, netlink);
 	    }
 	  else
@@ -645,7 +645,7 @@ multi_tcp_process_io (struct multi_context *m)
 	  else if (e->arg == MTCP_SOCKET)
 	    {
 	      struct multi_instance *mi;
-	      ASSERT (m->top.c2.link_socket);
+	      assert (m->top.c2.link_socket);
 	      socket_reset_listen_persistent (m->top.c2.link_socket);
 	      mi = multi_create_instance_tcp (m);
 	      if (mi)
@@ -731,7 +731,7 @@ tunnel_server_tcp (struct context *top)
 
       perf_pop ();
     }
-  ASSERT(multi.top.shutdown);
+  assert(multi.top.shutdown);
   multi.top.shutdown = false;
 
   /* shut down management interface */

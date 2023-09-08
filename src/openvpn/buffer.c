@@ -68,8 +68,8 @@ alloc_buf (size_t size)
   buf.offset = 0;
   buf.len = 0;
   buf.ip_pmtudisc = BUF_PMTUDISC_DONT;
-  ASSERT (BUF_PMTUDISC_DO == IP_PMTUDISC_DO);
-  ASSERT (BUF_PMTUDISC_PROBE == IP_PMTUDISC_PROBE);
+  assert (BUF_PMTUDISC_DO == IP_PMTUDISC_DO);
+  assert (BUF_PMTUDISC_PROBE == IP_PMTUDISC_PROBE);
 
 #ifdef DMALLOC
   buf.data = openvpn_dmalloc (file, line, size);
@@ -548,7 +548,7 @@ skip_leading_whitespace (const char *str)
 void
 string_null_terminate (char *str, int len, int capacity)
 {
-  ASSERT (len >= 0 && len <= capacity && capacity > 0);
+  assert (len >= 0 && len <= capacity && capacity > 0);
   if (len < capacity)
     *(str + len) = '\0';
   else if (len == capacity)
@@ -687,7 +687,7 @@ string_alloc_buf (const char *str, struct gc_arena *gc)
 {
   struct buffer buf;
 
-  ASSERT (str);
+  assert (str);
 
 #ifdef DMALLOC
   buf_set_read (&buf, (uint8_t*) string_alloc_debug (str, gc, file, line), strlen (str) + 1);
@@ -759,7 +759,7 @@ buf_parse (struct buffer *buf, const int delim, char *line, const int size)
   int n = 0;
   int c;
 
-  ASSERT (size > 0);
+  assert (size > 0);
 
   do
     {
@@ -879,7 +879,7 @@ bool
 string_class (const char *str, const unsigned int inclusive, const unsigned int exclusive)
 {
   char c;
-  ASSERT (str);
+  assert (str);
   while ((c = *str++))
     {
       if (!char_inc_exc (c, inclusive, exclusive))
@@ -898,7 +898,7 @@ string_mod (char *str, const unsigned int inclusive, const unsigned int exclusiv
   const char *in = str;
   bool ret = true;
 
-  ASSERT (str);
+  assert (str);
 
   while (true)
     {
@@ -942,7 +942,7 @@ string_mod_const (const char *str,
 void
 string_replace_leading (char *str, const char match, const char replace)
 {
-  ASSERT (match != '\0');
+  assert (match != '\0');
   while (*str)
     {
       if (*str == match)
@@ -1082,12 +1082,12 @@ buffer_list_push_data (struct buffer_list *ol, const uint8_t *data, size_t size)
       ++ol->size;
       if (ol->tail)
 	{
-	  ASSERT (ol->head);
+	  assert (ol->head);
 	  ol->tail->next = e;
 	}
       else
 	{
-	  ASSERT (!ol->head);
+	  assert (!ol->head);
 	  ol->head = e;
 	}
       e->buf = alloc_buf (size);
@@ -1167,7 +1167,7 @@ buffer_list_advance (struct buffer_list *ol, int n)
   if (ol->head)
     {
       struct buffer *buf = &ol->head->buf;
-      ASSERT (buf_advance (buf, n));
+      assert (buf_advance (buf, n));
       if (!BLEN (buf))
 	buffer_list_pop (ol);
     }

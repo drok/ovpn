@@ -336,7 +336,7 @@ struct quirks {
 static inline quirks_v3_type
 get_bugfixes_v3(struct quirks *quirks)
 {
-  ASSERT(IS_INITIALIZED(quirks));
+  assert (IS_INITIALIZED(quirks));
   return quirks->v3;
 }
 #endif
@@ -344,14 +344,14 @@ get_bugfixes_v3(struct quirks *quirks)
 static inline quirks_v2_type
 get_bugfixes_v2(const struct quirks *quirks)
 {
-  ASSERT(IS_INITIALIZED(quirks));
+  assert (IS_INITIALIZED(quirks));
   return quirks->v2;
 }
 
 static inline void
 quirks_init_v2(struct quirks *quirks, quirks_v2_type bugfixes_v2)
 {
-  ASSERT (!IS_INITIALIZED(quirks));
+  assert (!IS_INITIALIZED(quirks));
 #if !defined(NDEBUG)
   quirks->is_init = true;
 #endif

@@ -69,27 +69,28 @@ uint16_t checksum(void *b, uint16_t len)
  */
 void icmp_ptb_build(struct buffer *buf, uint16_t mtu, in_addr_t icmpsrc)
 {
-  ASSERT (BLEN(buf) >= RETURNED_LEN);
+  assert (BLEN(buf) >= RETURNED_LEN);
 
   struct {
     struct openvpn_iphdr ip;
     struct openvpn_icmphdr icmp;
   } *hdr = (void*)BPTR(buf);
 
-  ASSERT (buf_forward_capacity_total(buf) >= RETURNED_LEN + sizeof (*hdr));
+  assert (buf_forward_capacity_total(buf) >= RETURNED_LEN + sizeof (*hdr));
 
   struct {
     struct openvpn_iphdr ip;
   } *orig_hdr = (void*) (BPTR(buf) + sizeof(*hdr));
 
   buf_inc_len (buf, -BLEN(buf));
-  ASSERT (BLEN(buf) == 0);
-  ASSERT (RETURNED_LEN == 20);
-  ASSERT (sizeof (*hdr) == 28);
-  memmove(buf_write_alloc(buf, RETURNED_LEN + sizeof(*hdr)) + sizeof(*hdr),
-        BPTR(buf), RETURNED_LEN);
+  assert (BLEN(buf) == 0);
+  assert (RETURNED_LEN == 20);
+  assert (sizeof (*hdr) == 28);
+  uint8_t *d = buf_write_alloc(buf, RETURNED_LEN + sizeof(*hdr)) + sizeof(*hdr);
+  assert(d && "There should be enough room in the icmp buffer");
+  memmove(d, BPTR(buf), RETURNED_LEN);
 
-  ASSERT (BLEN(buf) == 48);
+  assert (BLEN(buf) == 48);
   hdr->ip.daddr = orig_hdr->ip.saddr;
   hdr->ip.saddr = htonl(icmpsrc);
   hdr->ip.protocol = OPENVPN_IPPROTO_ICMP;
@@ -116,7 +117,7 @@ icmp_mtu_notify_build(struct buffer *buf,
                       const in_addr_t dst,
                       uint16_t mtu)
 {
-  ASSERT (BPTR(buf) != NULL);
+  assert (BPTR(buf) != NULL);
 
   struct {
     struct openvpn_iphdr ip;
@@ -124,7 +125,7 @@ icmp_mtu_notify_build(struct buffer *buf,
     struct openvpn_iphdr innerip;
   } *hdr = (void*)BPTR(buf);
 
-  ASSERT (BCAP(buf) >= sizeof(*hdr));
+  assert (BCAP(buf) >= sizeof(*hdr));
 
   buf_write_alloc(buf, sizeof(*hdr));
 
@@ -198,7 +199,7 @@ void icmpv6_ptb_build(struct buffer *buf, uint16_t mtu, struct in6_addr icmpsrc)
     struct openvpn_icmpv6hdr icmp;
   } *hdr = (void*)BPTR(buf);
 
-  ASSERT (buf_forward_capacity_total(buf) >= RETURNED_LEN_V6 + sizeof (*hdr));
+  assert (buf_forward_capacity_total(buf) >= RETURNED_LEN_V6 + sizeof (*hdr));
 
   struct {
     struct openvpn_ipv6hdr ip;

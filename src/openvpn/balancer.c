@@ -80,7 +80,7 @@ void balancer_delete_entry(struct multi_balancer *mb, struct balancer_instance *
     LIST_FIRST(mb) = LIST_NEXT(entry, instances);
   LIST_REMOVE(entry, instances);
   multi_instance_dec_refcount(m, entry->ptr);
-  ASSERT(balancer_is_empty(mb) || entry->ptr->refcount != 0);
+  assert(balancer_is_empty(mb) || entry->ptr->refcount != 0);
   free(entry);
 }
 

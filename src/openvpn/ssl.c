@@ -478,7 +478,7 @@ tls_version_parse(const char *vstr, const char *extra)
 void
 init_ssl (const struct options *options, struct tls_root_ctx *new_ctx)
 {
-  ASSERT(NULL != new_ctx);
+  assert(NULL != new_ctx);
 
   tls_clear_error();
 
@@ -715,6 +715,7 @@ is_hard_reset (int op, int key_method)
  * @param ks           - A pointer to the \c key_state structure to be
  *                       initialized.  This structure should already have
  *                       been allocated before calling this function.
+ * TODO: remove ks, ks_lame args
  */
 static void
 key_state_init (struct tls_session *session, struct key_state *ks, struct key_state *ks_lame)
@@ -772,6 +773,10 @@ key_state_init (struct tls_session *session, struct key_state *ks, struct key_st
    * (c->c2.has_bugfixes_v2)
    */
   ks->send_reliable->packet_id = 0 BUGFIXES_V2(DEFINE_BITMAP);
+
+#if 0
+  ks->rec_reliable->packet_id = bugfixes->v2;
+#endif
 
   reliable_set_timeout (ks->send_reliable, session->opt->packet_timeout);
 
@@ -892,7 +897,7 @@ tls_session_init (struct tls_multi *multi, struct tls_session *session)
     session_id_random (&session->session_id);
 
   /* Are we a TLS server or client? */
-  ASSERT (session->opt->key_method >= 1);
+  assert (session->opt->key_method >= 1);
   if (session->opt->key_method == 1)
     {
       session->initial_opcode = session->opt->server ?
@@ -921,7 +926,9 @@ tls_session_init (struct tls_multi *multi, struct tls_session *session)
   packet_id_persist_load_obj (session->tls_auth.pid_persist, session->tls_auth.packet_id);
 
   key_state_init (session, &session->key[KS_PRIMARY], NULL);
-
+#if 0
+  session->key[KS_PRIMARY].rec_reliable->packet_id = 
+#endif
  session->verification_result = SSL_VERIFICATION_NOT_DONE;
 
   dmsg (D_TLS_DEBUG, "TLS: tls_session_init: new session object, sid=%s",
@@ -974,9 +981,9 @@ move_session (struct tls_multi* multi, int dest, int src, bool reinit_src)
        session_index_name(dest),
        session_index_name(src),
        reinit_src);
-  ASSERT (src != dest);
-  ASSERT (src >= 0 && src < TM_SIZE);
-  ASSERT (dest >= 0 && dest < TM_SIZE);
+  assert (src != dest);
+  assert (src >= 0 && src < TM_SIZE);
+  assert (dest >= 0 && dest < TM_SIZE);
   tls_session_free (&multi->session[dest], false);
   multi->session[dest] = multi->session[src];
   tls_session_set_self_referential_pointers (&multi->session[dest]);
@@ -1035,7 +1042,7 @@ lame_duck_must_die (const struct tls_session* session, interval_t *wakeup)
   if (lame->state >= S_INITIAL)
     {
       const time_t local_now = now;
-      ASSERT (lame->must_die); /* a lame duck key must always have an expiration */
+      assert (lame->must_die); /* a lame duck key must always have an expiration */
       if (local_now < lame->must_die)
 	{
 	  compute_earliest_wakeup (wakeup, lame->must_die - local_now);
@@ -1064,7 +1071,7 @@ tls_multi_init (struct tls_options *tls_options)
   ret->opt.tls_auth.key_ctx_bi = &ret->opt.tls_auth_key;
 
   /* set up list of keys to be scanned by data channel encrypt and decrypt routines */
-  ASSERT (SIZE (ret->key_scan) == 3);
+  assert (SIZE (ret->key_scan) == 3);
   ret->key_scan[0] = &ret->session[TM_ACTIVE].key[KS_PRIMARY];
   ret->key_scan[1] = &ret->session[TM_ACTIVE].key[KS_LAME_DUCK];
   ret->key_scan[2] = &ret->session[TM_LAME_DUCK].key[KS_LAME_DUCK];
@@ -1135,7 +1142,7 @@ tls_multi_free (struct tls_multi *multi, bool clear)
 {
   int i;
 
-  ASSERT (multi);
+  assert (multi);
 
 #ifdef MANAGEMENT_DEF_AUTH
   man_def_auth_set_client_reason(multi, NULL);
@@ -1177,10 +1184,10 @@ swap_hmac (struct buffer *buf, const struct crypto_options *co, bool incoming)
 {
   struct key_ctx *ctx;
 
-  ASSERT (co);
+  assert (co);
 
   ctx = (incoming ? &co->key_ctx_bi->decrypt : &co->key_ctx_bi->encrypt);
-  ASSERT (ctx->hmac);
+  assert (ctx->hmac);
 
   {
     /* hmac + packet_id (8 bytes) */
@@ -1205,7 +1212,7 @@ swap_hmac (struct buffer *buf, const struct crypto_options *co, bool incoming)
 	e2 = osid_size;
       }
 
-    ASSERT (e1 <= SWAP_BUF_SIZE && e2 <= SWAP_BUF_SIZE);
+    assert (e1 <= SWAP_BUF_SIZE && e2 <= SWAP_BUF_SIZE);
 
     if (buf->len >= e1 + e2)
       {
@@ -1245,7 +1252,7 @@ quirk_name_str(quirks_v2_type bug)
     {
       BUGFIXES_V2(DEFINE_QUIRKNAMES)
     }
-  ASSERT (0 && "All quirk names are known");
+  assert (0 && "All quirk names are known");
   return NULL;
 }
 
@@ -1370,10 +1377,10 @@ write_control_auth (struct tls_session *session,
   uint8_t *header;
   struct buffer null = clear_buf ();
 
-  ASSERT (link_socket_actual_defined (&ks->remote_addr));
+  assert (link_socket_actual_defined (&ks->remote_addr));
   int buf_reverse_capacity_val = buf_reverse_capacity (buf);
   int frame_get_control_headroom_val = frame_get_control_headroom(frame, prepend_ack && (buf->ip_pmtudisc == BUF_PMTUDISC_DONT) ? max_ack : 0) - sizeof (packet_id_type);
-  ASSERT (!prepend_ack ||
+  assert (!prepend_ack ||
           buf_reverse_capacity_val ==
             frame_get_control_headroom_val);
 
@@ -1382,11 +1389,11 @@ write_control_auth (struct tls_session *session,
     (ks->rec_ack, buf, &ks->session_id_remote,
      (buf->ip_pmtudisc == BUF_PMTUDISC_DONT) ? max_ack : 0, prepend_ack);
 
-  ASSERT (written && "ACK field filled successfully");
+  assert (written && "ACK field filled successfully");
 
   ASSERT (session_id_write_prepend (&session->session_id, buf));
   header = buf_prepend (buf, P_OPCODE_CONTROL_LEN);
-  ASSERT (header != NULL && "Control opcode prepended successfully");
+  assert (header != NULL && "Control opcode prepended successfully");
   *header = ks->key_id | (opcode << P_OPCODE_SHIFT);
   if (session->tls_auth.key_ctx_bi->encrypt.hmac)
     {
@@ -1712,7 +1719,7 @@ generate_key_expansion (struct key_ctx_bi *key,
 
   /* Initialize OpenSSL key contexts */
 
-  ASSERT (server == true || server == false);
+  assert (server == true || server == false);
 
   init_key_ctx (&key->encrypt,
 		&key2.keys[(int)server],
@@ -1910,7 +1917,7 @@ key_method_1_write (struct buffer *buf, struct tls_session *session)
   struct key_state *ks = &session->key[KS_PRIMARY]; 	   /* primary key */
   struct key_state *ks_lame = &session->key[KS_LAME_DUCK]; /* retiring key */
 
-  ASSERT (session->opt->key_method == 1);
+  assert (session->opt->key_method == 1);
   ASSERT (buf_init (buf, 0));
 
   generate_key_random (&key, &session->opt->key_type);
@@ -2033,7 +2040,7 @@ key_method_2_write (struct buffer *buf, struct tls_session *session)
   struct key_state *ks = &session->key[KS_PRIMARY]; 	   /* primary key */
   struct key_state *ks_lame = &session->key[KS_LAME_DUCK]; /* retiring key */
 
-  ASSERT (session->opt->key_method == 2);
+  assert (session->opt->key_method == 2);
   ASSERT (buf_init (buf, 0));
 
   /* write a uint32 0 */
@@ -2133,7 +2140,7 @@ key_method_1_read (struct buffer *buf, struct tls_session *session)
   struct key_state *ks = &session->key[KS_PRIMARY]; 	   /* primary key */
   struct key_state *ks_lame = &session->key[KS_LAME_DUCK]; /* retiring key */
 
-  ASSERT (session->opt->key_method == 1);
+  assert (session->opt->key_method == 1);
 
   if (session->verification_result != SSL_VERIFICATION_ALL_GOOD)
     {
@@ -2201,7 +2208,7 @@ key_method_2_read (struct buffer *buf, struct tls_multi *multi, struct tls_sessi
   /* allocate temporary objects */
   ALLOC_ARRAY_CLEAR_GC (options, char, TLS_OPTIONS_LEN, &gc);
 
-  ASSERT (session->opt->key_method == 2);
+  assert (session->opt->key_method == 2);
 
   /* discard leading uint32 */
   if (!buf_advance (buf, 4)) {
@@ -2385,9 +2392,9 @@ tls_process (struct tls_multi *multi,
   struct key_state *ks_lame = &session->key[KS_LAME_DUCK]; /* retiring key */
 
   /* Make sure we were initialized and that we're not in an error state */
-  ASSERT (ks->state != S_UNDEF);
-  ASSERT (ks->state != S_ERROR);
-  ASSERT (session_id_defined (&session->session_id));
+  assert (ks->state != S_UNDEF);
+  assert (ks->state != S_ERROR);
+  assert (session_id_defined (&session->session_id));
 
 #if defined(DONT_PACK_CONTROL_FRAMES)
 #define TLS_FRAME (&multi->opt.frame)
@@ -2436,6 +2443,13 @@ tls_process (struct tls_multi *multi,
 	   to_link->len,
 	   *wakeup);
 
+#if 0
+#if ENABLE_DEBUG && defined(SIGTRAP)
+      if (state_change == 0 && ks->state == S_START && ks_lame->state == S_NORMAL_OP && session->opt->server)
+        /* asm("int3"); */
+        raise(SIGTRAP);
+#endif
+#endif
       state_change = false;
 
       /*
@@ -2758,14 +2772,14 @@ tls_process (struct tls_multi *multi,
                   if (!session->opt->server)
                     multi->tls_not_sync = true;
 
-                  ASSERT (session->opt->server || turnaround_barrier);
+                  assert (session->opt->server || turnaround_barrier);
                   
                   /* Cleanup later, FULL_SYNC can be removed if this assert never fails
                    * At this time, I think FULL_SYNC is not the right trigger for NEGOTIATED,
                    * but scheduling the ACK that tells the server to do NEGOTIATED.
                    * Therefore, FULL_SYNC is not needed and can be removed from this if.
                    */
-                  ASSERT (session->opt->server || (turnaround_barrier && !FULL_SYNC));
+                  assert (session->opt->server || (turnaround_barrier && !FULL_SYNC));
 
                   ret |= TLS_NEGOTIATED;
 		  INCR_SUCCESS;
@@ -2798,7 +2812,7 @@ tls_process (struct tls_multi *multi,
 
                   ret |= TLSMP_ACTIVE;
                   buf = reliable_send (ks->send_reliable, &opcode);
-                  ASSERT (buf);
+                  assert (buf);
                   INCR_SENT;
 
                   /* Add acks only on 1st send, otherwise on 2nd send there will
@@ -2849,7 +2863,7 @@ tls_process (struct tls_multi *multi,
     {
       buf = &ks->ack_write_buf;
       bool success = buf_init (buf, frame_get_control_headroom(&multi->opt.frame, 0));
-      ASSERT (success && "Dedicated ACK buffer initialized successfully");
+      assert (success && "Dedicated ACK buffer initialized successfully");
       write_control_auth (session, ks, buf, to_link_addr, &multi->opt.frame, P_ACK_V1,
 			  CONTROL_SEND_ACK_MAX, false);
       *to_link = *buf;
@@ -3430,9 +3444,9 @@ tls_pre_decrypt (struct tls_multi *multi,
 	    struct key_state *ks = &session->key[KS_PRIMARY];
 
 	    /* Make sure we were initialized and that we're not in an error state */
-	    ASSERT (ks->state != S_UNDEF);
-	    ASSERT (ks->state != S_ERROR);
-	    ASSERT (session_id_defined (&session->session_id));
+	    assert (ks->state != S_UNDEF);
+	    assert (ks->state != S_ERROR);
+	    assert (session_id_defined (&session->session_id));
 
 	    /* Let our caller know we processed a control channel packet */
 	    ret = true;
@@ -3530,7 +3544,7 @@ tls_pre_decrypt (struct tls_multi *multi,
 			  {
 			    /* Save incoming ciphertext packet to reliable buffer */
 			    struct buffer *in = reliable_get_rec_buf (ks->rec_reliable);
-			    ASSERT (in);
+			    assert (in);
 			    if (!buf_copy (in, buf))
 			      {
 				msg (D_MULTI_DROPPED,
@@ -3746,7 +3760,7 @@ tls_post_encrypt (struct tls_multi *multi, struct buffer *buf)
   multi->save_ks = NULL;
   if (buf->len > 0)
     {
-      ASSERT (ks);
+      assert (ks);
 
       if (!multi->opt.server && multi->use_peer_id)
 	{
@@ -3779,7 +3793,7 @@ tls_send_payload (struct tls_multi *multi,
 
   tls_clear_error();
 
-  ASSERT (multi);
+  assert (multi);
 
   session = &multi->session[TM_ACTIVE];
   ks = &session->key[KS_PRIMARY];
@@ -3815,7 +3829,7 @@ tls_rec_payload (struct tls_multi *multi,
 
   tls_clear_error();
 
-  ASSERT (multi);
+  assert (multi);
 
   session = &multi->session[TM_ACTIVE];
   ks = &session->key[KS_PRIMARY];
@@ -3889,7 +3903,7 @@ protocol_dump (struct buffer *buffer, unsigned int flags, struct gc_arena *gc)
       struct packet_id_net pin;
       uint8_t tls_auth_hmac[MAX_HMAC_KEY_LENGTH];
 
-      ASSERT (tls_auth_hmac_size <= MAX_HMAC_KEY_LENGTH);
+      assert (tls_auth_hmac_size <= MAX_HMAC_KEY_LENGTH);
 
       if (!buf_read (&buf, tls_auth_hmac, tls_auth_hmac_size))
 	goto done;

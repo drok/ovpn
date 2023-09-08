@@ -46,7 +46,7 @@ create_socket_netlink (void)
 
 void init_netlink (struct context *c)
 {
-  ASSERT(netlink == NULL);
+  assert(netlink == NULL);
   netlink = &netlink_state;
   netlink->sd = -1;
   dmsg(D_NETLINK_DEBUG, "NETLINK: init");
@@ -54,20 +54,20 @@ void init_netlink (struct context *c)
 
 void open_netlink (struct context *c)
 {
-  ASSERT(netlink != NULL);
+  assert(netlink != NULL);
   dmsg(D_NETLINK_DEBUG, "NETLINK: open");
   netlink->sd = create_socket_netlink();
 }
 
 void close_netlink ()
 {
-  ASSERT(netlink);
+  assert(netlink);
   dmsg(D_NETLINK_DEBUG, "NETLINK: close");
   netlink_socket_close(netlink->sd);
 }
 void free_netlink ()
 {
-  ASSERT(netlink);
+  assert(netlink);
   dmsg(D_NETLINK_DEBUG, "NETLINK: free");
   netlink = NULL;
 }
@@ -88,7 +88,7 @@ netlink_pool_learn(struct multi_context *m,
          struct multi_route *route = hash_lookup(m->vhash, dst);
          if (route != NULL)
            {
-              ASSERT(route->flags & MULTI_ROUTE_STATIC);
+              assert(route->flags & MULTI_ROUTE_STATIC);
               if (gateway == NULL)
                 ifconfig_pool_del_routes(m->ifconfig_pool, route);
               else
@@ -329,7 +329,7 @@ void multi_netlink_io(struct multi_context *m, struct netlink_socket *netlink)
   /* cast the received buffer */
   nlh = (struct nlmsghdr *) buffer;
 
-  ASSERT((nlh->nlmsg_flags & NLM_F_MULTI) == 0);
+  assert((nlh->nlmsg_flags & NLM_F_MULTI) == 0);
 
   /* If we received all data ---> break */
   /* We are just intrested in Routing information */

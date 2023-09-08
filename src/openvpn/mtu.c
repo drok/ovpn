@@ -109,7 +109,7 @@ alloc_buf_sock_tun (struct buffer *buf,
 		    const struct frame *frame,
 		    const bool tuntap_buffer)
 {
-  ASSERT (0 && "This function need a sane implementation");
+  assert (0 && "This function need a sane implementation");
   /* allocate buffer for overlapped I/O */
   /* FIXME: I'm pretty sure this is not correct.
    * What is this buffer used for? Sending? Receiving? Link or TUN?
@@ -136,7 +136,7 @@ alloc_buf_sock_tun (struct buffer *buf,
 void
 frame_set_mtu (struct frame *frame, uint16_t mtu)
 {
-  ASSERT (IS_INITIALIZED(&frame->link));
+  assert (IS_INITIALIZED(&frame->link));
 
   frame->link.pmtu = mtu;
 }
@@ -147,7 +147,7 @@ frame_init_config (struct frame *frame,
                    uint16_t tls_auth_size,
                    uint16_t headroom)
 {
-  ASSERT (!IS_INITIALIZED(&frame->config) && "Frame config is only initialized once");
+  assert (!IS_INITIALIZED(&frame->config) && "Frame config is only initialized once");
 
 #if !defined(NDEBUG)
   frame->config.is_init = true;
@@ -181,7 +181,7 @@ frame_init_crypto (struct frame *frame,
             uint16_t alignment)
 {
 
-  ASSERT (!IS_INITIALIZED(&frame->config.crypto) && "Frame crypto is only initialized once");
+  assert (!IS_INITIALIZED(&frame->config.crypto) && "Frame crypto is only initialized once");
 
 #if !defined(NDEBUG)
   frame->config.crypto.is_init = true;
@@ -214,7 +214,7 @@ void
 frame_init_pulled_opts (struct frame *frame,
                         bool use_peer_id)
 {
-  ASSERT (!IS_INITIALIZED(&frame->config.crypto.pulled_opts) &&
+  assert (!IS_INITIALIZED(&frame->config.crypto.pulled_opts) &&
           "Frame pulled_opts is only initialized once");
 
 #if !defined(NDEBUG)
@@ -229,7 +229,7 @@ void
 frame_init_link (struct frame *frame,
                  int proto)
 {
-  ASSERT (!IS_INITIALIZED(&frame->link) && "Frame Link is only initialized once");
+  assert (!IS_INITIALIZED(&frame->link) && "Frame Link is only initialized once");
 
 #if !defined(NDEBUG)
   frame->link.is_init = true;
@@ -259,7 +259,7 @@ frame_get_data_payload_room (const struct frame *frame)
 uint16_t
 frame_get_data_ciphertext_headroom (const struct frame *frame)
 {
-  ASSERT (IS_INITIALIZED(&frame->config.crypto.pulled_opts));
+  assert (IS_INITIALIZED(&frame->config.crypto.pulled_opts));
 
   uint16_t headroom = 0;
 #if defined (ENABLE_SSL)
@@ -277,8 +277,8 @@ frame_get_data_ciphertext_headroom (const struct frame *frame)
 uint16_t
 frame_get_data_headroom (const struct frame *frame)
 {
-  ASSERT (IS_INITIALIZED(&frame->config));
-  ASSERT (IS_INITIALIZED(&frame->config.crypto));
+  assert (IS_INITIALIZED(&frame->config));
+  assert (IS_INITIALIZED(&frame->config.crypto));
 
   uint16_t headroom = frame->config.crypto.overhead_sans_pad -
                       DATA_HEADROOM(frame) +
@@ -290,9 +290,9 @@ frame_get_data_headroom (const struct frame *frame)
 uint16_t
 frame_get_data_comp_headroom (const struct frame *frame)
 {
-  ASSERT (IS_INITIALIZED(&frame->config));
-  ASSERT (IS_INITIALIZED(&frame->config.crypto));
-  ASSERT (IS_INITIALIZED(&frame->config.crypto.pulled_opts));
+  assert (IS_INITIALIZED(&frame->config));
+  assert (IS_INITIALIZED(&frame->config.crypto));
+  assert (IS_INITIALIZED(&frame->config.crypto.pulled_opts));
   
   /* If crypto is not enabled, the data buffer will be packetized in place, so
    * addditional headroom is needed.
@@ -312,8 +312,8 @@ frame_get_data_comp_headroom (const struct frame *frame)
 uint16_t
 frame_get_data_frag_headroom (const struct frame *frame)
 {
-  ASSERT (IS_INITIALIZED(&frame->config));
-  ASSERT (IS_INITIALIZED(&frame->config.crypto));
+  assert (IS_INITIALIZED(&frame->config));
+  assert (IS_INITIALIZED(&frame->config.crypto));
 
   uint16_t headroom = frame_get_data_headroom(frame);
 
@@ -325,8 +325,8 @@ frame_get_data_frag_headroom (const struct frame *frame)
 uint16_t
 frame_get_data_frag_payload_room (const struct frame *frame)
 {
-  ASSERT (IS_INITIALIZED(&frame->link));
-  ASSERT (IS_INITIALIZED(&frame->config.crypto));
+  assert (IS_INITIALIZED(&frame->link));
+  assert (IS_INITIALIZED(&frame->config.crypto));
 
   uint16_t room = frame->link.pmtu - DATA_ENCAPSULATION(frame);
   /* Trim the room to alignment boundary, and deduct the minimum necessary
@@ -345,7 +345,7 @@ frame_get_data_frag_payload_room (const struct frame *frame)
 uint16_t
 frame_get_data_comp_overhead (const struct frame *frame, uint16_t datalen)
 {
-  ASSERT (IS_INITIALIZED(&frame->config.crypto));
+  assert (IS_INITIALIZED(&frame->config.crypto));
 
   uint16_t fragmented = 
 #if defined(ENABLE_LZO)
@@ -384,8 +384,8 @@ frame_get_data_comp_encapsulation (const struct frame *frame)
 uint16_t
 frame_get_data_comp_payload_room (const struct frame *frame)
 {
-  ASSERT (IS_INITIALIZED(&frame->link));
-  ASSERT (IS_INITIALIZED(&frame->config.crypto));
+  assert (IS_INITIALIZED(&frame->link));
+  assert (IS_INITIALIZED(&frame->config.crypto));
 
   uint16_t room = frame->link.pmtu - DATA_ENCAPSULATION(frame);
   /* Trim the room to alignment boundary, and deduct the minimum necessary
@@ -407,8 +407,8 @@ frame_get_data_comp_payload_room (const struct frame *frame)
 uint16_t
 frame_calculate_comp_mtu (const struct frame *frame, uint16_t rec_bufsize)
 {
-  ASSERT (IS_INITIALIZED(&frame->link));
-  ASSERT (IS_INITIALIZED(&frame->config.crypto));
+  assert (IS_INITIALIZED(&frame->link));
+  assert (IS_INITIALIZED(&frame->config.crypto));
 
   uint16_t room = rec_bufsize - DATA_ENCAPSULATION(frame) +
                   (frame)->link.encapsulation;
@@ -431,8 +431,8 @@ frame_calculate_comp_mtu (const struct frame *frame, uint16_t rec_bufsize)
 uint16_t
 frame_get_data_overhead (const struct frame *frame, uint16_t datalen)
 {
-  ASSERT (IS_INITIALIZED(&frame->config));
-  ASSERT (IS_INITIALIZED(&frame->config.crypto));
+  assert (IS_INITIALIZED(&frame->config));
+  assert (IS_INITIALIZED(&frame->config.crypto));
 
   return    frame_get_data_headroom(frame) +
             frame->config.crypto.headroom +
@@ -442,7 +442,7 @@ frame_get_data_overhead (const struct frame *frame, uint16_t datalen)
 uint16_t
 frame_get_data_padding (const struct frame *frame, uint16_t datalen)
 {
-  ASSERT (IS_INITIALIZED(&frame->config.crypto));
+  assert (IS_INITIALIZED(&frame->config.crypto));
 
   uint16_t replay = frame->config.crypto.headroom;
   uint16_t padding_len_pkcs7 = frame->config.crypto.alignment ? frame->config.crypto.alignment - 
@@ -453,14 +453,14 @@ frame_get_data_padding (const struct frame *frame, uint16_t datalen)
 uint16_t
 frame_get_data_padding_max (const struct frame *frame)
 {
-  ASSERT (IS_INITIALIZED(&frame->config.crypto));
+  assert (IS_INITIALIZED(&frame->config.crypto));
   return frame->config.crypto.alignment;
 }
 
 uint16_t
 frame_get_link_encapsulation (const struct frame *frame)
 {
-  ASSERT (IS_INITIALIZED(&frame->link));
+  assert (IS_INITIALIZED(&frame->link));
 
   return frame->link.encapsulation;
 }
@@ -468,7 +468,7 @@ frame_get_link_encapsulation (const struct frame *frame)
 uint16_t
 frame_get_link_pmtu (const struct frame *frame)
 {
-  ASSERT (IS_INITIALIZED(&frame->link));
+  assert (IS_INITIALIZED(&frame->link));
 
   return frame->link.pmtu;
 }
@@ -478,7 +478,7 @@ uint16_t
 frame_get_reliable_encapsulation (const struct frame *frame, int num_acks)
 {
   ASSERT (num_acks <= RELIABLE_N_SEND_BUFFERS);
-  ASSERT (IS_INITIALIZED(&frame->link));
+  assert (IS_INITIALIZED(&frame->link));
 
   return RELIABLE_ENCAPSULATION(frame,num_acks);
 }
@@ -487,7 +487,7 @@ uint16_t
 frame_get_reliable_headroom (const struct frame *frame, int num_acks)
 {
   ASSERT (num_acks <= RELIABLE_N_SEND_BUFFERS);
-  ASSERT (IS_INITIALIZED(&frame->config));
+  assert (IS_INITIALIZED(&frame->config));
 
   return RELIABLE_HEADROOM(frame,num_acks);
 }
@@ -496,8 +496,8 @@ uint16_t
 frame_get_control_encapsulation (const struct frame *frame, int num_acks)
 {
   ASSERT (num_acks <= RELIABLE_N_SEND_BUFFERS);
-  ASSERT (IS_INITIALIZED(&frame->config));
-  ASSERT (IS_INITIALIZED(&frame->link));
+  assert (IS_INITIALIZED(&frame->config));
+  assert (IS_INITIALIZED(&frame->link));
 
   return CONTROL_ENCAPSULATION(frame,num_acks);
 }
@@ -506,7 +506,7 @@ uint16_t
 frame_get_control_headroom (const struct frame *frame, int num_acks)
 {
   ASSERT (num_acks <= RELIABLE_N_SEND_BUFFERS);
-  ASSERT (IS_INITIALIZED(&frame->config));
+  assert (IS_INITIALIZED(&frame->config));
 
   return CONTROL_HEADROOM(frame,num_acks);
 }
@@ -514,8 +514,8 @@ frame_get_control_headroom (const struct frame *frame, int num_acks)
 uint16_t
 frame_get_probe_encapsulation (const struct frame *frame)
 {
-  ASSERT (IS_INITIALIZED(&frame->config));
-  ASSERT (IS_INITIALIZED(&frame->link));
+  assert (IS_INITIALIZED(&frame->config));
+  assert (IS_INITIALIZED(&frame->link));
 
   return PROBE_ENCAPSULATION(frame);
 }
@@ -529,8 +529,8 @@ uint16_t
 frame_get_control_payload_room (const struct frame *frame, int num_acks)
 {
   ASSERT (num_acks <= RELIABLE_N_SEND_BUFFERS);
-  ASSERT (IS_INITIALIZED(&frame->config));
-  ASSERT (IS_INITIALIZED(&frame->link));
+  assert (IS_INITIALIZED(&frame->config));
+  assert (IS_INITIALIZED(&frame->link));
   
   return frame->link.pmtu -
           CONTROL_ENCAPSULATION(frame, num_acks);
@@ -543,8 +543,8 @@ frame_get_control_payload_room (const struct frame *frame, int num_acks)
 uint16_t
 frame_get_link_bufsize (const struct frame *frame)
 {
-  ASSERT (IS_INITIALIZED(&frame->config));
-  ASSERT (IS_INITIALIZED(&frame->link));
+  assert (IS_INITIALIZED(&frame->config));
+  assert (IS_INITIALIZED(&frame->link));
   
   return frame->link.pmtu - frame->link.encapsulation;
 }

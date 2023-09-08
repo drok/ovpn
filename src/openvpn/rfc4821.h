@@ -127,7 +127,7 @@ plpmtud_start (struct plpmtud *state);
 static inline bool
 plpmtud_is_active (const struct plpmtud *state)
 {
-  ASSERT (IS_INITIALIZED(state));
+  assert (IS_INITIALIZED(state));
 
   return state->active != PMTUD_DONE;
 }

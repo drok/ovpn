@@ -295,7 +295,7 @@ multi_reap_instance (struct multi_context *m,
               mroute_get_in6_addr(&addr, 
                 ifconfig_pool_handle_to_ipv6_base (m->ifconfig_pool, mi->vaddr_handle), 0);
               route = (struct multi_route *) hash_lookup (m->vhash, &addr);
-              ASSERT(route);
+              assert(route);
               multi_unlearn_addr (m, mi, &route->addr);
             }
         }
@@ -310,9 +310,9 @@ multi_reap_instance (struct multi_context *m,
         }
     }
   
-  ASSERT(mi->route_count == 0);
+  assert(mi->route_count == 0);
 #if defined(ASSERT_ON_WORKAROUNDS)
-  ASSERT(mi->route_count == 0);
+  assert(mi->route_count == 0);
 #else
   struct hash_iterator hi;
   struct hash_element *he;
@@ -477,7 +477,7 @@ multi_init (struct multi_context *m, struct context *t, bool tcp_mode, int threa
    * Get local ifconfig address
    */
   CLEAR (m->local);
-  ASSERT (t->c1.tuntap);
+  assert (t->c1.tuntap);
   mroute_extract_in_addr_t (&m->local, t->c1.tuntap->local);
 
   /*
@@ -550,7 +550,7 @@ mi_prefix (const struct multi_instance *mi)
   if (mi && mi->msg_prefix)
     return mi->msg_prefix;
 #if defined(ASSERT_ON_WORKAROUNDS)
-  ASSERT(mi && mi->msg_prefix);
+  assert(mi && mi->msg_prefix);
 #else
   else
     return "UNDEF_I";
@@ -681,7 +681,7 @@ multi_close_instance (struct multi_context *m,
 {
   perf_push (PERF_MULTI_CLOSE_INSTANCE);
 
-  ASSERT (!mi->halt);
+  assert (!mi->halt);
   mi->halt = true;
 
   dmsg (D_MULTI_DEBUG, "MULTI: multi_close_instance called - %s", mi_prefix(mi));
@@ -689,7 +689,7 @@ multi_close_instance (struct multi_context *m,
   /* adjust current client connection count */
   if (mi->context.c2.connection_established_flag)
     m->n_clients--;
-  ASSERT(m->n_clients >= 0 && "Current connection counter is accurate");
+  assert(m->n_clients >= 0 && "Current connection counter is accurate");
 
   /* prevent dangling pointers */
   multi_remove_pending(&m->pending_link, mi);
@@ -1138,7 +1138,7 @@ multi_unlearn_addr (struct multi_context *m,
 
   /* if route currently exists, get the instance which owns it */
   he = hash_lookup_fast (m->vhash, bucket, addr, hv);
-  ASSERT(he);
+  assert(he);
   route = (struct multi_route *) he->value;
 
   /* The balancer can be empty here if there is a kernel route associated with
@@ -1210,7 +1210,7 @@ multi_unlearn_route (struct multi_context *m,
   if (he)
     {
       route = (struct multi_route *) he->value;
-      ASSERT(route != NULL);
+      assert(route != NULL);
       
       if (!balancer_is_empty(&route->balancer))
         {
@@ -1423,7 +1423,7 @@ multi_get_instance_by_virtual_addr (struct multi_context *m,
     }
 #endif
 
-  ASSERT (!(ret && ret->halt));
+  assert (!(ret && ret->halt));
   return ret;
 }
 
@@ -2105,7 +2105,7 @@ multi_connection_established (struct multi_context *m, struct multi_instance *mi
     {
       struct gc_arena gc = gc_new ();
 
-      ASSERT (mi->context.c1.tuntap);
+      assert (mi->context.c1.tuntap);
 
       /* lock down the common name and cert hashes so they can't change during future TLS renegotiations */
       tls_lock_common_name (mi->context.c2.tls_multi);
@@ -2683,7 +2683,7 @@ multi_process_post (struct multi_context *m, struct multi_instance *mi, const un
 
       /* pre-select should not generate any traffic to tun, but may generate
        link traffic (pings or timed-out connections being shutdown)*/
-      ASSERT(mi->context.c2.to_tun.len == 0);
+      assert(mi->context.c2.to_tun.len == 0);
       if (mi->context.c2.to_tun.len && !multi_is_pending(mi))
         multi_set_pending (&m->pending_tun, mi);
     }
@@ -2765,7 +2765,7 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
         if (r & TLS_NEGOTIATED)
          {
              /* Call back for connection established */
-             ASSERT(CONNECTION_ESTABLISHED (c));
+             assert(CONNECTION_ESTABLISHED (c));
              /* TODO: remove CONNECTION_ESTABLISHED (c) from if condition. */
              if (!c->c2.connection_established_flag && CONNECTION_ESTABLISHED (c))
                 {
@@ -2875,7 +2875,7 @@ multi_process_incoming_link (struct multi_context *m, struct multi_instance *ins
 		  else /* possible client to client routing */
 		    {
                       struct multi_instance *omi;
-		      ASSERT (!(mroute_flags & MROUTE_EXTRACT_BCAST));
+		      assert (!(mroute_flags & MROUTE_EXTRACT_BCAST));
 		      omi = multi_get_instance_by_virtual_addr (m, &dest, true);
 		  
 		      /* if dest addr is a known client, route to it */
@@ -3725,7 +3725,7 @@ uninit_management_callback_multi (struct multi_context *m)
 void
 tunnel_server (struct context *top)
 {
-  ASSERT (top->options.mode == MODE_SERVER);
+  assert (top->options.mode == MODE_SERVER);
 
   if (proto_is_dgram(top->options.ce.proto))
     tunnel_server_udp(top);

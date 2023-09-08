@@ -643,7 +643,7 @@ man_query_user_pass (struct management *man,
 {
   if (needed)
     {
-      ASSERT (man->connection.up_query_type);
+      assert (man->connection.up_query_type);
       if (streq (man->connection.up_query_type, type))
 	{
 	  strncpynt (dest, string, len);
@@ -1052,7 +1052,7 @@ static bool
 man_need (struct management *man, const char **p, const int n, unsigned int flags)
 {
   int i;
-  ASSERT (p[0]);
+  assert (p[0]);
   for (i = 1; i <= n; ++i)
     {
       if (!p[i])
@@ -1109,7 +1109,7 @@ man_dispatch_command (struct management *man, struct status_output *so, const ch
 {
   struct gc_arena gc = gc_new ();
 
-  ASSERT (p[0]);
+  assert (p[0]);
   if (streq (p[0], "exit") || streq (p[0], "quit"))
     {
       man->connection.halt = true;
@@ -1796,7 +1796,7 @@ man_read (struct management *man)
     {
       bool processed_command = false;
 
-      ASSERT (len <= (int) sizeof (buf));
+      assert (len <= (int) sizeof (buf));
       command_line_add (man->connection.in, buf, len);
 
       /*
@@ -1990,7 +1990,7 @@ man_settings_init (struct man_settings *ms,
 	  platform_user_get (client_user, &s);
 	  ms->client_uid = platform_state_user_uid (&s);
 	  msg (D_MANAGEMENT, "MANAGEMENT: client_uid=%d", ms->client_uid);
-	  ASSERT (ms->client_uid >= 0);
+	  assert (ms->client_uid >= 0);
 	}
       if (client_group)
 	{
@@ -1998,7 +1998,7 @@ man_settings_init (struct man_settings *ms,
 	  platform_group_get (client_group, &s);
 	  ms->client_gid = platform_state_group_gid (&s);
 	  msg (D_MANAGEMENT, "MANAGEMENT: client_gid=%d", ms->client_gid);
-	  ASSERT (ms->client_gid >= 0);
+	  assert (ms->client_gid >= 0);
 	}
 
       ms->write_peer_info_file = string_alloc (write_peer_info_file, NULL);

@@ -551,7 +551,7 @@ extern const int proto_overhead[];
 static inline int
 datagram_overhead (int proto)
 {
-  ASSERT (proto > PROTO_NONE && proto < PROTO_N);
+  assert (proto > PROTO_NONE && proto < PROTO_N);
   return proto_overhead [proto];
 }
 
