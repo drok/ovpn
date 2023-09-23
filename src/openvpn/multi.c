@@ -2390,7 +2390,8 @@ push_get_connection_params (struct multi_context *m, struct multi_instance *mi)
 
 	      if (mi->context.c2.push_ifconfig_ipv6_defined)
 		{
-		  multi_learn_in6_addr (m, mi, mi->context.c2.push_ifconfig_ipv6_local, -1, true);
+		  multi_learn_in6_addr (m, mi, mi->context.c2.push_ifconfig_ipv6_local,
+                        mi->context.c2.push_ifconfig_ipv6_netbits, true);
 		  /* TODO: find out where addresses are "unlearned"!! */
 		  msg (D_MULTI_LOW, "MULTI: primary virtual IPv6 for %s: %s",
 		       multi_instance_string (mi, false, &gc),
@@ -3074,6 +3075,8 @@ multi_process_incoming_tun (struct multi_context *m, const unsigned int mpp_flag
 	  else
 	    {
               struct multi_instance *mi;
+              if (dest.type == MR_ADDR_IPV6)
+                dest.netbits = m->top.options.ifconfig_ipv6_netbits;
               mi = multi_get_instance_by_virtual_addr (m, &dest, dev_type == DEV_TYPE_TUN);
 
 	      if (mi)

@@ -227,81 +227,89 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
         if (route_entry->rtm_table != RT_TABLE_MAIN)
             continue;
 
-        
-
         /* Get the route atttibutes len */
         route_attribute_len = RTM_PAYLOAD(nlh);
-	deviceidx = -1;
-	metric = 0;
+	    deviceidx = -1;
+	    metric = 0;
 
         /* Loop through all attributes of route_entry*/
         for (route_attribute = (struct rtattr *) RTM_RTA(route_entry) ; 
-		RTA_OK(route_attribute, route_attribute_len);
+		route_entry && RTA_OK(route_attribute, route_attribute_len);
 		route_attribute = RTA_NEXT(route_attribute, route_attribute_len))
         {
             /* Get the destination address */
-            if (route_attribute->rta_type == RTA_DST)
-            {
-                mroute_get_addr(&dst_mroute, RTA_DATA(route_attribute),
-                                route_entry->rtm_family, MR_WITH_NETBITS);
-		dst_mroute.netbits = route_entry->rtm_dst_len;
-            }
-            /* Get the gateway (Next hop) */
-            else if (route_attribute->rta_type == RTA_GATEWAY)
-            {
-                mroute_get_addr(&gateway, RTA_DATA(route_attribute),
-                                route_entry->rtm_family, 0);
+            switch (route_attribute->rta_type) {
+                case RTA_DST:
+                    if (m->top.options.ifconfig_ipv6_netbits != route_entry->rtm_dst_len) {
+                        msg (D_ROUTE, "Netlink ipv6 route added with wrong netbits (%d instead of %d). Ignoring.",
+                            route_entry->rtm_dst_len, m->top.options.ifconfig_ipv6_netbits);
+                        /* Stop processing this route */
+                        route_entry = NULL;
+                    }
+                    mroute_get_addr(&dst_mroute, RTA_DATA(route_attribute),
+                        route_entry->rtm_family, MR_WITH_NETBITS);
+		            dst_mroute.netbits = route_entry->rtm_dst_len;
+                break;
 
-            }
-            else if (route_attribute->rta_type == RTA_MULTIPATH)
-	    {
-	     struct rtnexthop *nh;
-	     int len;
-	     struct rtattr *nh_attribute;
+                case RTA_GATEWAY:
+                    /* Get the gateway (Next hop) */
+                    mroute_get_addr(&gateway, RTA_DATA(route_attribute),
+                        route_entry->rtm_family, 0);
+                break;
 
-            if (nlh->nlmsg_flags & NLM_F_REPLACE)
-              {
-                netlink_learn_route(m, NULL, &dst_mroute, 
-                     RTM_DELROUTE, 0, true);
-              }
+                case RTA_MULTIPATH:
+                {
+                    struct rtnexthop *nh;
+                    int len;
+                    struct rtattr *nh_attribute;
 
-	     for (len = RTA_PAYLOAD (route_attribute), nh = RTA_DATA (route_attribute);
-		     RTNH_OK (nh, len);
-		     len -= NLMSG_ALIGN (nh->rtnh_len), nh = RTNH_NEXT (nh))
-	      {
-	       nh_attribute = RTNH_DATA (nh);
-	       /* If this nethop is through my tun */
-               if (nh_attribute->rta_type == RTA_GATEWAY)
-		 {
-                   mroute_get_addr(&gateway, RTA_DATA(nh_attribute),
-                                route_entry->rtm_family, 0);
-
-		   if (route_entry->rtm_flags & RTM_F_CLONED && route_entry->rtm_type == RTN_MULTICAST)
-		    {
-		    }
-		   else
-		    {
-                       if (nh->rtnh_ifindex == m->top.c1.tuntap->ifindex)
-		        {
-                          netlink_learn_route(m, &gateway, &dst_mroute, 
-                            nlh->nlmsg_type, nh->rtnh_hops + 1, true);
+                        if (nlh->nlmsg_flags & NLM_F_REPLACE)
+                        {
+                            netlink_learn_route(m, NULL, &dst_mroute,
+                                RTM_DELROUTE, 0, true);
                         }
 
-		    }
-		 }
-              }
-            }
-            else if (route_attribute->rta_type == RTA_PRIORITY)
-            {
-                metric = *(__u32*)RTA_DATA(route_attribute);
-            }
-            else if (route_attribute->rta_type == RTA_OIF)
-            {
-                deviceidx = *(int*)RTA_DATA(route_attribute);
+                    for (len = RTA_PAYLOAD (route_attribute), nh = RTA_DATA (route_attribute);
+                        RTNH_OK (nh, len);
+                        len -= NLMSG_ALIGN (nh->rtnh_len), nh = RTNH_NEXT (nh))
+                    {
+                        nh_attribute = RTNH_DATA (nh);
+                        /* If this nethop is through my tun */
+                            if (nh_attribute->rta_type == RTA_GATEWAY)
+                        {
+                            mroute_get_addr(&gateway, RTA_DATA(nh_attribute),
+                                            route_entry->rtm_family, 0);
+
+                            if (route_entry->rtm_flags & RTM_F_CLONED && route_entry->rtm_type == RTN_MULTICAST)
+                                {
+                                }
+                            else
+                                {
+                                    if (nh->rtnh_ifindex == m->top.c1.tuntap->ifindex)
+                                    {
+                                        netlink_learn_route(m, &gateway, &dst_mroute,
+                                            nlh->nlmsg_type, nh->rtnh_hops + 1, true);
+                                    }
+
+                                }
+                        }
+                    }
+                }
+                break;
+
+                case RTA_PRIORITY:
+                    metric = *(__u32*)RTA_DATA(route_attribute);
+                break;
+
+                case RTA_OIF:
+                    deviceidx = *(int*)RTA_DATA(route_attribute);
+                break;
             }
         }
+        if (!route_entry)
+            continue;
         if (deviceidx == m->top.c1.tuntap->ifindex)
-          {
+        {
             if (nlh->nlmsg_flags & NLM_F_REPLACE)
             {
               netlink_learn_route(m, NULL, &dst_mroute, 
@@ -309,9 +317,8 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
             }
           netlink_learn_route(m, &gateway, &dst_mroute,
                 nlh->nlmsg_type, metric, false);
-	}
+	    }
     }
-
 }
 
 
