@@ -1319,9 +1319,9 @@ multi_learn_addr (struct multi_context *m,
        if (balancer_add_instance (&newroute->balancer, mi))
         {
 
-        learn_address_script (m, mi, "add", addr);
-        if (flags & MULTI_ROUTE_STATIC)
-                mroute_helper_add (m->route_helper, addr->netbits);
+          learn_address_script (m, mi, "add", addr);
+          if (flags & MULTI_ROUTE_STATIC)
+            mroute_helper_add (m->route_helper, addr->netbits);
 	      /* add new route */
 	      hash_add_fast (m->vhash, bucket, &newroute->addr, hv, newroute);
 	}
