@@ -1057,9 +1057,9 @@ void reliable_renumber (struct send_reliable *rel, int offset)
 reliable_can_t
 reliable_can_send (struct send_reliable *rel, struct frame *frame)
 {
-  struct gc_arena gc = gc_new ();
   int i;
 #if defined(ENABLE_DEBUG)
+  struct gc_arena gc = gc_new ();
   int n_active = 0;
 #endif
   int n_resend = 0;
@@ -1110,6 +1110,7 @@ reliable_can_send (struct send_reliable *rel, struct frame *frame)
           break;
         }
     }
+#if defined(ENABLE_DEBUG)
   dmsg (D_REL_DEBUG, "ACK reliable_can_send active=%d current=%d current_probe=%d resend=%d can_probe=%d : %s",
        n_active,
        n_current,
@@ -1117,8 +1118,11 @@ reliable_can_send (struct send_reliable *rel, struct frame *frame)
        n_resend,
        can_probe,
        reliable_print_send_ids (rel, &gc));
+#endif
 
+#if defined(ENABLE_DEBUG)
   gc_free (&gc);
+#endif
     /* If a probe is not in queue now, but PMTUD wants and can send one,
      * tell the caller to not send anything else before this probe.
      */
