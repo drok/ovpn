@@ -8,19 +8,14 @@
 #  Copyright (C) 2017-2018 OpenVPN Inc <sales@openvpn.net>
 #
 
-%.service: %.service.in Makefile
-	$(AM_V_GEN)sed -e 's|\@sbindir\@|$(sbindir)|' \
-		$< > $@.tmp && mv $@.tmp $@
-
 EXTRA_DIST = \
 	tmpfiles-openvpn.conf \
+	openvpn-client.target.in \
 	openvpn-client@.service.in \
+	openvpn-server.target.in \
 	openvpn-server@.service.in
 
 # if ENABLE_SYSTEMD
-# systemdunit_DATA = \
-# 	openvpn-client@.service \
-# 	openvpn-server@.service
 # tmpfiles_DATA = \
 # 	tmpfiles-openvpn.conf
 # dist_doc_DATA = \

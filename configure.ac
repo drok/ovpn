@@ -1096,7 +1096,9 @@ AC_CONFIG_FILES([
 	distro/rpm/Makefile
 	distro/rpm/openvpn.spec
 	distro/systemd/openvpn-client@.service
+	distro/systemd/openvpn-client.target
 	distro/systemd/openvpn-server@.service
+	distro/systemd/openvpn-server.target
 	include/Makefile
 	src/Makefile
 	src/openvpnserv/Makefile

@@ -1,0 +1,8 @@
+[Unit]
+Description=OpenVPN client target
+
+After=network-online.target remote-fs.target nss-lookup.target
+Wants=network-online.target
+
+[Install]
+WantedBy=multi-user.target
