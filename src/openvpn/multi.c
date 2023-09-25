@@ -2481,9 +2481,6 @@ push_get_connection_params (struct multi_context *m, struct multi_instance *mi)
                   /* Learn the host route */
 		  multi_learn_in6_addr (m, mi, mi->context.c2.push_ifconfig_ipv6_local,
                         -1, true);
-                 /* Learn the prefix route */
-		  multi_learn_in6_addr (m, mi, mi->context.c2.push_ifconfig_ipv6_local,
-                        mi->context.c2.push_ifconfig_ipv6_netbits, true);
 		  /* TODO: find out where addresses are "unlearned"!! */
 		  msg (D_MULTI_LOW, "MULTI: primary virtual IPv6 for %s: %s",
 		       multi_instance_string (mi, false, &gc),
