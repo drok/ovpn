@@ -909,7 +909,5 @@ establish_http_proxy_passthru (struct http_proxy_info *p,
   return ret;
 }
 
-#else
-static void dummy(void) {}
 #endif /* ENABLE_HTTP_PROXY */
 

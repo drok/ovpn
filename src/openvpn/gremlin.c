@@ -216,6 +216,4 @@ void corrupt_gremlin (struct buffer *buf, int flags) {
     }
 }
 
-#else
-static void dummy(void) {}
 #endif

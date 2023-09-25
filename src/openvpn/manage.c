@@ -3324,6 +3324,4 @@ log_history_ref (const struct log_history *h, const int index)
     return NULL;
 }
 
-#else
-static void dummy(void) {}
 #endif /* ENABLE_MANAGEMENT */

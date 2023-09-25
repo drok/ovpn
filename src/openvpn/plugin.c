@@ -871,6 +871,4 @@ plugin_return_print (const int msglevel, const char *prefix, const struct plugin
 }
 #endif
 
-#else
-static void dummy(void) {}
 #endif /* ENABLE_PLUGIN */

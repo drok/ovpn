@@ -303,6 +303,4 @@ void lzo_print_stats (const struct lzo_compress_workspace *lzo_compwork, struct 
 #endif
 }
 
-#else
-static void dummy(void) {}
 #endif /* ENABLE_LZO */

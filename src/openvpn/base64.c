@@ -164,6 +164,4 @@ openvpn_base64_decode(const char *str, void *data, int size)
     return q - (unsigned char *) data;
 }
 
-#else
-static void dummy(void) {}
 #endif /* ENABLE_HTTP_PROXY, ENABLE_PKCS11, ENABLE_CLIENT_CR */

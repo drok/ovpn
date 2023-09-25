@@ -436,6 +436,7 @@ reliable_send_purge (struct send_reliable *rel, struct reliable_ack *ack,
     }
 }
 
+#ifdef ENABLE_DEBUG
 /* print the current sequence of active packet IDs */
 static const char *
 reliable_print_send_ids (const struct send_reliable *rel, struct gc_arena *gc)
@@ -466,12 +467,12 @@ reliable_print_rec_ids (const struct rec_reliable *rel, struct gc_arena *gc)
     {
       const struct rec_reliable_entry *e = &rel->array[i];
       if (e->active)
-	buf_printf (&out, " %s" packet_id_format,
-                 e->active == REL_PMTUD_PROBE ? "p" : "",
+	buf_printf (&out, " " packet_id_format,
                  (packet_id_print_type)e->packet_id);
     }
   return BSTR (&out);
 }
+#endif
 
 /* true if at least one free buffer available */
 bool

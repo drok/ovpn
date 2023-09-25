@@ -1466,7 +1466,7 @@ read_tun_header (struct tuntap* tt, uint8_t *buf, int len)
 #endif
 
 
-#ifndef WIN32
+#if !defined(WIN32) && !defined(TARGET_LINUX)
 static void
 open_tun_generic (const char *dev, const char *dev_type, const char *dev_node,
 		  bool ipv6_explicitly_supported, bool dynamic,
@@ -1575,7 +1575,9 @@ open_tun_generic (const char *dev, const char *dev_type, const char *dev_node,
       tt->actual_name = string_alloc (dynamic_opened ? dynamic_name : dev, NULL);
     }
 }
+#endif
 
+#if !defined(WIN32)
 static void
 close_tun_generic (struct tuntap *tt)
 {

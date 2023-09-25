@@ -554,9 +554,8 @@ mi_prefix (const struct multi_instance *mi)
 #if defined(ASSERT_ON_WORKAROUNDS)
   assert(mi && mi->msg_prefix);
 #else
-  else
-    return "UNDEF_I";
 #endif
+  return "UNDEF_I";
 }
 
 /*
@@ -1352,7 +1351,7 @@ multi_get_instance_by_virtual_addr_routed_ipv6 (struct multi_context *m,
   if (mroute_addr_equal (addr, &m->local))
     return NULL;
 
-    {
+  {
       struct mroute_helper *rh = m->route_helper;
       struct mroute_addr tryaddr;
       int i;
@@ -1382,8 +1381,8 @@ multi_get_instance_by_virtual_addr_routed_ipv6 (struct multi_context *m,
             break;
             }
         }
-    }
-    if (!route) {
+  }
+  if (!route) {
         route = (struct multi_route *) hash_lookup (m->vhash, addr);
 
         /* does host route (possible cached) exist? */
@@ -1400,7 +1399,7 @@ multi_get_instance_by_virtual_addr_routed_ipv6 (struct multi_context *m,
             route->last_reference = now;
             ret = mi;
         }
-    }
+  }
 
 #ifdef ENABLE_DEBUG
   if (check_debug_level (D_MULTI_DEBUG))
@@ -3440,7 +3439,6 @@ multi_shutdown_all(struct multi_context *m)
       {
         interval_t wakeup = BIG_TIMEOUT;
         struct context *c;
-        int status;
         struct multi_instance *mi = (struct multi_instance *) he->value;
         c = &mi->context;
         if (c->c2.tls_multi)
@@ -3448,7 +3446,7 @@ multi_shutdown_all(struct multi_context *m)
             set_prefix(mi);
             c->c2.tls_multi->shutdown = true;
             bool was_pending = !!c->c2.to_link.len;
-            status = tls_multi_process
+            tls_multi_process
                   (c->c2.tls_multi, &c->c2.to_link, &c->c2.to_link_addr,
                       get_link_socket_info (c), &wakeup);
             if (c->c2.to_link.len && !was_pending)

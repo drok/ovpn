@@ -1162,7 +1162,6 @@ reject_tun_packet (struct context *c)
   if (is_ipv4 (tunnel_type, &ipbuf))
     {
       const struct openvpn_iphdr *pip;
-      int hlen;
 
       pip = (struct openvpn_iphdr *) BPTR (&ipbuf);
       verify_align_4 (&ipbuf);
@@ -1213,7 +1212,6 @@ reject_tun_packet (struct context *c)
          * also advertise the UNRELIABLE_RELIABLE quirk.
          */
       const struct openvpn_ipv6hdr *pip;
-      int hlen;
 
       pip = (struct openvpn_ipv6hdr *) BPTR (&ipbuf);
       verify_align_4 (&ipbuf);

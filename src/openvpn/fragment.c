@@ -435,6 +435,4 @@ fragment_ready_to_send (struct fragment_master *f, struct buffer *buf,
     return false;
 }
 
-#else
-static void dummy(void) {}
 #endif

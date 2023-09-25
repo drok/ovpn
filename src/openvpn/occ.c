@@ -309,6 +309,4 @@ process_received_occ_msg (struct context *c)
   c->c2.buf.len = 0; /* don't pass packet on */
 }
 
-#else
-static void dummy(void) {}
 #endif

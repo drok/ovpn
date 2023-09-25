@@ -135,7 +135,7 @@ hash_remove_fast (struct hash *hash,
 	    prev->next = he->next;
 	  else
 	    bucket->list = he->next;
-            *valueptr = he->value;
+          *valueptr = he->value;
 	  free (he);
 	  --hash->n_elements;
 	  return true;

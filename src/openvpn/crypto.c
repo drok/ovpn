@@ -155,10 +155,7 @@ openvpn_encrypt (struct buffer *buf, struct buffer work,
 	  ASSERT (cipher_ctx_reset(ctx->cipher, iv_buf));
 
 	  /* Buffer overflow check */
-#if defined(ASSERT_ON_WORKAROUNDS)
-          uint16_t frame_padding = frame_get_data_padding(frame, 0);
-          uint16_t cipher_block_size = cipher_ctx_block_size(ctx->cipher);
-#else
+#if !defined(ASSERT_ON_WORKAROUNDS)
 	  if (!buf_safe (&work, buf->len + frame_get_data_padding(frame, buf->len)))
 	    {
 	      msg (D_CRYPT_ERRORS, "ENCRYPT: buffer size error, bc=%d bo=%d bl=%d wc=%d wo=%d wl=%d cbs=%d",
@@ -414,8 +411,6 @@ crypto_get_headroom(const struct key_type* kt,
                     bool packet_id_long_form)
 {
 
-  size_t iv_len = (cipher_defined && use_iv && cipher_kt_mode_ofb_cfb(kt->cipher))
-                    ? cipher_kt_iv_size (kt->cipher) : 0;
   size_t packet_id_len  = packet_id ? packet_id_size (packet_id_long_form
 #ifdef ENABLE_OFB_CFB_MODE
             || cipher_kt_mode_ofb_cfb(kt->cipher)
@@ -1123,7 +1118,6 @@ read_passphrase_hash (const char *passphrase_file,
 		      uint8_t *output,
 		      int len)
 {
-  unsigned int outlen = 0;
   md_ctx_t md;
 
   assert (len >= md_kt_size(digest));
@@ -1457,7 +1451,6 @@ prng_bytes (uint8_t *output, int len)
       const int md_size = md_kt_size (nonce_md);
       while (len > 0)
 	{
-	  unsigned int outlen = 0;
 	  const int blen = min_int (len, md_size);
 	  md_full(nonce_md, nonce_data, md_size + nonce_secret_len, nonce_data);
 	  memcpy (output, nonce_data, blen);

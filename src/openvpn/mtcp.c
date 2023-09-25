@@ -74,6 +74,7 @@ struct ta_iow_flags
   unsigned int sock;
 };
 
+#if defined(ENABLE_DEBUG)
 static const char *
 pract (int action)
 {
@@ -105,6 +106,7 @@ pract (int action)
       return "?";
     }
 }
+#endif
 
 static struct multi_instance *
 multi_create_instance_tcp (struct multi_context *m)
@@ -328,6 +330,7 @@ multi_tcp_process_outgoing_link (struct multi_context *m, bool defer, const unsi
 }
 #endif
 
+#if 0
 static int
 multi_tcp_wait_lite (struct multi_context *m, struct multi_instance *mi, const int action, bool *tun_input_pending)
 {
@@ -391,7 +394,9 @@ multi_tcp_wait_lite (struct multi_context *m, struct multi_instance *mi, const i
       return TA_UNDEF;
     }
 }
+#endif
 
+#if 0
 static struct multi_instance *
 multi_tcp_dispatch (struct multi_context *m, struct multi_instance *mi, const int action)
 {
@@ -457,6 +462,7 @@ multi_tcp_dispatch (struct multi_context *m, struct multi_instance *mi, const in
   m->mpp_touched = NULL;
   return touched;
 }
+#endif
 
 int
 multi_tcp_post (struct multi_context *m, struct multi_instance *mi, const int action)
