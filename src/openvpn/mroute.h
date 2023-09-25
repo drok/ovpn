@@ -208,7 +208,7 @@ mroute_addr_hash_ptr (const struct mroute_addr *a)
 static inline uint32_t
 mroute_addr_hash_len (const struct mroute_addr *a)
 {
-  return (uint32_t) (a->netbits >> 3) + 2;
+  return (uint32_t) a->len + 2;
 }
 
 static inline void

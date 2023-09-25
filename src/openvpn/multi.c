@@ -302,7 +302,9 @@ multi_reap_instance (struct multi_context *m,
     }
   if (mi->context.c2.push_ifconfig_ipv6_defined)
     {
-      mroute_get_in6_addr(&addr, mi->context.c2.push_ifconfig_ipv6_local, 0);
+      mroute_get_in6_addr(&addr, mi->context.c2.push_ifconfig_ipv6_local, MR_WITH_NETBITS);
+      addr.netbits =  mi->context.c2.push_ifconfig_ipv6_netbits;
+      mroute_addr_mask_host_bits (&addr);
       route = (struct multi_route *) hash_lookup (m->vhash, &addr);
       if (route)
         {
@@ -1163,8 +1165,7 @@ multi_unlearn_addr (struct multi_context *m,
               mi_prefix(mi)
               );
 
-        if (route->flags & MULTI_ROUTE_STATIC)
-            mroute_helper_del (m->route_helper, route->addr.netbits);
+        mroute_helper_del (m->route_helper, route->addr.netbits);
 
         if (balancer_is_empty (&route->balancer))
           {
@@ -1320,8 +1321,7 @@ multi_learn_addr (struct multi_context *m,
         {
 
           learn_address_script (m, mi, "add", addr);
-          if (flags & MULTI_ROUTE_STATIC)
-            mroute_helper_add (m->route_helper, addr->netbits);
+          mroute_helper_add (m->route_helper, addr->netbits);
 	      /* add new route */
 	      hash_add_fast (m->vhash, bucket, &newroute->addr, hv, newroute);
 	}
@@ -1337,6 +1337,94 @@ multi_learn_addr (struct multi_context *m,
     }
 
   return owner;
+}
+
+/*
+ * Get client instance based on virtual address.
+ */
+static struct multi_instance *
+multi_get_instance_by_virtual_addr_routed_ipv6 (struct multi_context *m,
+				    const struct mroute_addr *addr)
+{
+  struct multi_route *route;
+  struct multi_instance *ret = NULL;
+  /* check for local address */
+  if (mroute_addr_equal (addr, &m->local))
+    return NULL;
+
+    {
+      struct mroute_helper *rh = m->route_helper;
+      struct mroute_addr tryaddr;
+      int i;
+
+      /* cycle through each CIDR length */
+      for (i = 0; i < rh->n_net_len; ++i)
+        {
+        tryaddr = *addr;
+        tryaddr.type |= MR_WITH_NETBITS;
+        tryaddr.netbits = rh->net_len[i];
+        mroute_addr_mask_host_bits (&tryaddr);
+
+        /* look up a possible route with netbits netmask */
+        route = (struct multi_route *) hash_lookup (m->vhash, &tryaddr);
+            if (route)
+                {
+                if (!balancer_is_empty(&route->balancer) &&
+                    (ret = balancer_select (&route->balancer)) != NULL)
+                    {
+                    /* a destination was found, ret is it.*/
+                    }
+
+    #ifdef IMPLEMENT_ROUTE_CACHING
+            /* found an applicable route, cache host route */
+            multi_learn_addr (m, mi, addr, MULTI_ROUTE_CACHE|MULTI_ROUTE_AGEABLE);
+    #endif
+            break;
+            }
+        }
+    }
+    if (!route) {
+        route = (struct multi_route *) hash_lookup (m->vhash, addr);
+
+        /* does host route (possible cached) exist? */
+        if (route)
+        {
+            /*
+            * XXX is this used to map the source of a packet or the destination
+            * it would be wrong to map the source this way.
+            * this lookup matches only one host destination
+            * so _select makes little sense, but it just returns
+            * the only available instance, which will be route->balancer.instance
+            */
+            struct multi_instance *mi = balancer_select (&route->balancer);
+            route->last_reference = now;
+            ret = mi;
+        }
+    }
+
+#ifdef ENABLE_DEBUG
+  if (check_debug_level (D_MULTI_DEBUG))
+    {
+      struct gc_arena gc = gc_new ();
+      const char *addr_text = mroute_addr_print (addr, &gc);
+      if (ret)
+	{
+         dmsg (D_MULTI_DEBUG, "GET INST BY VIRT/ipv6: %s -> %s via %s",
+	       addr_text,
+	       multi_instance_string (ret, false, &gc),
+	       mroute_addr_print (&route->addr, &gc));
+	}
+      else
+	{
+         dmsg (D_MULTI_DEBUG, "GET INST BY VIRT/ipv6: %s [failed]",
+	       addr_text);
+	}
+      gc_free (&gc);
+    }
+#endif
+
+  assert (!(ret && ret->halt));
+  return ret;
 }
 
 /*
@@ -2390,6 +2478,10 @@ push_get_connection_params (struct multi_context *m, struct multi_instance *mi)
 
 	      if (mi->context.c2.push_ifconfig_ipv6_defined)
 		{
+                  /* Learn the host route */
+		  multi_learn_in6_addr (m, mi, mi->context.c2.push_ifconfig_ipv6_local,
+                        -1, true);
+                 /* Learn the prefix route */
 		  multi_learn_in6_addr (m, mi, mi->context.c2.push_ifconfig_ipv6_local,
                         mi->context.c2.push_ifconfig_ipv6_netbits, true);
 		  /* TODO: find out where addresses are "unlearned"!! */
@@ -3075,9 +3167,16 @@ multi_process_incoming_tun (struct multi_context *m, const unsigned int mpp_flag
 	  else
 	    {
               struct multi_instance *mi;
-              if (dest.type == MR_ADDR_IPV6)
-                dest.netbits = m->top.options.ifconfig_ipv6_netbits;
-              mi = multi_get_instance_by_virtual_addr (m, &dest, dev_type == DEV_TYPE_TUN);
+              /* TODO: Optimize IPv6 to search routed prefixes first?
+               * As it is, an IPv6 packet incurs 3 hashes:
+               * 1. host
+               * 2. pool ip
+               * 3. routed prefixes
+               */
+              if (dev_type == DEV_TYPE_TUN && dest.type == MR_ADDR_IPV6)
+                mi = multi_get_instance_by_virtual_addr_routed_ipv6 (m, &dest);
+              else
+                mi = multi_get_instance_by_virtual_addr (m, &dest, dev_type == DEV_TYPE_TUN);
 
 	      if (mi)
 		{

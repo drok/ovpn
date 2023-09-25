@@ -454,7 +454,7 @@ mroute_helper_regenerate (struct mroute_helper *mh)
 	{
 	  buf_printf (&out, " /%d", mh->net_len[i]);
 	}
-      dmsg (D_MULTI_DEBUG, "%s", BSTR (&out));
+      dmsg (D_ROUTE_DEBUG, "%s", BSTR (&out));
       gc_free (&gc);
     }
 #endif
@@ -463,7 +463,7 @@ mroute_helper_regenerate (struct mroute_helper *mh)
 void
 mroute_helper_add (struct mroute_helper *mh, const uint8_t netbits)
 {
-  if (netbits >= 0)
+  if (netbits > 0)
     {
       assert (netbits < MR_HELPER_NET_LEN);
       ++mh->cache_generation;
@@ -476,7 +476,7 @@ mroute_helper_add (struct mroute_helper *mh, const uint8_t netbits)
 void
 mroute_helper_del (struct mroute_helper *mh, const uint8_t netbits)
 {
-  if (netbits >= 0)
+  if (netbits > 0)
     {
       assert (netbits < MR_HELPER_NET_LEN);
       ++mh->cache_generation;

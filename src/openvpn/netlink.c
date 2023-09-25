@@ -189,6 +189,14 @@ netlink_learn_route(struct multi_context *m,
                     multi_unlearn_addr (m, i->ptr, dst);
                   }
               }
+          } else {
+                msg (D_NETLINK_ERRORS, "NETLINK: %s %s route to %s via %s (NOT KNOWN) %s %d",
+                    nlmsg_type == RTM_NEWROUTE ? "Ignoting add" : "Ignoring delete",
+                    multihop ? "multihop" : "static",
+                    dst_str,
+                    gateway_str,
+                    multihop ? "weight" : "metric",
+                    metric);
           }
         gc_free (&gc);
       }
