@@ -63,3 +63,6 @@ tests/unit_tests/**/*_testdriver
 
 src/openvpn/openvpn
 config-version.h
+/livetest
+/ovpn-*.tar.bz2
+
