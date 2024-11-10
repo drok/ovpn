@@ -75,9 +75,9 @@ occ_compute_strings (struct context *c)
 {
   struct gc_arena gc = gc_new ();
   c->c2.options_string_local =
-    options_string (&c->options, &c->c2.bugfixes, c->c2.frame, c->c1.tuntap, false, &gc);
+    options_string (&c->options, &c->c2.tls_multi->bugfixes, c->c2.frame, c->c1.tuntap, false, &gc);
   c->c2.options_string_remote =
-    options_string (&c->options, &c->c2.bugfixes, c->c2.frame, c->c1.tuntap, true, &gc);
+    options_string (&c->options, &c->c2.tls_multi->bugfixes, c->c2.frame, c->c1.tuntap, true, &gc);
 
   msg (D_SHOW_OCC, "Local Options String: '%s'", c->c2.options_string_local);
   msg (D_SHOW_OCC, "Expected Remote Options String: '%s'",
