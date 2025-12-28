@@ -36,7 +36,7 @@ AC_CONFIG_HEADERS([config.h])
 AC_CONFIG_SRCDIR([src/openvpn/syshead.h])
 AC_CONFIG_MACRO_DIR([m4])
 
-AM_INIT_AUTOMAKE(dist-bzip2 no-dist-gzip subdir-objects foreign parallel-tests) dnl NB: Do not [quote] this parameter.
+AM_INIT_AUTOMAKE(dist-bzip2 no-dist-gzip foreign parallel-tests) dnl NB: Do not [quote] this parameter.
 AC_CANONICAL_HOST
 AC_USE_SYSTEM_EXTENSIONS
 
