@@ -228,6 +228,7 @@ struct tls_options
 {
   /* our master TLS context from which all SSL objects derived */
   struct tls_root_ctx ssl_ctx;
+  #define SLEEPTIME_ON_BADKEYS 62
 
   /* data channel cipher, hmac, and key lengths */
   struct key_type key_type;

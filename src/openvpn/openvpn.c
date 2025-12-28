@@ -163,7 +163,7 @@ openvpn_main (int argc, char *argv[])
 
   /* signify first time for components which can
      only be initialized once per program instantiation. */
-  c.first_time = true;
+  c.why_restart = FIRST_TIME;
 
   /* initialize program-wide statics */
   if (init_static ())
@@ -264,7 +264,7 @@ openvpn_main (int argc, char *argv[])
 	    init_query_passwords (&c);
 
 	  /* become a daemon if --daemon */
-	  if (c.first_time)
+	  if (c.why_restart == FIRST_TIME)
 	    {
 	      c.did_we_daemonize = possibly_become_daemon (&c.options);
 	      write_pid (c.options.writepid);
@@ -303,7 +303,8 @@ openvpn_main (int argc, char *argv[])
 		}
 
 	      /* indicates first iteration -- has program-wide scope */
-	      c.first_time = false;
+              if (c.why_restart == FIRST_TIME)
+	        c.why_restart = UNKNOWN_RESTART_REASON;
 
 	      /* any signals received? */
 	      if (IS_SIG (&c))

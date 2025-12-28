@@ -77,10 +77,10 @@ context_clear_2 (struct context *c)
 void
 context_clear_all_except_first_time (struct context *c)
 {
-  const bool first_time_save = c->first_time;
+  const bool first_time_save = (c->why_restart == FIRST_TIME);
   const struct context_persist cpsave = c->persist;
   context_clear (c);
-  c->first_time = first_time_save;
+  c->why_restart = first_time_save ? FIRST_TIME : UNKNOWN_RESTART_REASON;
   c->persist = cpsave;
 }
 
@@ -512,7 +512,7 @@ context_init_1 (struct context *c)
   init_connection_list (c);
 
 #if defined(ENABLE_PKCS11)
-  if (c->first_time) {
+  if (c->why_restart == FIRST_TIME) {
     int i;
     pkcs11_initialize (true, c->options.pkcs11_pin_cache_period);
     for (i=0;i<MAX_PARMS && c->options.pkcs11_providers[i] != NULL;i++)
@@ -972,7 +972,7 @@ do_uid_gid_chroot (struct context *c, bool no_delay)
 	{
 	  if (no_delay)
 	    platform_chroot (c->options.chroot_dir);
-	  else if (c->first_time)
+	  else if (c->why_restart == FIRST_TIME)
 	    msg (M_INFO, "NOTE: chroot %s", why_not);
 	}
 
@@ -983,12 +983,12 @@ do_uid_gid_chroot (struct context *c, bool no_delay)
 	    platform_group_set (&c0->platform_state_group);
 	    platform_user_set (&c0->platform_state_user);
 	  }
-	  else if (c->first_time)
+	  else if (c->why_restart == FIRST_TIME)
 	    msg (M_INFO, "NOTE: UID/GID downgrade %s", why_not);
 	}
 
 #ifdef ENABLE_MEMSTATS
-      if (c->first_time && c->options.memstats_fn)
+      if (c->why_restart == FIRST_TIME && c->options.memstats_fn)
 	mstats_open(c->options.memstats_fn);
 #endif
 
@@ -1007,7 +1007,7 @@ do_uid_gid_chroot (struct context *c, bool no_delay)
 	    else
 	      msg (M_INFO, "setcon to '%s' succeeded", c->options.selinux_context);
 	  }
-	  else if (c->first_time)
+	  else if (c->why_restart == FIRST_TIME)
 	    msg (M_INFO, "NOTE: setcon %s", why_not);
 	}
 #endif
@@ -2078,6 +2078,10 @@ socket_restart_pause (struct context *c)
   if (do_hold ())
     sec = 0;
 
+  /* Wait if the keys/CRL are bad, for cron to update them */
+  if (c->why_restart == BAD_KEYS)
+        sec = SLEEPTIME_ON_BADKEYS;
+
   if (sec)
     {
       msg (D_RESTART, "Restart pause, %d second(s)", sec);
@@ -2091,7 +2095,7 @@ socket_restart_pause (struct context *c)
 static void
 do_startup_pause (struct context *c)
 {
-  if (!c->first_time)
+  if (c->why_restart != FIRST_TIME)
     socket_restart_pause (c);
   else
     do_hold (); /* do management hold on first context initialization */
@@ -2260,11 +2264,16 @@ do_init_crypto_tls_c1 (struct context *c)
 	      ASSERT (0);
 	    }
 	  c->sig->signal_text = "private-key-password-failure";
+          c->why_restart = BAD_KEYS;
 	  return;
 #else
 	  msg (M_FATAL, "Error: private key password verification failed");
 #endif
 	}
+      else
+        {
+          c->why_restart = UNKNOWN_RESTART_REASON;
+        }
 
       /* Get cipher & hash algorithms */
       init_key_type (&c->c1.ks.key_type, options->ciphername,
@@ -2616,7 +2625,7 @@ do_option_warnings (struct context *c)
     msg (M_WARN, "WARNING: you are using chroot without specifying user and group -- this may cause the chroot jail to be insecure");
 
 #if P2MP
-  if (o->pull && o->ifconfig_local && c->first_time)
+  if (o->pull && o->ifconfig_local && c->why_restart == FIRST_TIME)
     msg (M_WARN, "WARNING: using --pull/--client and --ifconfig together is probably not what you want");
 
 #if P2MP_SERVER
@@ -2902,7 +2911,7 @@ do_print_data_channel_mtu_parms (struct context *c)
 static void
 do_init_first_time (struct context *c)
 {
-  if (c->first_time && !c->c0)
+  if (c->why_restart == FIRST_TIME && !c->c0)
     {
       struct context_0 *c0;
 
@@ -3488,7 +3497,7 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
     }
 
   /* should we disable paging? */
-  if (c->first_time && options->mlock)
+  if ((!c->why_restart) && options->mlock)
     platform_mlockall (true);
 
 #if P2MP
@@ -3654,7 +3663,7 @@ init_instance (struct context *c, const struct env_set *env, const unsigned int 
 
 #if PORT_SHARE
   /* share OpenVPN port with foreign (such as HTTPS) server */
-  if (c->first_time && (c->mode == CM_P2P || c->mode == CM_TOP))
+  if ((!c->why_restart) && (c->mode == CM_P2P || c->mode == CM_TOP))
     init_port_share (c);
 #endif
 	  
@@ -3867,7 +3876,8 @@ inherit_context_top (struct context *dest,
    */
   dest->mode = CM_TOP_CLONE; 
 
-  dest->first_time = false;
+  if (dest->why_restart == FIRST_TIME)
+        dest->why_restart = UNKNOWN_RESTART_REASON;
   dest->c0 = NULL;
 
   options_detach (&dest->options);
@@ -3989,7 +3999,7 @@ do_test_crypto (const struct options *o)
       context_clear (&c);
       c.options = *o;
       options_detach (&c.options);
-      c.first_time = true;
+      c.why_restart = FIRST_TIME;
       test_crypto_thread ((void *) &c);
       return true;
     }

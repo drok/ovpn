@@ -492,8 +492,11 @@ struct context
   struct options options;       /**< Options loaded from command line or
                                  *   configuration file. */
 
-  bool first_time;              /**< True on the first iteration of
-                                 *   OpenVPN's main loop. */
+  enum {
+        FIRST_TIME = 0,           /* Only on first iteration of main loop */
+        BAD_KEYS,                 /* If the TLS keys were bad */
+        UNKNOWN_RESTART_REASON,   /* All other reasons (timeouts, etc) */
+  } why_restart;
 
   /* context modes */
 # define CM_P2P            0 /* standalone point-to-point session or client */
