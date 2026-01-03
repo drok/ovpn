@@ -20,7 +20,7 @@
 include $(top_srcdir)/tests/srcpaths.inc
 include $(top_srcdir)/tests/unit/rules.inc
 
-UUT = $(openvpn_srcdir)/buffer.c
+UUT = ../../../src/openvpn/buffer.c
 
 # If any test is expected to fail (eg, new test, WIP, on TODO list), add it here
 # XFAIL_TESTS +=

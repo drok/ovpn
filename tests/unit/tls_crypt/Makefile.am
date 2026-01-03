@@ -20,17 +20,17 @@
 include $(top_srcdir)/tests/srcpaths.inc
 include $(top_srcdir)/tests/unit/rules.inc
 
-UUT = 	$(openvpn_srcdir)/tls_crypt.c
+UUT = 	../../../src/openvpn/tls_crypt.c
 
 # Additional implementations. Should these be mocked instead of linked?
 UUT += \
-	$(openvpn_srcdir)/buffer.c \
-	$(openvpn_srcdir)/crypto.c \
-	$(openvpn_srcdir)/crypto_mbedtls.c \
-	$(openvpn_srcdir)/crypto_openssl.c \
-	$(openvpn_srcdir)/packet_id.c \
-	$(openvpn_srcdir)/otime.c \
-	$(openvpn_srcdir)/platform.c
+	../../../src/openvpn/buffer.c \
+	../../../src/openvpn/crypto.c \
+	../../../src/openvpn/crypto_mbedtls.c \
+	../../../src/openvpn/crypto_openssl.c \
+	../../../src/openvpn/packet_id.c \
+	../../../src/openvpn/otime.c \
+	../../../src/openvpn/platform.c
 
 # If any test is expected to fail (eg, new test, WIP, on TODO list), add it here
 # XFAIL_TESTS +=

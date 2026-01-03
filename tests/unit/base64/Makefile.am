@@ -20,7 +20,8 @@
 include $(top_srcdir)/tests/srcpaths.inc
 include $(top_srcdir)/tests/unit/rules.inc
 
-UUT = $(openvpn_srcdir)/base64.c
+UUT = ../../../src/openvpn/base64.c
+# UUT = $(openvpn_srcdir)/base64.c
 
 # If any test is expected to fail (eg, new test, WIP, on TODO list), add it here
 # XFAIL_TESTS +=

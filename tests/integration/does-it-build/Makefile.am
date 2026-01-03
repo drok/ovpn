@@ -35,64 +35,64 @@ TCRYPTO_LOG_COMPILER = $(srcdir)/t_lpback.sh
 # Sources common to all releases of the project, and all buildables
 # (client/server/p2p/util)
 common_sources = \
-    $(openvpn_srcdir)/base64.c              $(openvpn_srcdir)/base64.h \
-    $(openvpn_srcdir)/buffer.c              $(openvpn_srcdir)/buffer.h \
-    $(openvpn_srcdir)/crypto.c              $(openvpn_srcdir)/crypto.h \
-    $(openvpn_srcdir)/error.c               $(openvpn_srcdir)/error.h \
-    $(openvpn_srcdir)/event.c               $(openvpn_srcdir)/event.h \
-    $(openvpn_srcdir)/fdmisc.c              $(openvpn_srcdir)/fdmisc.h \
-    $(openvpn_srcdir)/forward.c             $(openvpn_srcdir)/forward.h \
-                                            $(openvpn_srcdir)/forward-inline.h \
-    $(openvpn_srcdir)/fragment.c            $(openvpn_srcdir)/fragment.h \
-    $(openvpn_srcdir)/gremlin.c             $(openvpn_srcdir)/gremlin.h \
-    $(openvpn_srcdir)/helper.c              $(openvpn_srcdir)/helper.h \
-    $(openvpn_srcdir)/init.c                $(openvpn_srcdir)/init.h \
-    $(openvpn_srcdir)/interval.c            $(openvpn_srcdir)/interval.h \
-    $(openvpn_srcdir)/list.c                $(openvpn_srcdir)/list.h \
-    $(openvpn_srcdir)/lzo.c                 $(openvpn_srcdir)/lzo.h \
-    $(openvpn_srcdir)/manage.c              $(openvpn_srcdir)/manage.h \
-    $(openvpn_srcdir)/mbuf.c                $(openvpn_srcdir)/mbuf.h \
-    $(openvpn_srcdir)/misc.c                $(openvpn_srcdir)/misc.h \
-    $(openvpn_srcdir)/mroute.c              $(openvpn_srcdir)/mroute.h \
-    $(openvpn_srcdir)/mss.c                 $(openvpn_srcdir)/mss.h \
-    $(openvpn_srcdir)/mtcp.c                $(openvpn_srcdir)/mtcp.h \
-    $(openvpn_srcdir)/mtu.c                 $(openvpn_srcdir)/mtu.h \
-    $(openvpn_srcdir)/mudp.c                $(openvpn_srcdir)/mudp.h \
-    $(openvpn_srcdir)/multi.c               $(openvpn_srcdir)/multi.h \
-    $(openvpn_srcdir)/ntlm.c                $(openvpn_srcdir)/ntlm.h \
-    $(openvpn_srcdir)/occ.c                 $(openvpn_srcdir)/occ.h \
-                                            $(openvpn_srcdir)/occ-inline.h \
-    $(openvpn_srcdir)/openvpn.c             $(openvpn_srcdir)/openvpn.h \
-    $(openvpn_srcdir)/options.c             $(openvpn_srcdir)/options.h \
-    $(openvpn_srcdir)/otime.c               $(openvpn_srcdir)/otime.h \
-    $(openvpn_srcdir)/packet_id.c           $(openvpn_srcdir)/packet_id.h \
-    $(openvpn_srcdir)/perf.c                $(openvpn_srcdir)/perf.h \
-    $(openvpn_srcdir)/ping.c                $(openvpn_srcdir)/ping.h \
-                                            $(openvpn_srcdir)/ping-inline.h \
-    $(openvpn_srcdir)/plugin.c              $(openvpn_srcdir)/plugin.h \
-    $(openvpn_srcdir)/pool.c                $(openvpn_srcdir)/pool.h \
-    $(openvpn_srcdir)/proto.c               $(openvpn_srcdir)/proto.h \
-    $(openvpn_srcdir)/proxy.c               $(openvpn_srcdir)/proxy.h \
-    $(openvpn_srcdir)/push.c                $(openvpn_srcdir)/push.h \
-    $(openvpn_srcdir)/reliable.c            $(openvpn_srcdir)/reliable.h \
-    $(openvpn_srcdir)/route.c               $(openvpn_srcdir)/route.h \
-    $(openvpn_srcdir)/schedule.c            $(openvpn_srcdir)/schedule.h \
-    $(openvpn_srcdir)/session_id.c          $(openvpn_srcdir)/session_id.h \
-    $(openvpn_srcdir)/shaper.c              $(openvpn_srcdir)/shaper.h \
-    $(openvpn_srcdir)/sig.c                 $(openvpn_srcdir)/sig.h \
-    $(openvpn_srcdir)/socket.c              $(openvpn_srcdir)/socket.h \
-    $(openvpn_srcdir)/socks.c               $(openvpn_srcdir)/socks.h \
-    $(openvpn_srcdir)/ssl.c                 $(openvpn_srcdir)/ssl.h \
-    $(openvpn_srcdir)/status.c              $(openvpn_srcdir)/status.h \
-    $(openvpn_srcdir)/tun.c                 $(openvpn_srcdir)/tun.h \
-    $(openvpn_srcdir)/basic.h \
-    $(openvpn_srcdir)/circ_list.h \
-    $(openvpn_srcdir)/common.h \
-    $(openvpn_srcdir)/errlevel.h \
-    $(openvpn_srcdir)/integer.h \
-    $(openvpn_srcdir)/memdbg.h \
-    $(openvpn_srcdir)/openvpn-plugin.h \
-    $(openvpn_srcdir)/syshead.h
+    ../../../src/openvpn/base64.c           ../../../src/openvpn/base64.h \
+    ../../../src/openvpn/buffer.c           ../../../src/openvpn/buffer.h \
+    ../../../src/openvpn/crypto.c           ../../../src/openvpn/crypto.h \
+    ../../../src/openvpn/error.c            ../../../src/openvpn/error.h \
+    ../../../src/openvpn/event.c            ../../../src/openvpn/event.h \
+    ../../../src/openvpn/fdmisc.c           ../../../src/openvpn/fdmisc.h \
+    ../../../src/openvpn/forward.c          ../../../src/openvpn/forward.h \
+                                            ../../../src/openvpn/forward-inline.h \
+    ../../../src/openvpn/fragment.c         ../../../src/openvpn/fragment.h \
+    ../../../src/openvpn/gremlin.c          ../../../src/openvpn/gremlin.h \
+    ../../../src/openvpn/helper.c           ../../../src/openvpn/helper.h \
+    ../../../src/openvpn/init.c             ../../../src/openvpn/init.h \
+    ../../../src/openvpn/interval.c         ../../../src/openvpn/interval.h \
+    ../../../src/openvpn/list.c             ../../../src/openvpn/list.h \
+    ../../../src/openvpn/lzo.c              ../../../src/openvpn/lzo.h \
+    ../../../src/openvpn/manage.c           ../../../src/openvpn/manage.h \
+    ../../../src/openvpn/mbuf.c             ../../../src/openvpn/mbuf.h \
+    ../../../src/openvpn/misc.c             ../../../src/openvpn/misc.h \
+    ../../../src/openvpn/mroute.c           ../../../src/openvpn/mroute.h \
+    ../../../src/openvpn/mss.c              ../../../src/openvpn/mss.h \
+    ../../../src/openvpn/mtcp.c             ../../../src/openvpn/mtcp.h \
+    ../../../src/openvpn/mtu.c              ../../../src/openvpn/mtu.h \
+    ../../../src/openvpn/mudp.c             ../../../src/openvpn/mudp.h \
+    ../../../src/openvpn/multi.c            ../../../src/openvpn/multi.h \
+    ../../../src/openvpn/ntlm.c             ../../../src/openvpn/ntlm.h \
+    ../../../src/openvpn/occ.c              ../../../src/openvpn/occ.h \
+                                            ../../../src/openvpn/occ-inline.h \
+    ../../../src/openvpn/openvpn.c          ../../../src/openvpn/openvpn.h \
+    ../../../src/openvpn/options.c          ../../../src/openvpn/options.h \
+    ../../../src/openvpn/otime.c            ../../../src/openvpn/otime.h \
+    ../../../src/openvpn/packet_id.c        ../../../src/openvpn/packet_id.h \
+    ../../../src/openvpn/perf.c             ../../../src/openvpn/perf.h \
+    ../../../src/openvpn/ping.c             ../../../src/openvpn/ping.h \
+                                            ../../../src/openvpn/ping-inline.h \
+    ../../../src/openvpn/plugin.c           ../../../src/openvpn/plugin.h \
+    ../../../src/openvpn/pool.c             ../../../src/openvpn/pool.h \
+    ../../../src/openvpn/proto.c            ../../../src/openvpn/proto.h \
+    ../../../src/openvpn/proxy.c            ../../../src/openvpn/proxy.h \
+    ../../../src/openvpn/push.c             ../../../src/openvpn/push.h \
+    ../../../src/openvpn/reliable.c         ../../../src/openvpn/reliable.h \
+    ../../../src/openvpn/route.c            ../../../src/openvpn/route.h \
+    ../../../src/openvpn/schedule.c         ../../../src/openvpn/schedule.h \
+    ../../../src/openvpn/session_id.c       ../../../src/openvpn/session_id.h \
+    ../../../src/openvpn/shaper.c           ../../../src/openvpn/shaper.h \
+    ../../../src/openvpn/sig.c              ../../../src/openvpn/sig.h \
+    ../../../src/openvpn/socket.c           ../../../src/openvpn/socket.h \
+    ../../../src/openvpn/socks.c            ../../../src/openvpn/socks.h \
+    ../../../src/openvpn/ssl.c              ../../../src/openvpn/ssl.h \
+    ../../../src/openvpn/status.c           ../../../src/openvpn/status.h \
+    ../../../src/openvpn/tun.c              ../../../src/openvpn/tun.h \
+    ../../../src/openvpn/basic.h \
+    ../../../src/openvpn/circ_list.h \
+    ../../../src/openvpn/common.h \
+    ../../../src/openvpn/errlevel.h \
+    ../../../src/openvpn/integer.h \
+    ../../../src/openvpn/memdbg.h \
+    ../../../src/openvpn/openvpn-plugin.h \
+    ../../../src/openvpn/syshead.h
     
 # If any test is expected to fail (eg, new test, WIP, on TODO list), add it here
 # XFAIL_TESTS +=

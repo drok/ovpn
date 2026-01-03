@@ -9,6 +9,8 @@
 #  Copyright (C) 2006-2012 Alon Bar-Lev <alon.barlev@gmail.com>
 #
 
+AUTOMAKE_OPTIONS = subdir-objects color-tests parallel-tests nostdinc 1.11
+
 MAINTAINERCLEANFILES = \
 	$(srcdir)/Makefile.in
 
@@ -23,6 +25,7 @@ EXTRA_DIST = \
 	compat/compat.vcxproj.filters
 
 openvpn_openvpn_CPPFLAGS = \
+        -I$(top_builddir) \
 	-I$(top_srcdir)/include \
 	-I$(top_srcdir)/src/compat
 
@@ -155,3 +158,6 @@ compat_libcompat_la_SOURCES = \
 	compat/compat-daemon.c \
 	compat/compat-inet_ntop.c \
 	compat/compat-inet_pton.c
+
+compat_libcompat_la_CPPFLAGS = \
+        -I$(top_builddir)

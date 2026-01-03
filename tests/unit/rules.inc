@@ -16,7 +16,7 @@
 #  with this program; if not, write to the Free Software Foundation, Inc.,
 #  51 Franklin Street, Fifth Floor, Boston, MA 02110-1301 USA.
 #
-AUTOMAKE_OPTIONS = subdir-objects color-tests parallel-tests nostdinc 1.13
+AUTOMAKE_OPTIONS = subdir-objects color-tests parallel-tests nostdinc 1.11
 
 # Functionality/behaviour tests. Typically use the cmocka library for assertion checking.
 TEST_EXTENSIONS = .test
