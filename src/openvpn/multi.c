@@ -2599,7 +2599,7 @@ multi_add_mbuf (struct multi_context *m,
       item.buffer = mb;
       item.instance = mi;
       mbuf_add_item (m->mbuf, &item);
-      multi_set_pending(&m->pending_link, mi);
+      assert(mbuf_defined(m->mbuf));
     }
   else
     {
@@ -3148,7 +3148,6 @@ multi_process_incoming_tun (struct multi_context *m, const unsigned int mpp_flag
 
       if (mroute_flags & MROUTE_EXTRACT_SUCCEEDED)
 	{
-	  struct context *c;
 
 	  /* broadcast or multicast dest addr? */
 	  if (mroute_flags & (MROUTE_EXTRACT_BCAST|MROUTE_EXTRACT_MCAST))
@@ -3177,7 +3176,7 @@ multi_process_incoming_tun (struct multi_context *m, const unsigned int mpp_flag
 	      if (mi)
 		{
 		  /* get instance context */
-		  c = &mi->context;
+		  struct context *c = &mi->context;
 		  
 		  set_prefix (mi);
 

@@ -192,7 +192,7 @@ p2mp_iow_flags (const struct multi_context *m)
     {
       flags |= IOW_TO_TUN;
     }
-  if (!LIST_EMPTY(&m->pending_link))
+  if (!LIST_EMPTY(&m->pending_link) || mbuf_defined(m->mbuf))
     {
       flags |= IOW_TO_LINK;
     }

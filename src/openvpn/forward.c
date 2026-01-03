@@ -515,8 +515,10 @@ encrypt_sign (struct context *c, bool comp_frag)
    * Drop non-TLS outgoing packet if client-connect script/plugin
    * has not yet succeeded.
    */
-  if (c->c2.context_auth != CAS_SUCCEEDED)
+  if (c->c2.context_auth != CAS_SUCCEEDED) {
     c->c2.buf.len = 0;
+    return;
+  }
 #endif
 
   if (comp_frag)
@@ -540,10 +542,12 @@ encrypt_sign (struct context *c, bool comp_frag)
    */
   if (c->c2.tls_multi)
     {
+      assert(c->c2.buf.len && "selecting key requires a buffer");
       tls_pre_encrypt (c->c2.tls_multi, &c->c2.buf, &c->c2.crypto_options);
     }
 #endif
 
+  assert(c->c2.crypto_options.key_ctx_bi && "enc/dec keys should exist by now");
   /*
    * Encrypt the packet and write an optional
    * HMAC signature.

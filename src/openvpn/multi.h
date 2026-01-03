@@ -670,10 +670,11 @@ multi_process_outgoing_link (struct multi_context *m, const unsigned int mpp_fla
   struct multi_instance *mi;
   bool ret = true;
 
-  ASSERT(!LIST_EMPTY(&m->pending_link));
-  while ((mi = multi_get_pending(&m->pending_link)) != NULL)
+  while ((mi = multi_get_pending(&m->pending_link)) != NULL || (mi = multi_get_queue (m->mbuf)) != NULL)
   {
+    assert(mi->context.c2.buf.len);
     set_prefix (mi);
+    assert(mi->context.c2.to_link.len);
     ret = process_outgoing_link (&mi->context);
     if (!ret)
       {

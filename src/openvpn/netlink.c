@@ -248,15 +248,26 @@ netlink_routes(struct multi_context *m, struct nlmsghdr *nlh, int received_bytes
             /* Get the destination address */
             switch (route_attribute->rta_type) {
                 case RTA_DST:
-                    if (m->top.options.ifconfig_ipv6_netbits != route_entry->rtm_dst_len) {
-                        msg (D_ROUTE, "Netlink ipv6 route added with wrong netbits (%d instead of %d). Ignoring.",
-                            route_entry->rtm_dst_len, m->top.options.ifconfig_ipv6_netbits);
-                        /* Stop processing this route */
-                        route_entry = NULL;
-                    }
                     mroute_get_addr(&dst_mroute, RTA_DATA(route_attribute),
                         route_entry->rtm_family, MR_WITH_NETBITS);
 		            dst_mroute.netbits = route_entry->rtm_dst_len;
+
+                    struct gc_arena gc = gc_new ();
+                    const char *dst_str = mroute_addr_print (&dst_mroute, &gc);
+
+                    msg (D_ROUTE, "Netlink route added %s",
+                                        dst_str);
+                    gc_free (&gc);
+
+                    assert(route_entry->rtm_family != AF_INET6 && "IPv6 netlink routing not implemented");
+                    if (route_entry->rtm_family == AF_INET6) {
+                        if (m->top.options.ifconfig_ipv6_netbits != route_entry->rtm_dst_len) {
+                                msg (D_ROUTE, "Netlink ipv6 route added with wrong netbits (%d instead of %d). Ignoring.",
+                                route_entry->rtm_dst_len, m->top.options.ifconfig_ipv6_netbits);
+                                /* Stop processing this route */
+                                route_entry = NULL;
+                        }
+                    }
                 break;
 
                 case RTA_GATEWAY:
