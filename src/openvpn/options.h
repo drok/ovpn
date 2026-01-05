@@ -65,12 +65,6 @@ struct options_pre_pull
   bool tuntap_options_defined;
   struct tuntap_options tuntap_options;
 
-  bool routes_defined;
-  struct route_option_list *routes;
-
-  bool routes_ipv6_defined;
-  struct route_ipv6_option_list *routes_ipv6;
-
 #ifdef ENABLE_CLIENT_NAT
   bool client_nat_defined;
   struct client_nat_option_list *client_nat;
@@ -330,8 +324,6 @@ struct options
   int route_delay_window;
   bool route_delay_defined;
   int max_routes;
-  struct route_option_list *routes;
-  struct route_ipv6_option_list *routes_ipv6;			/* IPv6 */
   bool route_nopull;
   bool route_gateway_via_dhcp;
   bool allow_pull_fqdn; /* as a client, allow server to push a FQDN for certain parameters */

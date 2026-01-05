@@ -80,23 +80,10 @@ struct route_option {
   const char *metric;
 };
 
-struct route_option_list {
-  int capacity;
-  int n;
-  struct route_option routes[EMPTY_ARRAY_SIZE];
-};
-
 struct route_ipv6_option {
   const char *prefix;		/* e.g. "2001:db8:1::/64" */
   const char *gateway;		/* e.g. "2001:db8:0::2" */
   const char *metric;		/* e.g. "5" */
-};
-
-struct route_ipv6_option_list {
-  unsigned int flags;
-  int capacity;
-  int n;
-  struct route_ipv6_option routes_ipv6[EMPTY_ARRAY_SIZE];
 };
 
 struct route_ipv4 {
@@ -197,15 +184,6 @@ struct iroute_ipv6 {
 };
 #endif
 
-struct route_option_list *new_route_option_list (const int max_routes, struct gc_arena *a);
-struct route_ipv6_option_list *new_route_ipv6_option_list (const int max_routes, struct gc_arena *a);
-
-struct route_option_list *clone_route_option_list (const struct route_option_list *src, struct gc_arena *a);
-struct route_ipv6_option_list *clone_route_ipv6_option_list (const struct route_ipv6_option_list *src, struct gc_arena *a);
-void copy_route_option_list (struct route_option_list *dest, const struct route_option_list *src);
-void copy_route_ipv6_option_list (struct route_ipv6_option_list *dest,
-				  const struct route_ipv6_option_list *src);
-
 struct route_list *new_route_list (const int max_routes, struct gc_arena *a);
 struct route_ipv6_list *new_route_ipv6_list (const int max_routes, struct gc_arena *a);
 
@@ -218,26 +196,13 @@ void add_route (struct route_ipv4 *r,
 		const struct route_gateway_info *rgi,
 		const struct env_set *es);
 
-void add_route_to_option_list (struct route_option_list *l,
-			       const char *network,
-			       const char *netmask,
-			       const char *gateway,
-			       const char *metric);
-
-void add_route_ipv6_to_option_list (struct route_ipv6_option_list *l,
-			       const char *prefix,
-			       const char *gateway,
-			       const char *metric);
-
 bool init_route_list (struct route_list *rl,
-		      const struct route_option_list *opt,
 		      const char *remote_endpoint,
 		      int default_metric,
 		      in_addr_t remote_host,
 		      struct env_set *es);
 
 bool init_route_ipv6_list (struct route_ipv6_list *rl6,
-		      const struct route_ipv6_option_list *opt6,
 		      const char *remote_endpoint,
 		      int default_metric,
 		      struct env_set *es);
@@ -278,11 +243,6 @@ void print_default_gateway(const int msglevel, const struct route_gateway_info *
 #define TLA_NONLOCAL        1
 #define TLA_LOCAL           2
 int test_local_addr (const in_addr_t addr, const struct route_gateway_info *rgi);
-
-#ifndef ENABLE_SMALL
-void print_route_options (const struct route_option_list *rol,
-			  int level);
-#endif
 
 void print_routes (const struct route_list *rl, int level);
 

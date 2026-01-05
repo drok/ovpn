@@ -1161,7 +1161,7 @@ do_alloc_route_list (struct context *c)
 {
   if (!c->c1.route_list)
     c->c1.route_list = new_route_list (c->options.max_routes, &c->gc);
-  if (c->options.routes_ipv6 && !c->c1.route_ipv6_list)
+  if (!c->c1.route_ipv6_list)
     c->c1.route_ipv6_list = new_route_ipv6_list (c->options.max_routes, &c->gc);
 }
 
@@ -1189,7 +1189,6 @@ do_init_route_list (const struct options *options,
     metric = options->route_default_metric;
 
   if (!init_route_list (route_list,
-			options->routes,
 			gw,
 			metric,
 			link_socket_current_remote (link_socket_info),
@@ -1224,7 +1223,6 @@ do_init_route_ipv6_list (const struct options *options,
     metric = options->route_default_metric;
 
   if (!init_route_ipv6_list (route_ipv6_list,
-			options->routes_ipv6,
 			gw,
 			metric,
 			es))
@@ -1469,9 +1467,9 @@ do_open_tun (struct context *c)
       do_alloc_route_list (c);
 
       /* parse and resolve the route option list */
-      if (c->options.routes && c->c1.route_list && c->c2.link_socket)
+      if (c->c1.route_list && c->c2.link_socket)
 	do_init_route_list (&c->options, c->c1.route_list, &c->c2.link_socket->info, false, c->c2.es);
-      if (c->options.routes_ipv6 && c->c1.route_ipv6_list )
+      if (c->c1.route_ipv6_list )
 	do_init_route_ipv6_list (&c->options, c->c1.route_ipv6_list, false, c->c2.es);
 
       /* do ifconfig */

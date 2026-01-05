@@ -52,100 +52,6 @@
 
 static void delete_route (struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags, const struct route_gateway_info *rgi, const struct env_set *es);
 
-#ifdef ENABLE_DEBUG
-
-#if 0
-static void
-print_bypass_addresses (const struct route_bypass *rb)
-{
-  struct gc_arena gc = gc_new ();
-  int i;
-  for (i = 0; i < rb->n_bypass; ++i)
-    {
-      msg (D_ROUTE, "ROUTE: bypass_host_route[%d]=%s",
-	   i,
-	   print_in_addr_t (rb->bypass[i], 0, &gc));
-    }
-  gc_free (&gc);
-}
-#endif
-#endif
-
-static bool
-add_bypass_address (struct route_bypass *rb, const in_addr_t a)
-{
-  int i;
-  for (i = 0; i < rb->n_bypass; ++i)
-    {
-      if (a == rb->bypass[i]) /* avoid duplicates */
-	return true;
-    }
-  if (rb->n_bypass < N_ROUTE_BYPASS)
-    {
-      rb->bypass[rb->n_bypass++] = a;
-      return true;
-    }
-  else
-    {
-      return false;
-    }
-}
-
-struct route_option_list *
-new_route_option_list (const int max_routes, struct gc_arena *a)
-{
-  struct route_option_list *ret;
-  ALLOC_VAR_ARRAY_CLEAR_GC (ret, struct route_option_list, struct route_option, max_routes, a);
-  ret->capacity = max_routes;
-  return ret;
-}
-
-struct route_ipv6_option_list *
-new_route_ipv6_option_list (const int max_routes, struct gc_arena *a)
-{
-  struct route_ipv6_option_list *ret;
-  ALLOC_VAR_ARRAY_CLEAR_GC (ret, struct route_ipv6_option_list, struct route_ipv6_option, max_routes, a);
-  ret->capacity = max_routes;
-  return ret;
-}
-
-struct route_option_list *
-clone_route_option_list (const struct route_option_list *src, struct gc_arena *a)
-{
-  const size_t rl_size = array_mult_safe (sizeof(struct route_option), src->capacity, sizeof(struct route_option_list));
-  struct route_option_list *ret = gc_malloc (rl_size, false, a);
-  memcpy (ret, src, rl_size);
-  return ret;
-}
-
-struct route_ipv6_option_list *
-clone_route_ipv6_option_list (const struct route_ipv6_option_list *src, struct gc_arena *a)
-{
-  const size_t rl_size = array_mult_safe (sizeof(struct route_ipv6_option), src->capacity, sizeof(struct route_ipv6_option_list));
-  struct route_ipv6_option_list *ret = gc_malloc (rl_size, false, a);
-  memcpy (ret, src, rl_size);
-  return ret;
-}
-
-void
-copy_route_option_list (struct route_option_list *dest, const struct route_option_list *src)
-{
-  const size_t src_size = array_mult_safe (sizeof(struct route_option), src->capacity, sizeof(struct route_option_list));
-  if (src->capacity > dest->capacity)
-    msg (M_FATAL, PACKAGE_NAME " ROUTE: (copy) number of route options in src (%d) is greater than route list capacity in dest (%d)", src->capacity, dest->capacity);
-  memcpy (dest, src, src_size);
-}
-
-void
-copy_route_ipv6_option_list (struct route_ipv6_option_list *dest,
-			     const struct route_ipv6_option_list *src)
-{
-  const size_t src_size = array_mult_safe (sizeof(struct route_ipv6_option), src->capacity, sizeof(struct route_ipv6_option_list));
-  if (src->capacity > dest->capacity)
-    msg (M_FATAL, PACKAGE_NAME " ROUTE: (copy) number of route options in src (%d) is greater than route list capacity in dest (%d)", src->capacity, dest->capacity);
-  memcpy (dest, src, src_size);
-}
-
 struct route_list *
 new_route_list (const int max_routes, struct gc_arena *a)
 {
@@ -266,220 +172,6 @@ is_special_addr (const char *addr_str)
     return false;
 }
 
-static bool
-init_route (struct route_ipv4 *r,
-	    struct addrinfo **network_list,
-	    const struct route_option *ro,
-	    const struct route_list *rl)
-{
-  const in_addr_t default_netmask = IPV4_NETMASK_HOST;
-  bool status;
-  int ret;
-  struct in_addr special;
-
-  CLEAR (*r);
-  r->option = ro;
-
-  /* network */
-
-  if (!is_route_parm_defined (ro->network))
-    {
-      goto fail;
-    }
-
-
-  /* get_special_addr replaces specialaddr with a special ip addr
-     like gw. getaddrinfo is called to convert a a addrinfo struct */
-
-  if(get_special_addr (rl, ro->network, &special.s_addr, &status))
-    {
-      special.s_addr = htonl(special.s_addr);
-      ret = openvpn_getaddrinfo(0, inet_ntoa(special), 0, NULL,
-                                AF_INET, network_list);
-    }
-  else
-    ret = openvpn_getaddrinfo(GETADDR_RESOLVE | GETADDR_WARN_ON_SIGNAL,
-                              ro->network, 0, NULL, AF_INET, network_list);
-
-  status = (ret == 0);
-
-  if (!status)
-    goto fail;
-
-  /* netmask */
-
-  if (is_route_parm_defined (ro->netmask))
-    {
-      r->netmask = getaddr (
-			    GETADDR_HOST_ORDER
-			    | GETADDR_WARN_ON_SIGNAL,
-			    ro->netmask,
-			    0,
-			    &status,
-			    NULL);
-      if (!status)
-	goto fail;
-    }
-  else
-    r->netmask = default_netmask;
-
-  /* gateway */
-
-  if (is_route_parm_defined (ro->gateway))
-    {
-      if (!get_special_addr (rl, ro->gateway, &r->gateway, &status))
-	{
-	  r->gateway = getaddr (
-				GETADDR_RESOLVE
-				| GETADDR_HOST_ORDER
-				| GETADDR_WARN_ON_SIGNAL,
-				ro->gateway,
-				0,
-				&status,
-				NULL);
-	}
-      if (!status)
-	goto fail;
-    }
-  else
-    {
-      if (rl->spec.flags & RTSA_REMOTE_ENDPOINT)
-	r->gateway = rl->spec.remote_endpoint;
-      else
-	{
-	  msg (M_WARN, PACKAGE_NAME " ROUTE: " PACKAGE_NAME " needs a gateway parameter for a --route option and no default was specified by either --route-gateway or --ifconfig options");
-	  goto fail;
-	}
-    }
-
-  /* metric */
-
-  r->metric = 0;
-  if (is_route_parm_defined (ro->metric))
-    {
-      r->metric = atoi (ro->metric);
-      if (r->metric < 0)
-	{
-	  msg (M_WARN, PACKAGE_NAME " ROUTE: route metric for network %s (%s) must be >= 0",
-	       ro->network,
-	       ro->metric);
-	  goto fail;
-	}
-      r->flags |= RT_METRIC_DEFINED;
-    }
-  else if (rl->spec.flags & RTSA_DEFAULT_METRIC)
-    {
-      r->metric = rl->spec.default_metric;
-      r->flags |= RT_METRIC_DEFINED;
-    }
-
-  r->flags |= RT_DEFINED;
-
-  return true;
-
- fail:
-  msg (M_WARN, PACKAGE_NAME " ROUTE: failed to parse/resolve route for host/network: %s",
-       ro->network);
-  return false;
-}
-
-static bool
-init_route_ipv6 (struct route_ipv6 *r6,
-	         const struct route_ipv6_option *r6o,
-	         const struct route_ipv6_list *rl6 )
-{
-  r6->defined = false;
-
-  if ( !get_ipv6_addr( r6o->prefix, &r6->network, &r6->netbits, M_WARN ))
-    goto fail;
-
-  /* gateway */
-  if (is_route_parm_defined (r6o->gateway))
-    {
-      if ( inet_pton( AF_INET6, r6o->gateway, &r6->gateway ) != 1 )
-        {
-	  msg( M_WARN, PACKAGE_NAME "ROUTE6: cannot parse gateway spec '%s'", r6o->gateway );
-        }
-    }
-  else if (rl6->remote_endpoint_defined)
-    {
-      r6->gateway = rl6->remote_endpoint_ipv6;
-    }
-  else
-    {
-      msg (M_WARN, PACKAGE_NAME " ROUTE6: " PACKAGE_NAME " needs a gateway parameter for a --route-ipv6 option and no default was specified by either --route-ipv6-gateway or --ifconfig-ipv6 options");
-      goto fail;
-    }
-
-  /* metric */
-
-  r6->metric_defined = false;
-  r6->metric = -1;
-  if (is_route_parm_defined (r6o->metric))
-    {
-      r6->metric = atoi (r6o->metric);
-      if (r6->metric < 0)
-	{
-	  msg (M_WARN, PACKAGE_NAME " ROUTE: route metric for network %s (%s) must be >= 0",
-	       r6o->prefix,
-	       r6o->metric);
-	  goto fail;
-	}
-      r6->metric_defined = true;
-    }
-  else if (rl6->default_metric_defined)
-    {
-      r6->metric = rl6->default_metric;
-      r6->metric_defined = true;
-    }
-
-  r6->defined = true;
-
-  return true;
-
- fail:
-  msg (M_WARN, PACKAGE_NAME " ROUTE: failed to parse/resolve route for host/network: %s",
-       r6o->prefix);
-  r6->defined = false;
-  return false;
-}
-
-void
-add_route_to_option_list (struct route_option_list *l,
-			  const char *network,
-			  const char *netmask,
-			  const char *gateway,
-			  const char *metric)
-{
-  struct route_option *ro;
-  if (l->n >= l->capacity)
-    msg (M_FATAL, PACKAGE_NAME " ROUTE: cannot add more than %d routes -- please increase the max-routes option in the client configuration file",
-	 l->capacity);
-  ro = &l->routes[l->n];
-  ro->network = network;
-  ro->netmask = netmask;
-  ro->gateway = gateway;
-  ro->metric = metric;
-  ++l->n;
-}
-
-void
-add_route_ipv6_to_option_list (struct route_ipv6_option_list *l,
-			  const char *prefix,
-			  const char *gateway,
-			  const char *metric)
-{
-  struct route_ipv6_option *ro;
-  if (l->n >= l->capacity)
-    msg (M_FATAL, PACKAGE_NAME " ROUTE: cannot add more than %d IPv6 routes -- please increase the max-routes option in the client configuration file",
-	 l->capacity);
-  ro = &l->routes_ipv6[l->n];
-  ro->prefix = prefix;
-  ro->gateway = gateway;
-  ro->metric = metric;
-  ++l->n;
-}
-
 void
 clear_route_list (struct route_list *rl)
 {
@@ -511,7 +203,6 @@ route_list_add_vpn_gateway (struct route_list *rl,
 
 bool
 init_route_list (struct route_list *rl,
-		 const struct route_option_list *opt,
 		 const char *remote_endpoint,
 		 int default_metric,
 		 in_addr_t remote_host,
@@ -577,54 +268,12 @@ init_route_list (struct route_list *rl,
 	}
     }
 
-  /* parse the routes from opt to rl */
-  {
-    int i = 0;
-    int j = rl->n;
-    bool warned = false;
-    for (i = 0; i < opt->n; ++i)
-      {
-        struct addrinfo* netlist = NULL;
-	struct route_ipv4 r;
-
-	if (!init_route (&r,
-			 &netlist,
-			 &opt->routes[i],
-			 rl))
-	  ret = false;
-	else
-	  {
-            struct addrinfo* curele;
-            for (curele	= netlist; curele; curele = curele->ai_next)
-	      {
-		if (j < rl->capacity)
-		  {
-                    r.network = ntohl(((struct sockaddr_in*)(curele)->ai_addr)->sin_addr.s_addr);
-		    rl->routes[j++] = r;
-		  }
-		else
-		  {
-		    if (!warned)
-		      {
-			msg (M_WARN, PACKAGE_NAME " ROUTE: routes dropped because number of expanded routes is greater than route list capacity (%d)", rl->capacity);
-			warned = true;
-		      }
-		  }
-	      }
-	  }
-	if (netlist)
-	  freeaddrinfo(netlist);
-      }
-    rl->n = j;
-  }
-
   gc_free (&gc);
   return ret;
 }
 
 bool
 init_route_ipv6_list (struct route_ipv6_list *rl6,
-		 const struct route_ipv6_option_list *opt6,
 		 const char *remote_endpoint,
 		 int default_metric,
 		 struct env_set *es)
@@ -634,7 +283,7 @@ init_route_ipv6_list (struct route_ipv6_list *rl6,
 
   clear_route_ipv6_list (rl6);
 
-  rl6->flags = opt6->flags;
+  rl6->flags = 0; /* TODO Remove */
 
   if (default_metric >= 0 )
     {
@@ -666,106 +315,8 @@ init_route_ipv6_list (struct route_ipv6_list *rl6,
     rl6->remote_endpoint_defined = false;
 
 
-  if (!(opt6->n >= 0 && opt6->n <= rl6->capacity))
-    msg (M_FATAL, PACKAGE_NAME " ROUTE6: (init) number of route options (%d) is greater than route list capacity (%d)", opt6->n, rl6->capacity);
-
-  /* parse the routes from opt to rl6 */
-  {
-    int i, j = 0;
-    for (i = 0; i < opt6->n; ++i)
-      {
-	if (!init_route_ipv6 (&rl6->routes_ipv6[j],
-			      &opt6->routes_ipv6[i],
-			      rl6 ))
-	  ret = false;
-	else
-	  ++j;
-      }
-    rl6->n = j;
-  }
-
   gc_free (&gc);
   return ret;
-}
-
-static void
-add_route3 (in_addr_t network,
-	    in_addr_t netmask,
-	    in_addr_t gateway,
-	    const struct tuntap *tt,
-	    unsigned int flags,
-	    const struct route_gateway_info *rgi,
-	    const struct env_set *es)
-{
-  struct route_ipv4 r;
-  CLEAR (r);
-  r.flags = RT_DEFINED;
-  r.network = network;
-  r.netmask = netmask;
-  r.gateway = gateway;
-  add_route (&r, tt, flags, rgi, es);
-}
-
-static void
-del_route3 (in_addr_t network,
-	    in_addr_t netmask,
-	    in_addr_t gateway,
-	    const struct tuntap *tt,
-	    unsigned int flags,
-	    const struct route_gateway_info *rgi,
-	    const struct env_set *es)
-{
-  struct route_ipv4 r;
-  CLEAR (r);
-  r.flags = RT_DEFINED|RT_ADDED;
-  r.network = network;
-  r.netmask = netmask;
-  r.gateway = gateway;
-  delete_route (&r, tt, flags, rgi, es);
-}
-
-static void
-add_bypass_routes (struct route_bypass *rb,
-		   in_addr_t gateway,
-		   const struct tuntap *tt,
-		   unsigned int flags,
-		   const struct route_gateway_info *rgi,
-		   const struct env_set *es)
-{
-  int i;
-  for (i = 0; i < rb->n_bypass; ++i)
-    {
-      if (rb->bypass[i])
-	add_route3 (rb->bypass[i],
-		    IPV4_NETMASK_HOST,
-		    gateway,
-		    tt,
-		    flags | ROUTE_REF_GW,
-		    rgi,
-		    es);
-    }
-}
-
-static void
-del_bypass_routes (struct route_bypass *rb,
-		   in_addr_t gateway,
-		   const struct tuntap *tt,
-		   unsigned int flags,
-		   const struct route_gateway_info *rgi,
-		   const struct env_set *es)
-{
-  int i;
-  for (i = 0; i < rb->n_bypass; ++i)
-    {
-      if (rb->bypass[i])
-	del_route3 (rb->bypass[i],
-		    IPV4_NETMASK_HOST,
-		    gateway,
-		    tt,
-		    flags | ROUTE_REF_GW,
-		    rgi,
-		    es);
-    }
 }
 
 void
@@ -857,25 +408,6 @@ show_opt (const char *option)
     return "default (not set)";
   else
     return option;
-}
-
-static void
-print_route_option (const struct route_option *ro, int level)
-{
-  msg (level, "  route %s/%s/%s/%s",
-       show_opt (ro->network),
-       show_opt (ro->netmask),
-       show_opt (ro->gateway),
-       show_opt (ro->metric));
-}
-
-void
-print_route_options (const struct route_option_list *rol,
-		     int level)
-{
-  int i;
-  for (i = 0; i < rol->n; ++i)
-    print_route_option (&rol->routes[i], level);
 }
 
 void

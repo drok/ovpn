@@ -111,17 +111,6 @@ print_str (const char *str, struct gc_arena *gc)
 }
 
 static void
-helper_add_route (const in_addr_t network, const in_addr_t netmask, struct options *o)
-{
-  rol_check_alloc (o);
-  add_route_to_option_list (o->routes,
-			    print_in_addr_t (network, 0, &o->gc),
-			    print_in_addr_t (netmask, 0, &o->gc),
-			    NULL,
-			    NULL);
-}
-
-static void
 verify_common_subnet (const char *opt, const in_addr_t a, const in_addr_t b, const in_addr_t subnet)
 {
   struct gc_arena gc = gc_new ();
@@ -294,7 +283,6 @@ helper_client_server (struct options *o)
 		  ifconfig_pool_verify_range (M_USAGE, o->ifconfig_pool_start, o->ifconfig_pool_end);
 		}
 
-	      helper_add_route (o->server_network, o->server_netmask, o);
 	      if (o->enable_c2c)
 		push_option (o, print_opt_route (o->server_network, o->server_netmask, &o->gc), M_USAGE);
 	      else if (topology == TOP_NET30)

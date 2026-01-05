@@ -1032,14 +1032,6 @@ get_ipv6_addr_no_netbits (const char *addr, struct gc_arena *gc)
   return ret;
 }
 
-static bool ipv6_addr_safe_hexplusbits( const char * ipv6_prefix_spec )
-{
-    struct in6_addr t_addr;
-    unsigned int t_bits;
-
-    return get_ipv6_addr( ipv6_prefix_spec, &t_addr, &t_bits, M_WARN );
-}
-
 static char *
 string_substitute (const char *src, int from, int to, struct gc_arena *gc)
 {
@@ -1315,27 +1307,12 @@ void
 options_detach (struct options *o)
 {
   gc_detach (&o->gc);
-  o->routes = NULL;
 #ifdef ENABLE_CLIENT_NAT
   o->client_nat = NULL;
 #endif
 #if P2MP_SERVER
   clone_push_list(o);
 #endif
-}
-
-void
-rol_check_alloc (struct options *options)
-{
-  if (!options->routes)
-    options->routes = new_route_option_list (options->max_routes, &options->gc);
-}
-
-void
-rol6_check_alloc (struct options *options)
-{
-  if (!options->routes_ipv6)
-    options->routes_ipv6 = new_route_ipv6_option_list (options->max_routes, &options->gc);
 }
 
 #ifdef ENABLE_CLIENT_NAT
@@ -1532,8 +1509,6 @@ show_settings (const struct options *o)
   SHOW_BOOL (route_gateway_via_dhcp);
   SHOW_INT (max_routes);
   SHOW_BOOL (allow_pull_fqdn);
-  if (o->routes)
-    print_route_options (o->routes, D_SHOW_PARMS);
   
 #ifdef ENABLE_CLIENT_NAT
   if (o->client_nat)
@@ -2824,16 +2799,6 @@ pre_pull_save (struct options *o)
       o->pre_pull->tuntap_options = o->tuntap_options;
       o->pre_pull->tuntap_options_defined = true;
       o->pre_pull->foreign_option_index = o->foreign_option_index;
-      if (o->routes)
-	{
-	  o->pre_pull->routes = clone_route_option_list(o->routes, &o->gc);
-	  o->pre_pull->routes_defined = true;
-	}
-      if (o->routes_ipv6)
-	{
-	  o->pre_pull->routes_ipv6 = clone_route_ipv6_option_list(o->routes_ipv6, &o->gc);
-	  o->pre_pull->routes_ipv6_defined = true;
-	}
 #ifdef ENABLE_CLIENT_NAT
       if (o->client_nat)
 	{
@@ -2853,22 +2818,6 @@ pre_pull_restore (struct options *o)
       CLEAR (o->tuntap_options);
       if (pp->tuntap_options_defined)
 	  o->tuntap_options = pp->tuntap_options;
-
-      if (pp->routes_defined)
-	{
-	  rol_check_alloc (o);
-	  copy_route_option_list (o->routes, pp->routes);
-	}
-      else
-	o->routes = NULL;
-
-      if (pp->routes_ipv6_defined)
-	{
-	  rol6_check_alloc (o);
-	  copy_route_ipv6_option_list (o->routes_ipv6, pp->routes_ipv6);
-	}
-      else
-	o->routes_ipv6 = NULL;
 
 #ifdef ENABLE_CLIENT_NAT
       if (pp->client_nat_defined)
@@ -4167,7 +4116,6 @@ add_option (struct options *options,
 	    struct env_set *es)
 {
   struct gc_arena gc = gc_new ();
-  const bool pull_mode = BOOL_CAST (permission_mask & OPT_P_PULL_MODE);
   int msglevel_fc = msglevel_forward_compatible (options, msglevel);
 
   ASSERT (MAX_PARMS >= 7);
@@ -5280,68 +5228,6 @@ add_option (struct options *options,
       add_client_nat_to_option_list(options->client_nat, p[1], p[2], p[3], p[4], msglevel);
     }
 #endif
-  else if (streq (p[0], "route") && p[1])
-    {
-      VERIFY_PERMISSION (OPT_P_ROUTE);
-      rol_check_alloc (options);
-      if (pull_mode)
-	{
-	  if (!ip_or_dns_addr_safe (p[1], options->allow_pull_fqdn) && !is_special_addr (p[1])) /* FQDN -- may be DNS name */
-	    {
-	      msg (msglevel, "route parameter network/IP '%s' must be a valid address", p[1]);
-	      goto err;
-	    }
-	  if (p[2] && !ip_addr_dotted_quad_safe (p[2])) /* FQDN -- must be IP address */
-	    {
-	      msg (msglevel, "route parameter netmask '%s' must be an IP address", p[2]);
-	      goto err;
-	    }
-	  if (p[3] && !ip_or_dns_addr_safe (p[3], options->allow_pull_fqdn) && !is_special_addr (p[3])) /* FQDN -- may be DNS name */
-	    {
-	      msg (msglevel, "route parameter gateway '%s' must be a valid address", p[3]);
-	      goto err;
-	    }
-	}
-      add_route_to_option_list (options->routes, p[1], p[2], p[3], p[4]);
-    }
-  else if (streq (p[0], "route-ipv6") && p[1])
-    {
-      VERIFY_PERMISSION (OPT_P_ROUTE);
-      rol6_check_alloc (options);
-      if (pull_mode)
-	{
-	  if (!ipv6_addr_safe_hexplusbits (p[1]))
-	    {
-	      msg (msglevel, "route-ipv6 parameter network/IP '%s' must be a valid address", p[1]);
-	      goto err;
-	    }
-	  if (p[2] && !ipv6_addr_safe (p[2]))
-	    {
-	      msg (msglevel, "route-ipv6 parameter gateway '%s' must be a valid address", p[2]);
-	      goto err;
-	    }
-	  /* p[3] is metric, if present */
-	}
-      add_route_ipv6_to_option_list (options->routes_ipv6, p[1], p[2], p[3]);
-    }
-  else if (streq (p[0], "max-routes") && p[1])
-    {
-      int max_routes;
-
-      VERIFY_PERMISSION (OPT_P_GENERAL);
-      max_routes = atoi (p[1]);
-      if (max_routes < 0 || max_routes > 100000000)
-	{
-	  msg (msglevel, "--max-routes parameter is out of range");
-	  goto err;
-	}
-      if (options->routes || options->routes_ipv6)
-        {
-          msg (msglevel, "--max-routes must to be specifed before any route/route-ipv6/redirect-gateway option");
-          goto err;
-        }
-      options->max_routes = max_routes;
-    }
   else if (streq (p[0], "route-gateway") && p[1])
     {
       VERIFY_PERMISSION (OPT_P_ROUTE_EXTRAS);
