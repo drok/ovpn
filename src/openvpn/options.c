@@ -2055,8 +2055,6 @@ options_postprocess_verify_ce (const struct options *options, const struct conne
       if (ce->explicit_exit_notification)
 	msg (M_USAGE, "--explicit-exit-notify cannot be used with --mode server");
 #endif
-      if (options->routes && (options->routes->flags & RG_ENABLE))
-	msg (M_USAGE, "--redirect-gateway cannot be used with --mode server (however --push \"redirect-gateway\" is fine)");
       if (options->route_delay_defined)
 	msg (M_USAGE, "--route-delay cannot be used with --mode server");
       if (options->up_delay)
@@ -5417,35 +5415,6 @@ add_option (struct options *options,
     {
       VERIFY_PERMISSION (OPT_P_GENERAL);
       options->allow_pull_fqdn = true;
-    }
-  else if (streq (p[0], "redirect-gateway") || streq (p[0], "redirect-private"))
-    {
-      int j;
-      VERIFY_PERMISSION (OPT_P_ROUTE);
-      rol_check_alloc (options);
-      if (streq (p[0], "redirect-gateway"))
-	options->routes->flags |= RG_REROUTE_GW;
-      for (j = 1; j < MAX_PARMS && p[j] != NULL; ++j)
-	{
-	  if (streq (p[j], "local"))
-	    options->routes->flags |= RG_LOCAL;
-	  else if (streq (p[j], "autolocal"))
-	    options->routes->flags |= RG_AUTO_LOCAL;
-	  else if (streq (p[j], "def1"))
-	    options->routes->flags |= RG_DEF1;
-	  else if (streq (p[j], "bypass-dhcp"))
-	    options->routes->flags |= RG_BYPASS_DHCP;
-	  else if (streq (p[j], "bypass-dns"))
-	    options->routes->flags |= RG_BYPASS_DNS;
-	  else if (streq (p[j], "block-local"))
-	    options->routes->flags |= RG_BLOCK_LOCAL;
-	  else
-	    {
-	      msg (msglevel, "unknown --%s flag: %s", p[0], p[j]);
-	      goto err;
-	    }
-	}
-      options->routes->flags |= RG_ENABLE;
     }
   else if (streq (p[0], "remote-random-hostname"))
     {

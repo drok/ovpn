@@ -52,10 +52,9 @@
 
 static void delete_route (struct route_ipv4 *r, const struct tuntap *tt, unsigned int flags, const struct route_gateway_info *rgi, const struct env_set *es);
 
-static void get_bypass_addresses (struct route_bypass *rb, const unsigned int flags);
-
 #ifdef ENABLE_DEBUG
 
+#if 0
 static void
 print_bypass_addresses (const struct route_bypass *rb)
 {
@@ -69,7 +68,7 @@ print_bypass_addresses (const struct route_bypass *rb)
     }
   gc_free (&gc);
 }
-
+#endif
 #endif
 
 static bool
@@ -510,61 +509,6 @@ route_list_add_vpn_gateway (struct route_list *rl,
   setenv_route_addr (es, "vpn_gateway", rl->spec.remote_endpoint, -1);
 }
 
-static void
-add_block_local_item (struct route_list *rl,
-		      const struct route_gateway_address *gateway,
-		      in_addr_t target)
-{
-  const int rgi_needed = (RGI_ADDR_DEFINED|RGI_NETMASK_DEFINED);
-  if ((rl->rgi.flags & rgi_needed) == rgi_needed
-      && rl->rgi.gateway.netmask < 0xFFFFFFFF
-      && (rl->n)+2 <= rl->capacity)
-    {
-      struct route_ipv4 r;
-      unsigned int l2;
-
-      /* split a route into two smaller blocking routes, and direct them to target */
-      CLEAR(r);
-      r.flags = RT_DEFINED;
-      r.gateway = target;
-      r.network = gateway->addr & gateway->netmask;
-      l2 = ((~gateway->netmask)+1)>>1;
-      r.netmask = ~(l2-1);
-      rl->routes[rl->n++] = r;
-      r.network += l2;
-      rl->routes[rl->n++] = r;
-    }
-}
-
-static void
-add_block_local (struct route_list *rl)
-{
-  const int rgi_needed = (RGI_ADDR_DEFINED|RGI_NETMASK_DEFINED);
-  if ((rl->flags & RG_BLOCK_LOCAL)
-      && (rl->rgi.flags & rgi_needed) == rgi_needed
-      && (rl->spec.flags & RTSA_REMOTE_ENDPOINT)
-      && rl->spec.remote_host_local != TLA_LOCAL)
-    {
-      size_t i;
-
-      /* add bypass for gateway addr */
-      add_bypass_address (&rl->spec.bypass, rl->rgi.gateway.addr);
-
-      /* block access to local subnet */
-      add_block_local_item (rl, &rl->rgi.gateway, rl->spec.remote_endpoint);
-
-      /* process additional subnets on gateway interface */
-      for (i = 0; i < rl->rgi.n_addrs; ++i)
-	{
-	  const struct route_gateway_address *gwa = &rl->rgi.addrs[i];
-	  /* omit the add/subnet in &rl->rgi which we processed above */
-	  if (!((rl->rgi.gateway.addr & rl->rgi.gateway.netmask) == (gwa->addr & gwa->netmask)
-		&& rl->rgi.gateway.netmask == gwa->netmask))
-	    add_block_local_item (rl, gwa, rl->spec.remote_endpoint);
-	}
-    }
-}
-
 bool
 init_route_list (struct route_list *rl,
 		 const struct route_option_list *opt,
@@ -578,7 +522,7 @@ init_route_list (struct route_list *rl,
 
   clear_route_list (rl);
 
-  rl->flags = opt->flags;
+  rl->flags = 0; /* TODO - remove route list */
 
   if (remote_host)
     {
@@ -631,15 +575,6 @@ init_route_list (struct route_list *rl,
 	       remote_endpoint);
 	  ret = false;
 	}
-    }
-
-  if (rl->flags & RG_ENABLE)
-    {
-      add_block_local (rl);
-      get_bypass_addresses (&rl->spec.bypass, rl->flags);
-#ifdef ENABLE_DEBUG
-      print_bypass_addresses (&rl->spec.bypass);
-#endif
     }
 
   /* parse the routes from opt to rl */
@@ -833,200 +768,9 @@ del_bypass_routes (struct route_bypass *rb,
     }
 }
 
-static void
-redirect_default_route_to_vpn (struct route_list *rl, const struct tuntap *tt, unsigned int flags, const struct env_set *es)
-{
-  const char err[] = "NOTE: unable to redirect default gateway --";
-
-  if ( rl && rl->flags & RG_ENABLE )
-    {
-      bool local = BOOL_CAST(rl->flags & RG_LOCAL);
-      if (!(rl->spec.flags & RTSA_REMOTE_ENDPOINT) && (rl->flags & RG_REROUTE_GW))
-	{
-	  msg (M_WARN, "%s VPN gateway parameter (--route-gateway or --ifconfig) is missing", err);
-	}
-      /*
-       * check if a default route is defined, unless:
-       * - we are connecting to a remote host in our network
-       * - we are connecting to a non-IPv4 remote host (i.e. we use IPv6)
-       */
-      else if (!(rl->rgi.flags & RGI_ADDR_DEFINED) && !local
-	       && (rl->spec.remote_host != IPV4_INVALID_ADDR))
-	{
-	  msg (M_WARN, "%s Cannot read current default gateway from system", err);
-	}
-      else if (!(rl->spec.flags & RTSA_REMOTE_HOST))
-	{
-	  msg (M_WARN, "%s Cannot obtain current remote host address", err);
-	}
-      else
-	{
-	  if (rl->flags & RG_AUTO_LOCAL) {
-	    const int tla = rl->spec.remote_host_local;
-	    if (tla == TLA_NONLOCAL)
-	      {
-		dmsg (D_ROUTE, "ROUTE remote_host is NOT LOCAL");
-		local = false;
-	      }
-	    else if (tla == TLA_LOCAL)
-	      {
-		dmsg (D_ROUTE, "ROUTE remote_host is LOCAL");
-		local = true;
-	      }
-	  }
-	  if (!local)
-	    {
-	      /* route remote host to original default gateway */
-	      /* if remote_host is not ipv4 (ie: ipv6), just skip
-	       * adding this special /32 route */
-	      if (rl->spec.remote_host != IPV4_INVALID_ADDR) {
-		add_route3 (rl->spec.remote_host,
-			    IPV4_NETMASK_HOST,
-			    rl->rgi.gateway.addr,
-			    tt,
-			    flags | ROUTE_REF_GW,
-			    &rl->rgi,
-			    es);
-		rl->iflags |= RL_DID_LOCAL;
-	      } else {
-		dmsg (D_ROUTE, "ROUTE remote_host protocol differs from tunneled");
-	      }
-	    }
-
-	  /* route DHCP/DNS server traffic through original default gateway */
-	  add_bypass_routes (&rl->spec.bypass, rl->rgi.gateway.addr, tt, flags, &rl->rgi, es);
-
-	  if (rl->flags & RG_REROUTE_GW)
-	    {
-	      if (rl->flags & RG_DEF1)
-		{
-		  /* add new default route (1st component) */
-		  add_route3 (0x00000000,
-			      0x80000000,
-			      rl->spec.remote_endpoint,
-			      tt,
-			      flags,
-			      &rl->rgi,
-			      es);
-
-		  /* add new default route (2nd component) */
-		  add_route3 (0x80000000,
-			      0x80000000,
-			      rl->spec.remote_endpoint,
-			      tt,
-			      flags,
-			      &rl->rgi,
-			      es);
-		}
-	      else
-		{
-		  /* don't try to remove the def route if it does not exist */
-		  if (rl->rgi.flags & RGI_ADDR_DEFINED)
-		  {
-		      /* delete default route */
-		      del_route3 (0,
-				  0,
-				  rl->rgi.gateway.addr,
-				  tt,
-				  flags | ROUTE_REF_GW,
-				  &rl->rgi,
-				  es);
-		  }
-
-		  /* add new default route */
-		  add_route3 (0,
-			      0,
-			      rl->spec.remote_endpoint,
-			      tt,
-			      flags,
-			      &rl->rgi,
-			      es);
-		}
-	    }
-
-	  /* set a flag so we can undo later */
-	  rl->iflags |= RL_DID_REDIRECT_DEFAULT_GATEWAY;
-	}
-    }
-}
-
-static void
-undo_redirect_default_route_to_vpn (struct route_list *rl, const struct tuntap *tt, unsigned int flags, const struct env_set *es)
-{
-  if ( rl && rl->iflags & RL_DID_REDIRECT_DEFAULT_GATEWAY )
-    {
-      /* delete remote host route */
-      if (rl->iflags & RL_DID_LOCAL)
-	{
-	  del_route3 (rl->spec.remote_host,
-		      IPV4_NETMASK_HOST,
-		      rl->rgi.gateway.addr,
-		      tt,
-		      flags | ROUTE_REF_GW,
-		      &rl->rgi,
-		      es);
-	  rl->iflags &= ~RL_DID_LOCAL;
-	}
-
-      /* delete special DHCP/DNS bypass route */
-      del_bypass_routes (&rl->spec.bypass, rl->rgi.gateway.addr, tt, flags, &rl->rgi, es);
-
-      if (rl->flags & RG_REROUTE_GW)
-	{
-	  if (rl->flags & RG_DEF1)
-	    {
-	      /* delete default route (1st component) */
-	      del_route3 (0x00000000,
-			  0x80000000,
-			  rl->spec.remote_endpoint,
-			  tt,
-			  flags,
-			  &rl->rgi,
-			  es);
-
-	      /* delete default route (2nd component) */
-	      del_route3 (0x80000000,
-			  0x80000000,
-			  rl->spec.remote_endpoint,
-			  tt,
-			  flags,
-			  &rl->rgi,
-			  es);
-	    }
-	  else
-	    {
-	      /* delete default route */
-	      del_route3 (0,
-			  0,
-			  rl->spec.remote_endpoint,
-			  tt,
-			  flags,
-			  &rl->rgi,
-			  es);
-
-	      /* restore original default route if there was any */
-	      if (rl->rgi.flags & RGI_ADDR_DEFINED)
-	        {
-		  /* restore original default route */
-		  add_route3 (0,
-			      0,
-			      rl->rgi.gateway.addr,
-			      tt,
-			      flags | ROUTE_REF_GW,
-			      &rl->rgi,
-			      es);
-	        }
-	    }
-	}
-
-      rl->iflags &= ~RL_DID_REDIRECT_DEFAULT_GATEWAY;
-    }
-}
-
 void
 add_routes (struct route_list *rl, struct route_ipv6_list *rl6, const struct tuntap *tt, unsigned int flags, const struct env_set *es)
 {
-  redirect_default_route_to_vpn (rl, tt, flags, es);
   if ( rl && !(rl->iflags & RL_ROUTES_ADDED) )
     {
       int i;
@@ -1082,8 +826,6 @@ delete_routes (struct route_list *rl, struct route_ipv6_list *rl6,
       rl->iflags &= ~RL_ROUTES_ADDED;
     }
 
-   undo_redirect_default_route_to_vpn (rl, tt, flags, es);
-
   if ( rl )
     {
       clear_route_list (rl);
@@ -1132,9 +874,6 @@ print_route_options (const struct route_option_list *rol,
 		     int level)
 {
   int i;
-  if (rol->flags & RG_ENABLE)
-    msg (level, "  [redirect_default_gateway local=%d]",
-	 (rol->flags & RG_LOCAL) != 0);
   for (i = 0; i < rol->n; ++i)
     print_route_option (&rol->routes[i], level);
 }
@@ -2178,9 +1917,6 @@ test_routes (const struct route_list *rl, const struct tuntap *tt)
 	  int i;
 	  for (i = 0; i < rl->n; ++i)
 	    test_route_helper (&ret, &count, &good, &ambig, adapters, rl->routes[i].gateway);
-
-	  if ((rl->flags & RG_ENABLE) && (rl->spec.flags & RTSA_REMOTE_ENDPOINT))
-	    test_route_helper (&ret, &count, &good, &ambig, adapters, rl->spec.remote_endpoint);
 	}
     }
 
@@ -3147,77 +2883,6 @@ netmask_to_netbits (const in_addr_t network, const in_addr_t netmask, int *netbi
     }
   return false;
 }
-
-/*
- * get_bypass_addresses() is used by the redirect-gateway bypass-x
- * functions to build a route bypass to selected DHCP/DNS servers,
- * so that outgoing packets to these servers don't end up in the tunnel.
- */
-
-#if defined(WIN32)
-
-static void
-add_host_route_if_nonlocal (struct route_bypass *rb, const in_addr_t addr)
-{
-  if (test_local_addr(addr, NULL) == TLA_NONLOCAL && addr != 0 && addr != IPV4_NETMASK_HOST)
-    add_bypass_address (rb, addr);
-}
-
-static void
-add_host_route_array (struct route_bypass *rb, const IP_ADDR_STRING *iplist)
-{
-  while (iplist)
-    {
-      bool succeed = false;
-      const in_addr_t ip = getaddr (GETADDR_HOST_ORDER, iplist->IpAddress.String, 0, &succeed, NULL);
-      if (succeed)
-	{
-	  add_host_route_if_nonlocal (rb, ip);
-	}
-      iplist = iplist->Next;
-    }
-}
-
-static void
-get_bypass_addresses (struct route_bypass *rb, const unsigned int flags)
-{
-  struct gc_arena gc = gc_new ();
-  /*bool ret_bool = false;*/
-
-  /* get full routing table */
-  const MIB_IPFORWARDTABLE *routes = get_windows_routing_table (&gc);
-
-  /* get the route which represents the default gateway */
-  const MIB_IPFORWARDROW *row = get_default_gateway_row (routes);
-
-  if (row)
-    {
-      /* get the adapter which the default gateway is associated with */
-      const IP_ADAPTER_INFO *dgi = get_adapter_info (row->dwForwardIfIndex, &gc);
-
-      /* get extra adapter info, such as DNS addresses */
-      const IP_PER_ADAPTER_INFO *pai = get_per_adapter_info (row->dwForwardIfIndex, &gc);
-
-      /* Bypass DHCP server address */
-      if ((flags & RG_BYPASS_DHCP) && dgi && dgi->DhcpEnabled)
-	add_host_route_array (rb, &dgi->DhcpServer);
-
-      /* Bypass DNS server addresses */
-      if ((flags & RG_BYPASS_DNS) && pai)
-	add_host_route_array (rb, &pai->DnsServerList);
-    }
-
-  gc_free (&gc);
-}
-
-#else
-
-static void
-get_bypass_addresses (struct route_bypass *rb, const unsigned int flags)  /* PLATFORM-SPECIFIC */
-{
-}
-
-#endif
 
 /*
  * Test if addr is reachable via a local interface (return ILA_LOCAL),
