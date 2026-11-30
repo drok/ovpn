@@ -1,0 +1,10 @@
+[Unit]
+Description=OpenVPN server target
+
+After=network-online.target remote-fs.target nss-lookup.target
+Wants=network-online.target
+Requires= \
+  openvpn-server@server-udp.service
+
+[Install]
+WantedBy=multi-user.target
